@@ -8,7 +8,8 @@ djangorestframework==3.15.2
 
 # -- Security & CORS --
 # React Native 앱과 Django 서버 간의 교차 출처 요청을 허용하기 위해 필요합니다.
-django-cors-headers==4.4.0
+# Python 3.11+ 호환 버전
+django-cors-headers==4.5.0
 
 # -- Authentication --
 # JWT(JSON Web Token) 기반의 인증 시스템을 쉽게 구현하도록 도와줍니다.
@@ -16,7 +17,9 @@ djangorestframework-simplejwt==5.3.1
 
 # -- Database Connector --
 # Django와 PostgreSQL 데이터베이스를 연결하기 위한 어댑터입니다.
-psycopg2-binary==2.9.9
+# Python 3.13 호환을 위해 psycopg (psycopg3) 사용
+# psycopg2-binary는 Python 3.13과 호환되지 않음
+psycopg[binary]==3.2.4
 
 # -- Environment Variables --
 # API 키, SECRET KEY 등 민감한 정보를 .env 파일로 관리하게 해줍니다.
@@ -57,7 +60,8 @@ django-anymail==12.0.0
 # -- File Storage --
 # AWS S3와 같은 클라우드 스토리지 연동을 위한 라이브러리입니다.
 django-storages==1.14.4
-boto3==1.35.80
+boto3>=1.36.0
+botocore>=1.36.0
 
 # -- Monitoring & Logging --
 # 애플리케이션 모니터링을 위한 라이브러리입니다.
@@ -78,7 +82,8 @@ redis==5.2.0
 
 # -- Social Authentication --
 # 소셜 로그인을 위한 라이브러리입니다.
-django-allauth==0.62.2
+# 참고: Django 5.2와 호환되는 안정적인 버전 사용
+django-allauth==0.62.1
 
 # -- File Upload --
 # 파일 업로드 처리를 위한 라이브러리입니다.
@@ -97,5 +102,5 @@ requests==2.32.3
 pandas==2.2.3
 
 # -- Environment --
-# Python 버전 명시
-python>=3.11
+# 참고: Python 3.11 이상 버전이 필요합니다.
+# Python 버전은 requirements.txt가 아닌 시스템에서 별도로 확인해야 합니다.

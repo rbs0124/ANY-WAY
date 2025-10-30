@@ -10,7 +10,7 @@ class UserManager(BaseUserManager):
     
     #일반 유저 생성 로직
     #(python manage.py createuser)
-    def creat_user(self, email, password, **extra_fields):
+    def create_user(self, email, password, **extra_fields):
 
         #1. 이메일은 필수 항목임을 Django에게 알려줌
         if not email:
@@ -25,7 +25,7 @@ class UserManager(BaseUserManager):
         extra_fields['nickname'] = nickname
 
         #4. email과 nickname을 User 모델에 저장
-        user =self.model(emial=email, **extra_fields )
+        user =self.model(email=email, **extra_fields )
 
         #5.비밀번호는 절대 그대로 저장하지 않음. Django의 암호화 기능 사용
         user.set_password(password) 
@@ -46,18 +46,18 @@ class UserManager(BaseUserManager):
         #권한이 올바르게 설정되었는지 확인
         if extra_fields.get('is_staff') is not True:
             raise ValueError('Superuser must have is_staff=True.')
-        if extra_fields('is_superuser') is not True:
+        if extra_fields.get('is_superuser') is not True:
             raise ValueError('Superuser must have is_superuser=True.')
         
         #최종적으로 create_user 함수를 호출하여 관리자 계정을 생성
-        return self.create_user(email, password, **extra_fields)
+        return self.creat_user(email, password, **extra_fields)
     
     #==============================
     ## User (우리 '회원' 테이블 설계도)
     #===============================
 
     #Django의 기본 User 모델(AbstractUser)을 상속받아 필요한 부분만 수정함.
-    class User(AbstractUser):
+class User(AbstractUser):
         #[기능정의서: 로그인 부분] username 필드 대신 email을 ID로 사용할 것이므로,
         # Django 기본 User 모델의 username 필드는 사용하지 않도록 None으로 설정
         username = None

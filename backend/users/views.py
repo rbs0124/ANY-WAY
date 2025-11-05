@@ -1,5 +1,8 @@
 from django.shortcuts import render
 
+from django.core.mail import send_mail #Django의 이메일 발송 기능
+from django.utils.crypto import get_random_string # 랜덤 문자열(인증코드) 생성 기능
+
 from rest_framework.views import APIView
 from rest_framework.response import Response
 from rest_framework import status
@@ -68,3 +71,68 @@ class LoginView(APIView):
                 {"error": "아이디/비밀번호가 올바르지 않습니다.(테스트임)"},
                 status=status.HTTP_401_UNAUTHORZED
             )
+        #[기능정의서: 회원가입] 1단계: 이메일 검증 및 인증코드 발송 API
+class SignupEmailSendView(APIView):
+    #앱에서 '이메일'을 POST 방식으로 보냈을 때 실행
+    def post (self, request):
+
+        #1. [입력] 앱에서 "학교 이메일"을 받음
+        email = request.data.get('email')
+
+        if not email:
+            return Response({"error": "이메일을 입력해주세요."}, status=status.HTTP_400_BAD_REQUEST)
+        
+        #2. [예외처리] "이메일 형식/도메인 오류" 검사
+        if not email.endswith('@gs.anyang.ac.kr'):
+            return Response(
+                {"error": "학교 이메일(@gs.anyang.ac.kr)을 입력해주세요."},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+        
+        #3. [예외처리] "이미 가입된 이메일" 검사
+        # 명준 지시사항: "DB 구축 전까지 쿼리(DB 조회)는 주석으로 처리"
+
+        #----주석으로 처리한  DB 조회 로직 -----
+        #if User.objecs.filter(email=email).exits():
+        #    return Response(
+        #        {"erroe": "이미 가입된 이메일입니다."},
+        #        status=status.HTTP_400_BAD_REQUEST
+        #    )
+        #-----DB 연결 전까지는 아래의 임시 코드를 사용
+
+        #[임시 검사]
+        if email == "admin@gs.anyang.ac.kr": # 로그인 임시 계정으로 테스트
+            print("[임시] 이미 가입된 이메일 (DB연결 없음)---")
+            return Response(
+                {"error": "이미 가입된 이메일입니다. (테스트)"},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+        
+        #4. [흐름 1] "인증 코드 발송"
+        # [기능정의서]의 6자리 코드 생성
+        auth_code = get_random_string(length=6, allowed_chars='0123456789')
+
+        #5. [흐름 2] "유효 10분" / "재발송 쿨다운 10초"
+        # (TODO: DB 완성되면, Redis 같은 캐시에 {email: auth_code}를 10분간 저장하는 로직 필요)
+
+        #6. [임시] 이메일 발송 대신 터미널에 인증코드 출력
+        # (나중에 실제 이메일 서버(SMTP)를 설정하면 send_mail 함수를 사용)
+        print(f"--임시 이메일 발송--")
+        print(f"To: {email}")
+        print(f"Auth Code: {auth_code}")
+        print(f"----------------------------")
+
+        #---주석 처리된 실제 이메일 발송 로직---
+        #send_mail(
+        #    subject='[ANY-WAY] 회원가입 인증 코드입니다.',
+        #    message=f'인증코드는 [{auth_code}] 입니다. 10분 이내에 입력해주세요.',
+        #    from_email='norply@anyway.com', #발신자
+        #    recipient_list=[email], #수신자
+        #    fail_silently=False,
+        #)
+
+        return Response(
+            {"message": "인증코드가 발송되었습니다. (테스트)"},
+            status=status.HTTP_200_OK
+        )
+

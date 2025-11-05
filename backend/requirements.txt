@@ -6,6 +6,9 @@ django==5.2.7
 # Django로 REST API를 만들기 위한 필수 프레임워크입니다.
 djangorestframework==3.15.2
 
+# API 필터링 기능을 제공하는 라이브러리입니다.
+django-filter==24.3
+
 # -- Security & CORS --
 # React Native 앱과 Django 서버 간의 교차 출처 요청을 허용하기 위해 필요합니다.
 # Python 3.11+ 호환 버전

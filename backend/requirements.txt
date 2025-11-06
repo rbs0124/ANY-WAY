@@ -78,7 +78,7 @@ redis==5.2.0
 
 # -- Social Authentication --
 # 소셜 로그인을 위한 라이브러리입니다.
-django-allauth==0.62.2
+django-allauth==0.62.1
 
 # -- File Upload --
 # 파일 업로드 처리를 위한 라이브러리입니다.
@@ -97,5 +97,5 @@ requests==2.32.3
 pandas==2.2.3
 
 # -- Environment --
-# Python 버전 명시
-python>=3.11
+# Python 버전 명시: Python 3.11 이상 필요
+# python>=3.11

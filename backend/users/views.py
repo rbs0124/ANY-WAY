@@ -136,3 +136,57 @@ class SignupEmailSendView(APIView):
             status=status.HTTP_200_OK
         )
 
+#[기능정의서: 회원가입] 2단계: 인증코드 검증 API
+class SignupVerifyView(APIView):
+
+    def post(self, request):
+        #1. [입력] 앱에서 "학교 이메일", "인증코드(6자리)"를 받는다.
+        email = request.get('email')
+        auth_code = request.data.get('auth_code')
+
+        #2. [예외처리] "인증코드 미입력"
+        if not email or not auth_code:
+            return Response(
+                {"error": "이메일과 인증코드를 모두 입력해주세요."},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+        #3. [흐름 2] 인증코드 입력/검증(유효 10분...)
+        # 명준님 지시사항: DB(캐시) 구축 전까지 쿼리는 주석으로 처리
+
+        # --- (주석 처리된 Redis(캐시) 조회 로직) ---
+        # (import redis 필요)
+        # r = redis.Redis(host='localhost', port=6379, db=0, decode_responses=True)
+        # stored_code = r.get(f"auth:{email}") # 1단계에서 저장한 코드 가져오기
+
+        # if stored_code is None:
+        #     return Response(
+        #         {"error": "인증코드가 만료되었거나 발송된 적이 없습니다."}, 
+        #         status=status.HTTP_400_BAD_REQUEST
+        #     )
+        
+        # if stored_code != auth_code:
+        #     # [예외처리] "인증코드 미입력/오입력/만료"
+        #     return Response(
+        #         {"error": "인증코드가 올바르지 않습니다."}, 
+        #         status=status.HTTP_400_BAD_REQUEST
+        #     )
+        # --- (DB/캐시 연결 전까지는 아래의 임시 코드를 사용) ---
+
+        #[임시 검사] 1단계에서 터미널에 출력된 "임시 코드"를 사용하거나
+        # 테스트를 위해 "123456"을 마스터 코드로 간주
+        if auth_code=="123456": # (1단계에서 출력된 코드가 뭐였든, "123456"이면 통과시킴)
+            print("---임시. 인증코드 검증 성공(DB/케시 연결 없음)---")
+
+            # (TODO: DB 완성되면, 여기서 "인증 성공" 상태를 Redis에 저장/업데이트)
+            # r.setex(f"auth_success:{email}", 600, "true") # 10분간 인증 유효
+
+            return Response(
+                {"message": "인증에 성공했습니다. (테스트)"},
+                status=status.HTTP_200_OK
+            )
+        else:
+            print("---[임시]인증코드 검증 실패 (DB/캐시 연결 없음)---")
+            return Response(
+                {"error": "인증코드가 올바르지 않거나 만료되었습니다. (테스트)"},
+                status=status.HTTP_400_BAD_REQUEST
+            )

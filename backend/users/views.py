@@ -190,3 +190,65 @@ class SignupVerifyView(APIView):
                 {"error": "인증코드가 올바르지 않거나 만료되었습니다. (테스트)"},
                 status=status.HTTP_400_BAD_REQUEST
             )
+        
+class SignupFinalView(APIView):
+
+    def post(self, request):
+        #1. [입력] 앱에서 "학교 이메일", "비밀번호 (4~12자리)"를 받는다.
+        email=request.data.get('email')
+        password = request.data.get('password')
+
+        if not email or not password:
+            return Response(
+                {"error": "이메일과 비밀번호를 모두 입력해주세요."},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+        
+        #2. [예외처리] "비밀번호 규칙 불일치(4~12자리 범위 아님)"
+        if not (4<=len(password)<=12):
+            return Response(
+                {"error": "비밀번호는 4~12자리로 설정해주세요."},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+        
+        #3 2단계(코드 검증)를 통과한 이메일인지 확인
+        # 명준 지시사항: DB(캐시) 구축 전까지 쿼리는 주석처리
+
+        #--- 주석 처리된 Redis(캐시) 조회 로직---
+        # (import redis 필요)
+        # r = redis.Redis(host='localhost', port=6379, db=0, decode_responses=True)
+        # is_verified = r.get(f"auth_success:{email}") # 2단계가 저장한 "인증 성공" 표식
+
+        # if is_verified != "true":
+        #     return Response(
+        #         {"error": "이메일 인증을 먼저 완료해주세요."}, 
+        #         status=status.HTTP_403_FORBIDDEN
+        #     )
+        # --- (DB/캐시 연결 전까지는 이 검사를 임시로 통과시킨다) ---
+
+        #4. 흐름 4 "계정 생성 $& 자동 로그인"
+        # DB연결 후 user 변수와 token울 함께 반환해야한다.
+        #return Response(
+        #    {
+        #        "message": "화원가입 성공!",
+        #        "email": user.email,
+        #        "nickname": user.nickname,
+        #       #"token": "JWT_ACCESS_TOCKEN"
+        #    },
+        #    status=status.HTTP_201_CREATED
+        #)
+        
+        print(f"--- [임시] 계정 생성 시도 (DB 연결 없음) ---")
+        print(f"Email: {email}")
+        print(f"Password: {password}")
+        print(f"Nickname: {email.split('@')[0]}") # models.py 로직 흉내
+        print(f"----------------------------------------")
+        
+        return Response(
+            {
+                "message": "회원가입 성공! (테스트)",
+                "email": email,
+                "nickname": email.split('@')[0]
+            },
+            status=status.HTTP_201_CREATED
+        )

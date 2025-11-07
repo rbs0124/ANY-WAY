@@ -14,5 +14,5 @@ urlpatterns = [
     # 회원가입 2단계 창구
     path('signup/verify-code/', SignupCodeVerifyView.as_view()),
 
-    path('singup/final/', SignupFinalView.as_view()),
+    path('signup/final/', SignupFinalView.as_view()),
 ]

@@ -23,7 +23,7 @@ class LoginView(APIView):
         #2. [흐름1] 사용자가 이메일과 비밀번호를 입력했는지 확인
         if not email or not password:
             return Response(
-                {"error: 이메일과 비밀번호를 모두 입력해주세요."},
+                {"error": "이메일과 비밀번호를 모두 입력해주세요."},
                 status=status.HTTP_400_BAD_REQUEST
             )
         
@@ -69,7 +69,7 @@ class LoginView(APIView):
             print("---[임시]로그인 실패 (DB 연결 없음)----")
             return Response(
                 {"error": "아이디/비밀번호가 올바르지 않습니다.(테스트임)"},
-                status=status.HTTP_401_UNAUTHORZED
+                status=status.HTTP_401_UNAUTHORIZED
             )
         #[기능정의서: 회원가입] 1단계: 이메일 검증 및 인증코드 발송 API
 class SignupEmailSendView(APIView):
@@ -93,7 +93,7 @@ class SignupEmailSendView(APIView):
         # 명준 지시사항: "DB 구축 전까지 쿼리(DB 조회)는 주석으로 처리"
 
         #----주석으로 처리한  DB 조회 로직 -----
-        #if User.objecs.filter(email=email).exits():
+        #if User.objects.filter(email=email).exists():
         #    return Response(
         #        {"erroe": "이미 가입된 이메일입니다."},
         #        status=status.HTTP_400_BAD_REQUEST
@@ -137,11 +137,11 @@ class SignupEmailSendView(APIView):
         )
 
 #[기능정의서: 회원가입] 2단계: 인증코드 검증 API
-class SignupVerifyView(APIView):
+class SignupCodeVerifyView(APIView):
 
     def post(self, request):
         #1. [입력] 앱에서 "학교 이메일", "인증코드(6자리)"를 받는다.
-        email = request.get('email')
+        email = request.data.get('email')
         auth_code = request.data.get('auth_code')
 
         #2. [예외처리] "인증코드 미입력"

@@ -69,7 +69,7 @@ class LoginView(APIView):
             print("---[임시]로그인 실패 (DB 연결 없음)----")
             return Response(
                 {"error": "아이디/비밀번호가 올바르지 않습니다.(테스트임)"},
-                status=status.HTTP_401_UNAUTHORZED
+                status=status.HTTP_401_UNAUTHORIZED
             )
         #[기능정의서: 회원가입] 1단계: 이메일 검증 및 인증코드 발송 API
 class SignupEmailSendView(APIView):
@@ -141,7 +141,7 @@ class SignupVerifyView(APIView):
 
     def post(self, request):
         #1. [입력] 앱에서 "학교 이메일", "인증코드(6자리)"를 받는다.
-        email = request.get('email')
+        email = request.data.get('email')
         auth_code = request.data.get('auth_code')
 
         #2. [예외처리] "인증코드 미입력"

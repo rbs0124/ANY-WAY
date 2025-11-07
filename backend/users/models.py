@@ -50,7 +50,7 @@ class UserManager(BaseUserManager):
             raise ValueError('Superuser must have is_superuser=True.')
         
         #최종적으로 create_user 함수를 호출하여 관리자 계정을 생성
-        return self.creat_user(email, password, **extra_fields)
+        return self.create_user(email, password, **extra_fields)
     
     #==============================
     ## User (우리 '회원' 테이블 설계도)

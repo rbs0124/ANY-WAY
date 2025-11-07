@@ -39,6 +39,7 @@ INSTALLED_APPS = [
 
     # 서드파티(Third-party) 앱 (외부 라이브러리)
     'rest_framework',             # Django REST Framework (DRF), API 개발의 핵심
+    'django_filters'              # django-filter: DRF에서 필터링 기능 제공
 
     # 로컬 앱 (우리가 직접 개발하는 앱)
     'users',                      # 사용자 앱 (user 관련 기능 담당)

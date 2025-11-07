@@ -50,7 +50,7 @@ class TaxiPostListView(generics.ListAPIView):
         if not queryset_filtered.exists():
             # (기능 명세: "등록된 공고가 없습니다." 출력)
             return Response(
-                {"message": "등록된 공고가 없습니다. 🥺 새로운 공고를 등록해보세요!"}, 
+                {"message": "등록된 공고가 없습니다. 새로운 공고를 등록해보세요!"}, 
                 status=status.HTTP_200_OK # 오류(404)가 아니라, 결과가 0개(200)인 것
             )
 
@@ -72,7 +72,7 @@ class TaxiPostListView(generics.ListAPIView):
             
         response_message = "택시팟 공고 목록임."
         if applied_filters:
-             response_message = f"✅ 필터 적용: " + " / ".join(applied_filters)
+             response_message = f"필터 적용: " + " / ".join(applied_filters)
 
         # 4-5. 최종 응답 (데이터 + 커스텀 메시지)
         serializer = self.get_serializer(queryset_filtered, many=True)
@@ -109,7 +109,7 @@ class TaxiPostCreateView(generics.CreateAPIView):
             if existing_open_post:
                 # serializers.ValidationError를 강제로 발생시킴
                 raise serializers.ValidationError({
-                    "non_field_errors": "이미 공고를 올리셨습니다. 😭 기존 공고를 먼저 마감해주세요."
+                    "non_field_errors": "이미 공고를 올리셨습니다. 기존 공고를 먼저 마감해주세요."
                 })
 
             # 1-3. 유효성 통과 시 저장 (perform_create 호출됨)
@@ -119,7 +119,7 @@ class TaxiPostCreateView(generics.CreateAPIView):
             # (기능 명세: "공고가 등록되었습니다." 출력)
             headers = self.get_success_headers(serializer.data)
             return Response(
-                {"message": "공고가 등록되었습니다. 🎉", "data": serializer.data}, 
+                {"message": "공고가 등록되었습니다.", "data": serializer.data}, 
                 status=status.HTTP_201_CREATED,
                 headers=headers
             )
@@ -168,7 +168,7 @@ class TaxiPostDetailUpdateDeleteView(generics.RetrieveUpdateDestroyAPIView):
             # 수정 성공 메시지
             # (기능 명세: "공고가 수정되었습니다." 출력)
             return Response(
-                {"message": "공고가 수정되었습니다. ✨", "data": serializer.data},
+                {"message": "공고가 수정되었습니다.", "data": serializer.data},
                 status=status.HTTP_200_OK
             )
         except serializers.ValidationError as e:
@@ -187,7 +187,7 @@ class TaxiPostDetailUpdateDeleteView(generics.RetrieveUpdateDestroyAPIView):
             # (기능 명세: "마감된 공고는 삭제할 수 없습니다")
             if instance.status != 'OPEN':
                 return Response(
-                    {"message": "마감된 공고는 삭제할 수 없습니다. 😥"}, 
+                    {"message": "마감된 공고는 삭제할 수 없습니다."}, 
                     status=status.HTTP_403_FORBIDDEN # 403 금지됨
                 )
 
@@ -197,7 +197,7 @@ class TaxiPostDetailUpdateDeleteView(generics.RetrieveUpdateDestroyAPIView):
             # 삭제 성공 메시지
             # (기능 명세: "공고가 삭제되었습니다." 출력)
             return Response(
-                {"message": "공고가 삭제되었습니다. 🗑"}, 
+                {"message": "공고가 삭제되었습니다."}, 
                 status=status.HTTP_200_OK 
                 # (원래 DRF 기본값은 204 No Content이지만, 메시지를 반환하기 위해 200 OK로 변경)
             )

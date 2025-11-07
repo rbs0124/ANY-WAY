@@ -43,7 +43,7 @@ class TaxiPostSerializer(serializers.ModelSerializer):
             'created_at',    # (읽기 전용) 생성 시간
         )
         
-        # 🌟 수정 불가능한(읽기 전용) 필드 목록을 명시
+        # 수정 불가능한(읽기 전용) 필드 목록을 명시
         # (POST/PATCH 요청 시 이 필드들은 무시됨)
         read_only_fields = (
             'id', 

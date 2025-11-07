@@ -107,3 +107,5 @@ pandas==2.2.3
 # -- Environment --
 # 참고: Python 3.11 이상 버전이 필요합니다.
 # Python 버전은 requirements.txt가 아닌 시스템에서 별도로 확인해야 합니다.
+# Python 버전 명시: Python 3.11 이상 필요
+# python>=3.11

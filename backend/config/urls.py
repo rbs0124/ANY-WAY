@@ -14,4 +14,9 @@ urlpatterns = [
     path('api/', include('users.api_urls')),
     # posts 앱의 API
     path('api/', include('posts.urls')),
+    
+    # 3. Users URL (feature/db 브랜치에서 추가된 경로)
+    # "http://.../users/"로 시작하는 모든 주소는
+    # 'users.urls' 파일(users.urls)이 관리하도록 넘긴다.
+    path('users/', include('users.urls')),
 ]

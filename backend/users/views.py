@@ -220,22 +220,26 @@ class AnnouncementListView(generics.ListCreateAPIView):
     """공지사항 목록 조회 / 생성"""
     permission_classes = [permissions.IsAuthenticated]
     serializer_class = AnnouncementSerializer
-    
+
     def get_queryset(self):
-        # 활성 공지사항만 조회
-        queryset = Announcement.objects.filter(is_active=True).order_by('-created_at')
-        
+        # 모집중인 공지사항만 조회 (status=1: OPEN)
+        queryset = Announcement.objects.filter(status=1).order_by('-created_at')
+
         # 필터링 옵션
         destination = self.request.query_params.get('destination', None)
         if destination:
             queryset = queryset.filter(destination__icontains=destination)
-        
+
         return queryset
-    
+
     def perform_create(self, serializer):
-        # 공지사항 생성 시 작성자를 호스트로 자동 등록
-        announcement = serializer.save()
-        
+        # 공지사항 생성 시 작성자 설정 및 호스트로 자동 등록
+        announcement = serializer.save(
+            author=self.request.user,
+            current_members=1,
+            status=1  # OPEN
+        )
+
         Participant.objects.create(
             user=self.request.user,
             announcement=announcement,
@@ -249,10 +253,10 @@ class AnnouncementDetailView(generics.RetrieveUpdateDestroyAPIView):
     serializer_class = AnnouncementDetailSerializer
     queryset = Announcement.objects.all()
     lookup_field = 'announcement_id'
-    
+
     def perform_destroy(self, instance):
-        # 실제 삭제 대신 is_active를 False로 변경
-        instance.is_active = False
+        # 실제 삭제 대신 status를 0(CLOSED)로 변경
+        instance.status = 0  # CLOSED
         instance.save()
 
 
@@ -288,7 +292,7 @@ class MyHostedAnnouncementsView(generics.ListAPIView):
 class ParticipantJoinView(APIView):
     """공지사항 참가 신청"""
     permission_classes = [permissions.IsAuthenticated]
-    
+
     def post(self, request, announcement_id):
         try:
             announcement = Announcement.objects.get(announcement_id=announcement_id)
@@ -296,42 +300,53 @@ class ParticipantJoinView(APIView):
             return Response({
                 "error": "존재하지 않는 공지사항입니다."
             }, status=status.HTTP_404_NOT_FOUND)
-        
+
         # 이미 참가 중인지 확인
         if Participant.objects.filter(user=request.user, announcement=announcement).exists():
             return Response({
                 "error": "이미 참가 신청한 공지사항입니다."
             }, status=status.HTTP_400_BAD_REQUEST)
-        
+
         # 정원 확인
-        if announcement.participants.count() >= announcement.capacity:
+        if announcement.participants.count() >= announcement.max_members:
             return Response({
                 "error": "정원이 마감되었습니다."
             }, status=status.HTTP_400_BAD_REQUEST)
-        
-        # 활성 상태 확인
-        if not announcement.is_active:
+
+        # 활성 상태 확인 (status=1: OPEN)
+        if announcement.status != 1:
             return Response({
                 "error": "마감된 공지사항입니다."
             }, status=status.HTTP_400_BAD_REQUEST)
-        
+
         # 참가 신청
         participant = Participant.objects.create(
             user=request.user,
             announcement=announcement,
             is_host=False
         )
-        
+
+        # 현재 인원 업데이트
+        announcement.current_members += 1
+
+        # 정원이 찬 경우 상태를 FULL로 변경
+        if announcement.current_members >= announcement.max_members:
+            announcement.status = 2  # FULL
+
+        announcement.save()
+
         return Response({
             "message": "참가 신청이 완료되었습니다.",
-            "participant_id": participant.participant_id
+            "participant_id": participant.participant_id,
+            "current_members": announcement.current_members,
+            "status": announcement.status
         }, status=status.HTTP_201_CREATED)
 
 
 class ParticipantLeaveView(APIView):
     """공지사항 참가 취소"""
     permission_classes = [permissions.IsAuthenticated]
-    
+
     def delete(self, request, announcement_id):
         try:
             participant = Participant.objects.get(
@@ -342,17 +357,29 @@ class ParticipantLeaveView(APIView):
             return Response({
                 "error": "참가 내역이 없습니다."
             }, status=status.HTTP_404_NOT_FOUND)
-        
+
         # 호스트는 취소 불가
         if participant.is_host:
             return Response({
                 "error": "호스트는 참가를 취소할 수 없습니다. 공지사항을 삭제해주세요."
             }, status=status.HTTP_400_BAD_REQUEST)
-        
+
+        announcement = participant.announcement
         participant.delete()
-        
+
+        # 현재 인원 업데이트
+        announcement.current_members -= 1
+
+        # FULL 상태였다면 OPEN으로 변경
+        if announcement.status == 2:  # FULL
+            announcement.status = 1  # OPEN
+
+        announcement.save()
+
         return Response({
-            "message": "참가가 취소되었습니다."
+            "message": "참가가 취소되었습니다.",
+            "current_members": announcement.current_members,
+            "status": announcement.status
         }, status=status.HTTP_200_OK)
 
 

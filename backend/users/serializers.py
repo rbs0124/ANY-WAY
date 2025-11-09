@@ -144,53 +144,74 @@ class UserUpdateSerializer(serializers.ModelSerializer):
 
 class AnnouncementSerializer(serializers.ModelSerializer):
     """공지사항 기본 직렬화"""
-    
+
+    # 작성자 닉네임
+    author_nickname = serializers.CharField(source='author.nickname', read_only=True)
+
     # 참가자 수
     participant_count = serializers.SerializerMethodField()
-    
+
     # 남은 자리
     available_seats = serializers.SerializerMethodField()
-    
+
+    # 상태 표시
+    status_display = serializers.SerializerMethodField()
+
     class Meta:
         model = Announcement
         fields = [
-            'announcement_id', 'destination', 'departure_time',
-            'content', 'is_active', 'capacity', 'created_at',
+            'announcement_id', 'author', 'author_nickname', 'title',
+            'departure', 'destination', 'departure_time',
+            'content', 'status', 'status_display',
+            'current_members', 'max_members', 'created_at',
             'participant_count', 'available_seats'
         ]
-        read_only_fields = ['announcement_id', 'created_at']
-    
+        read_only_fields = ['announcement_id', 'author', 'current_members', 'created_at']
+
     def get_participant_count(self, obj):
         """현재 참가자 수"""
         return obj.participants.count()
-    
+
     def get_available_seats(self, obj):
         """남은 자리"""
-        return obj.capacity - obj.participants.count()
+        return obj.max_members - obj.participants.count()
+
+    def get_status_display(self, obj):
+        """상태 텍스트"""
+        status_map = {0: '마감', 1: '모집중', 2: '인원마감'}
+        return status_map.get(obj.status, '알수없음')
 
 
 class AnnouncementDetailSerializer(serializers.ModelSerializer):
     """공지사항 상세 정보"""
-    
+
+    # 작성자 닉네임
+    author_nickname = serializers.CharField(source='author.nickname', read_only=True)
+
     # 참가자 목록
     participants = serializers.SerializerMethodField()
-    
+
     # 호스트 정보
     host = serializers.SerializerMethodField()
-    
+
     # 통계
     participant_count = serializers.SerializerMethodField()
     available_seats = serializers.SerializerMethodField()
-    
+
+    # 상태 표시
+    status_display = serializers.SerializerMethodField()
+
     class Meta:
         model = Announcement
         fields = [
-            'announcement_id', 'destination', 'departure_time',
-            'content', 'is_active', 'capacity', 'created_at',
+            'announcement_id', 'author', 'author_nickname', 'title',
+            'departure', 'destination', 'departure_time',
+            'content', 'status', 'status_display',
+            'current_members', 'max_members', 'created_at',
             'participants', 'host', 'participant_count', 'available_seats'
         ]
-        read_only_fields = ['announcement_id', 'created_at']
-    
+        read_only_fields = ['announcement_id', 'author', 'current_members', 'created_at']
+
     def get_participants(self, obj):
         """참가자 목록"""
         participants = obj.participants.select_related('user').all()
@@ -199,7 +220,7 @@ class AnnouncementDetailSerializer(serializers.ModelSerializer):
             'nickname': p.user.nickname,
             'is_host': p.is_host
         } for p in participants]
-    
+
     def get_host(self, obj):
         """호스트 정보"""
         host_participant = obj.participants.filter(is_host=True).select_related('user').first()
@@ -210,30 +231,42 @@ class AnnouncementDetailSerializer(serializers.ModelSerializer):
                 'email': host_participant.user.email
             }
         return None
-    
+
     def get_participant_count(self, obj):
         return obj.participants.count()
-    
+
     def get_available_seats(self, obj):
-        return obj.capacity - obj.participants.count()
+        return obj.max_members - obj.participants.count()
+
+    def get_status_display(self, obj):
+        """상태 텍스트"""
+        status_map = {0: '마감', 1: '모집중', 2: '인원마감'}
+        return status_map.get(obj.status, '알수없음')
 
 
 class AnnouncementCreateSerializer(serializers.ModelSerializer):
     """공지사항 생성용 Serializer"""
-    
+
     class Meta:
         model = Announcement
         fields = [
-            'destination', 'departure_time', 
-            'content', 'capacity'
+            'title', 'departure', 'destination',
+            'departure_time', 'content', 'max_members'
         ]
-    
-    def validate_capacity(self, value):
+
+    def validate_max_members(self, value):
         """정원 검증"""
         if value < 1:
             raise serializers.ValidationError("정원은 1명 이상이어야 합니다.")
         if value > 100:
             raise serializers.ValidationError("정원은 100명을 초과할 수 없습니다.")
+        return value
+
+    def validate_departure_time(self, value):
+        """출발 시간 검증"""
+        from django.utils import timezone
+        if value < timezone.now():
+            raise serializers.ValidationError("과거 시간으로 공고를 생성할 수 없습니다.")
         return value
 
 
@@ -267,20 +300,20 @@ class ParticipantCreateSerializer(serializers.ModelSerializer):
         """참가 신청 검증"""
         user = self.context['request'].user
         announcement = data['announcement']
-        
+
         # 이미 참가 중인지 확인
         if Participant.objects.filter(user=user, announcement=announcement).exists():
             raise serializers.ValidationError("이미 참가 신청한 공지사항입니다.")
-        
+
         # 정원 확인
         current_count = announcement.participants.count()
-        if current_count >= announcement.capacity:
+        if current_count >= announcement.max_members:
             raise serializers.ValidationError("정원이 마감되었습니다.")
-        
-        # 공지사항이 활성 상태인지 확인
-        if not announcement.is_active:
+
+        # 공지사항이 활성 상태인지 확인 (status=1: OPEN)
+        if announcement.status != 1:
             raise serializers.ValidationError("마감된 공지사항입니다.")
-        
+
         return data
     
     def create(self, validated_data):

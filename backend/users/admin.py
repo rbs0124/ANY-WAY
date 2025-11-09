@@ -60,41 +60,56 @@ class UserAdmin(admin.ModelAdmin):
 @admin.register(Announcement)
 class AnnouncementAdmin(admin.ModelAdmin):
     """공지사항 관리자 페이지 설정"""
-    
+
     # 목록 화면
     list_display = [
-        'announcement_id', 'destination', 'departure_time',
-        'capacity', 'participant_count', 'is_active', 'created_at'
+        'announcement_id', 'title', 'author_info', 'departure',
+        'destination', 'departure_time', 'status_display',
+        'current_members', 'max_members', 'created_at'
     ]
-    
+
     # 검색
-    search_fields = ['destination', 'content']
-    
+    search_fields = ['title', 'destination', 'departure', 'content', 'author__nickname']
+
     # 필터
-    list_filter = ['is_active', 'departure_time', 'created_at']
-    
+    list_filter = ['status', 'departure_time', 'created_at']
+
     # 정렬
     ordering = ['-created_at']
-    
+
     # 상세 페이지
     fieldsets = (
-        ('기본 정보', {
-            'fields': ('destination', 'departure_time', 'content')
+        ('작성자', {
+            'fields': ('author',)
         }),
-        ('설정', {
-            'fields': ('capacity', 'is_active')
+        ('기본 정보', {
+            'fields': ('title', 'departure', 'destination', 'departure_time', 'content')
+        }),
+        ('인원 설정', {
+            'fields': ('current_members', 'max_members', 'status')
         }),
         ('날짜', {
             'fields': ('created_at',)
         }),
     )
-    
-    readonly_fields = ['created_at']
-    
-    # 참가자 수 표시
-    def participant_count(self, obj):
-        return obj.participants.count()
-    participant_count.short_description = '참가자 수'
+
+    readonly_fields = ['created_at', 'current_members']
+
+    # 작성자 정보 표시
+    def author_info(self, obj):
+        return f"{obj.author.nickname} ({obj.author.email})"
+    author_info.short_description = '작성자'
+
+    # 상태 표시
+    def status_display(self, obj):
+        status_map = {0: '마감', 1: '모집중', 2: '인원마감'}
+        return status_map.get(obj.status, '알수없음')
+    status_display.short_description = '상태'
+
+    # 관계 필드 최적화
+    def get_queryset(self, request):
+        queryset = super().get_queryset(request)
+        return queryset.select_related('author')
 
 
 # ================================

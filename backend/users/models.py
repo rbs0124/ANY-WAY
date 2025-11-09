@@ -126,20 +126,35 @@ class User(models.Model):
 ## Announcement (공지사항 테이블)
 #===============================
 class Announcement(models.Model):
+    """
+    택시 공유 공고 모델
+    상태: 0=CLOSED(마감), 1=OPEN(모집중), 2=FULL(인원마감)
+    """
     announcement_id = models.AutoField(primary_key=True, db_column='announcement_id')
+    author = models.ForeignKey(
+        User,
+        on_delete=models.CASCADE,
+        db_column='author_id',
+        related_name='announcements'
+    )
+    title = models.CharField(max_length=100, db_column='title')
+    departure = models.CharField(max_length=50, db_column='departure')
     destination = models.CharField(max_length=255, db_column='destination')
     departure_time = models.DateTimeField(db_column='departure_time')
     content = models.TextField(db_column='content')
-    is_active = models.BooleanField(default=True, db_column='is_active')
-    capacity = models.IntegerField(db_column='capacity')
+    status = models.IntegerField(default=1, db_column='status')  # 0=CLOSED, 1=OPEN, 2=FULL
+    current_members = models.IntegerField(default=1, db_column='current_members')
+    max_members = models.IntegerField(default=4, db_column='max_members')
     created_at = models.DateTimeField(auto_now_add=True, db_column='created_at')
 
     class Meta:
         db_table = 'announcements'
         managed = False
+        ordering = ['departure_time']
 
     def __str__(self):
-        return f"{self.destination} - {self.departure_time}"
+        status_display = {0: '마감', 1: '모집중', 2: '인원마감'}
+        return f"[{status_display.get(self.status, '알수없음')}] {self.title} - {self.destination}"
 
 
 #==============================

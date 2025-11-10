@@ -8,6 +8,7 @@ import {
   Platform,
   Pressable,
   StatusBar as RNStatusBar,
+  useWindowDimensions, // 화면 크기에 따라 동적 계산이 필요할 때 유용
 } from "react-native";
 import { router } from "expo-router";
 import { ThemedText } from "@/components/themed-text";
@@ -20,32 +21,18 @@ export default function LoginScreen() {
   const [showPassword, setShowPassword] = useState(false);
   const [autoLogin, setAutoLogin] = useState(false);
 
-  const handleLogin = () => {
+  // ... (핸들러 함수들은 기존과 동일)
+  const handleLogin = () =>
     console.log("로그인:", { email, password, autoLogin });
-    // TODO: 실제 로그인 API 호출
-    // router.replace('/(tabs)');
-  };
-
-  const handleSignup = () => {
-    console.log("회원가입 클릭");
-    router.push("/register");
-  };
-
-  const handleFindId = () => {
-    console.log("아이디 찾기 클릭");
-    // TODO: 아이디 찾기 페이지로 이동
-  };
-
-  const handleFindPassword = () => {
-    console.log("비밀번호 찾기 클릭");
-    // TODO: 비밀번호 찾기 페이지로 이동
-  };
+  const handleSignup = () => router.push("/register");
+  const handleFindId = () => console.log("아이디 찾기");
+  const handleFindPassword = () => console.log("비번 찾기");
 
   return (
     <View style={styles.container}>
       <RNStatusBar barStyle="light-content" hidden={true} />
       <View style={styles.mainLayout}>
-        {/* Top Blue Section (1/3) - Logo */}
+        {/* Top Blue Section */}
         <View style={styles.topSection}>
           <View style={styles.logoContainer}>
             <View style={styles.logoWrapper}>
@@ -58,26 +45,21 @@ export default function LoginScreen() {
           </View>
         </View>
 
-        {/* Bottom White Section (2/3) - Login Form */}
+        {/* Bottom White Section */}
         <View style={styles.bottomSection}>
           <KeyboardAvoidingView
             behavior={Platform.OS === "ios" ? "padding" : undefined}
             style={styles.keyboardAvoidingContainer}
-            keyboardVerticalOffset={0}
           >
             <View style={styles.contentContainer}>
-              {/* Login Form Section */}
               <View style={styles.loginForm}>
-                {/* Title */}
                 <View style={styles.titleContainer}>
                   <ThemedText type="title" style={styles.title}>
                     계정에 로그인하세요!
                   </ThemedText>
                 </View>
 
-                {/* Input Fields */}
                 <View style={styles.inputContainer}>
-                  {/* Email Input */}
                   <View style={[styles.inputWrapper, styles.inputSpacing]}>
                     <TextInput
                       style={styles.input}
@@ -87,12 +69,10 @@ export default function LoginScreen() {
                       onChangeText={setEmail}
                       keyboardType="email-address"
                       autoCapitalize="none"
-                      autoComplete="email"
                       autoCorrect={false}
                     />
                   </View>
 
-                  {/* Password Input */}
                   <View style={styles.inputWrapper}>
                     <TextInput
                       style={[styles.input, styles.passwordInput]}
@@ -102,7 +82,6 @@ export default function LoginScreen() {
                       onChangeText={setPassword}
                       secureTextEntry={!showPassword}
                       autoCapitalize="none"
-                      autoComplete="password"
                       autoCorrect={false}
                     />
                     <Pressable
@@ -119,7 +98,6 @@ export default function LoginScreen() {
                   </View>
                 </View>
 
-                {/* Login Button */}
                 <Pressable
                   style={({ pressed }) => [
                     styles.loginButton,
@@ -130,7 +108,6 @@ export default function LoginScreen() {
                   <Text style={styles.loginButtonText}>로그인</Text>
                 </Pressable>
 
-                {/* Bottom Options */}
                 <View style={styles.optionsContainer}>
                   <Pressable
                     style={styles.optionButton}
@@ -152,10 +129,6 @@ export default function LoginScreen() {
                     </View>
                   </Pressable>
 
-                  <Pressable style={styles.optionButton} onPress={handleFindId}>
-                    <Text style={styles.optionText}>아이디 찾기</Text>
-                  </Pressable>
-
                   <Pressable
                     style={styles.optionButton}
                     onPress={handleFindPassword}
@@ -165,12 +138,10 @@ export default function LoginScreen() {
                 </View>
               </View>
 
-              {/* Divider Line */}
               <View style={styles.dividerContainer}>
                 <View style={styles.divider} />
               </View>
 
-              {/* Signup Section */}
               <View style={styles.signupSection}>
                 <View
                   style={[styles.signupTextContainer, styles.signupSpacing]}
@@ -221,11 +192,14 @@ const styles = StyleSheet.create({
   logoContainer: {
     alignItems: "center",
     justifyContent: "center",
+    width: "100%",
   },
   logoWrapper: {
-    width: 300,
-    height: 300,
+    width: "70%",
+    aspectRatio: 1,
     marginTop: 20,
+    maxWidth: 350,
+    maxHeight: 350,
   },
   logo: {
     width: "100%",
@@ -248,7 +222,7 @@ const styles = StyleSheet.create({
   loginForm: {
     flexDirection: "column",
     alignItems: "center",
-    paddingHorizontal: 24,
+    width: "100%",
     paddingTop: 40,
   },
   titleContainer: {
@@ -261,11 +235,13 @@ const styles = StyleSheet.create({
     textAlign: "center",
   },
   inputContainer: {
-    width: 327,
+    width: "80%",
     marginBottom: 24,
+    maxWidth: 400,
   },
   inputWrapper: {
     position: "relative",
+    width: "100%",
   },
   inputSpacing: {
     marginBottom: 22,
@@ -288,15 +264,15 @@ const styles = StyleSheet.create({
   passwordToggle: {
     position: "absolute",
     right: 4,
-    top: "50%",
-    transform: [{ translateY: -18 }],
-    width: 36,
-    height: 36,
+    top: 0,
+    bottom: 0,
     justifyContent: "center",
     alignItems: "center",
+    width: 36,
   },
   loginButton: {
-    width: 327,
+    width: "80%",
+    maxWidth: 400,
     height: 40,
     backgroundColor: "#2a3f96",
     borderRadius: 8,
@@ -320,7 +296,8 @@ const styles = StyleSheet.create({
     color: "rgba(255,255,255,0.9)",
   },
   optionsContainer: {
-    width: 327,
+    width: "80%",
+    maxWidth: 400,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
@@ -328,7 +305,6 @@ const styles = StyleSheet.create({
   optionButton: {
     flexDirection: "row",
     alignItems: "center",
-    paddingHorizontal: 10,
     paddingVertical: 5,
   },
   optionButtonContent: {
@@ -356,16 +332,18 @@ const styles = StyleSheet.create({
     textAlign: "center",
   },
   dividerContainer: {
-    paddingHorizontal: 4,
+    width: "100%",
+    alignItems: "center",
     marginTop: 40,
   },
   divider: {
-    width: "100%",
+    width: "80%",
+    maxWidth: 400,
     height: 1,
     backgroundColor: "rgba(0,0,0,0.5)",
   },
   signupSection: {
-    paddingHorizontal: 24,
+    width: "100%",
     flexDirection: "column",
     alignItems: "center",
     paddingBottom: 20,
@@ -387,7 +365,8 @@ const styles = StyleSheet.create({
     color: "#4e4e4e",
   },
   signupButton: {
-    width: 327,
+    width: "80%",
+    maxWidth: 400,
     height: 40,
     backgroundColor: "#2a3f96",
     borderRadius: 8,

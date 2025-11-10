@@ -1,325 +1,301 @@
-import React, { useState, useRef, useEffect } from "react";
+import React, { useState } from "react";
 import {
   View,
   Text,
-  TextInput,
   StyleSheet,
+  TextInput,
+  TouchableOpacity,
+  SafeAreaView,
+  Alert,
+  Dimensions,
   Platform,
-  Pressable,
-  StatusBar as RNStatusBar,
-  LayoutAnimation,
-  UIManager,
+  KeyboardAvoidingView,
+  TouchableWithoutFeedback,
   Keyboard,
 } from "react-native";
-import { Stack, router } from "expo-router";
-import { Image } from "expo-image";
+import { router, Stack } from "expo-router";
 
-if (
-  Platform.OS === "android" &&
-  UIManager.setLayoutAnimationEnabledExperimental
-) {
-  UIManager.setLayoutAnimationEnabledExperimental(true);
-}
+const { width } = Dimensions.get("window");
 
 export default function RegisterScreen() {
+  const [step, setStep] = useState(1);
   const [email, setEmail] = useState("");
-  const [password, setPassword] = useState("");
-  const [pwCheck, setPwCheck] = useState("");
+  const [authCode, setAuthCode] = useState("");
   const [studentId, setStudentId] = useState("");
-  const [phone, setPhone] = useState("");
-  const [birth, setBirth] = useState("");
-  const [department, setDepartment] = useState("");
-  const [currentStep, setCurrentStep] = useState(0);
 
-  const passwordRef = useRef<TextInput>(null);
-  const pwCheckRef = useRef<TextInput>(null);
-  const studentIdRef = useRef<TextInput>(null);
-  const phoneRef = useRef<TextInput>(null);
-  const birthRef = useRef<TextInput>(null);
-  const departmentRef = useRef<TextInput>(null);
-
-  useEffect(() => {
-    if (currentStep === 1) passwordRef.current?.focus();
-    if (currentStep === 2) pwCheckRef.current?.focus();
-    if (currentStep === 3) studentIdRef.current?.focus();
-    if (currentStep === 4) phoneRef.current?.focus();
-    if (currentStep === 5) birthRef.current?.focus();
-    if (currentStep === 6) departmentRef.current?.focus();
-
-    if (currentStep === 7) {
-      Keyboard.dismiss();
-    }
-  }, [currentStep]);
-
-  const nextStep = (step: number) => {
-    if (currentStep < step) {
-      LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
-      setCurrentStep(step);
+  const handleNextPress = () => {
+    if (step === 1) {
+      console.log(`Step 1 완료: 이메일(${email})`);
+      setStep(2);
+    } else if (step === 2) {
+      console.log(`Step 2 완료: 인증코드(${authCode})`);
+      setStep(3);
+    } else {
+      console.log(`Step 3 완료: 학번(${studentId}), 이메일(${email})`);
+      Alert.alert("알림", "회원가입이 완료되었습니다.", [
+        {
+          text: "확인",
+          onPress: () => router.push("/login"),
+        },
+      ]);
     }
   };
 
-  const handleRegister = () => {
-    console.log("회원가입 시도");
-    // router.back(); // 가입 완료 후 뒤로가기
+  const handleSendAuthCode = () => {
+    Alert.alert("알림", "인증코드가 전송되었습니다.");
+    if (step === 1) setStep(2);
   };
 
-  return (
-    <View style={styles.container}>
-      <RNStatusBar
-        barStyle="dark-content"
-        backgroundColor="transparent"
-        translucent={true}
-      />
-      {/* 상단 헤더 (뒤로가기 버튼용) */}
-      <Stack.Screen
-        options={{
-          headerShown: true,
-          headerTransparent: true,
-          headerTitle: "",
-          headerTintColor: "#000", // 뒤로가기 화살표 색상
-        }}
-      />
+  const handleResendAuthCode = () => {
+    Alert.alert("알림", "인증코드가 재발송되었습니다.");
+  };
 
-      <View style={styles.mainLayout}>
-        {/* Top Section (1/3) - Logo */}
-        <View style={styles.topSection}>
-          <View style={styles.logoContainer}>
-            <View style={styles.logoWrapper}>
-              {/* 로고 이미지 경로 확인 필요 */}
-              <Image
-                source={require("@/assets/images/logo.png")}
-                style={styles.logo}
-                contentFit="contain"
-              />
-            </View>
-          </View>
-        </View>
-
-        {/* Bottom White Section (2/3) - Register Form */}
-        <View style={styles.bottomSection}>
-          <View style={styles.formContainer}>
-            {/* Title */}
-            <View style={styles.titleContainer}>
-              <Text style={styles.title}>회원가입</Text>
-            </View>
-
-            {/* Input Fields Container (Width 327) */}
-            <View style={styles.inputContainer}>
-              <View style={styles.inputWrapper}>
-                <TextInput
-                  style={styles.input}
-                  placeholder="학교 이메일"
-                  placeholderTextColor="#828282"
-                  value={email}
-                  onChangeText={setEmail}
-                  keyboardType="email-address"
-                  autoCapitalize="none"
-                  onSubmitEditing={() => nextStep(1)}
-                  blurOnSubmit={false}
-                />
-              </View>
-              {currentStep >= 1 && (
-                <View style={styles.inputWrapper}>
-                  <TextInput
-                    ref={passwordRef}
-                    style={styles.input}
-                    placeholder="비밀번호"
-                    placeholderTextColor="#828282"
-                    value={password}
-                    onChangeText={setPassword}
-                    secureTextEntry
-                    autoCapitalize="none"
-                    onSubmitEditing={() => nextStep(2)}
-                    blurOnSubmit={false}
-                  />
-                </View>
-              )}
-              {currentStep >= 2 && (
-                <View style={styles.inputWrapper}>
-                  <TextInput
-                    ref={pwCheckRef}
-                    style={styles.input}
-                    placeholder="비밀번호 확인"
-                    placeholderTextColor="#828282"
-                    value={pwCheck}
-                    onChangeText={setPwCheck}
-                    secureTextEntry
-                    autoCapitalize="none"
-                    onSubmitEditing={() => nextStep(3)}
-                    blurOnSubmit={false}
-                  />
-                </View>
-              )}
-              {currentStep >= 3 && (
-                <View style={styles.inputWrapper}>
-                  <TextInput
-                    ref={studentIdRef}
-                    style={styles.input}
-                    placeholder="학번"
-                    placeholderTextColor="#828282"
-                    value={studentId}
-                    onChangeText={setStudentId}
-                    onSubmitEditing={() => nextStep(4)}
-                    blurOnSubmit={false}
-                  />
-                </View>
-              )}
-              {currentStep >= 4 && (
-                <View style={styles.inputWrapper}>
-                  <TextInput
-                    ref={phoneRef}
-                    style={styles.input}
-                    placeholder="전화번호"
-                    placeholderTextColor="#828282"
-                    value={phone}
-                    onChangeText={setPhone}
-                    keyboardType="phone-pad"
-                    onSubmitEditing={() => nextStep(5)}
-                    blurOnSubmit={false}
-                  />
-                </View>
-              )}
-              {currentStep >= 5 && (
-                <View style={styles.inputWrapper}>
-                  <TextInput
-                    ref={birthRef}
-                    style={styles.input}
-                    placeholder="생년월일"
-                    placeholderTextColor="#828282"
-                    value={birth}
-                    onChangeText={setBirth}
-                    keyboardType="number-pad"
-                    onSubmitEditing={() => nextStep(6)}
-                    blurOnSubmit={false}
-                  />
-                </View>
-              )}
-              {currentStep >= 6 && (
-                <View style={[styles.inputWrapper, { marginBottom: 30 }]}>
-                  <TextInput
-                    ref={departmentRef}
-                    style={styles.input}
-                    placeholder="학과"
-                    placeholderTextColor="#828282"
-                    value={department}
-                    onChangeText={setDepartment}
-                    returnKeyType="done"
-                    onSubmitEditing={() => nextStep(7)}
-                    blurOnSubmit={true}
-                  />
-                </View>
-              )}
-            </View>
-
-            {currentStep >= 7 && (
-              <Pressable
-                style={({ pressed }) => [
-                  styles.registerButton,
-                  pressed && styles.registerButtonPressed,
-                ]}
-                onPress={handleRegister}
-              >
-                <Text style={styles.registerButtonText}>가입하기</Text>
-              </Pressable>
-            )}
-          </View>
-        </View>
+  const renderInput = (
+    label: string,
+    value: string,
+    onChangeText: (text: string) => void,
+    placeholder: string,
+    keyboardType: any = "default",
+    editable: boolean = true,
+    rightElement?: React.ReactNode,
+    isLastInputOfStep: boolean = false
+  ) => (
+    <View style={[styles.inputWrapper, !editable && styles.disabledInput]}>
+      <Text style={styles.inputLabel}>{label}</Text>
+      <View style={styles.inputInnerContainer}>
+        <TextInput
+          style={[styles.textInput, !editable && { color: "#969696" }]}
+          value={value}
+          onChangeText={onChangeText}
+          placeholder={editable ? placeholder : ""}
+          placeholderTextColor="#C4C4C4"
+          keyboardType={keyboardType}
+          editable={editable}
+          autoCapitalize="none"
+          onSubmitEditing={isLastInputOfStep ? handleNextPress : undefined}
+          returnKeyType={
+            isLastInputOfStep ? (step === 3 ? "done" : "next") : "next"
+          }
+          blurOnSubmit={false}
+        />
+        {rightElement}
       </View>
     </View>
+  );
+
+  return (
+    <>
+      {/* expo-router 방식의 헤더 숨김 처리 */}
+      <Stack.Screen options={{ headerShown: false }} />
+
+      <SafeAreaView style={styles.safeArea}>
+        <TouchableWithoutFeedback onPress={Keyboard.dismiss}>
+          <KeyboardAvoidingView
+            behavior={Platform.OS === "ios" ? "padding" : "height"}
+            style={styles.contentContainer}
+          >
+            <Text style={styles.title}>회원가입</Text>
+
+            <View style={styles.formContainer}>
+              {step === 1 && (
+                <>
+                  {renderInput(
+                    "학교 이메일",
+                    email,
+                    setEmail,
+                    "example@univ.ac.kr",
+                    "email-address",
+                    true,
+                    undefined,
+                    true
+                  )}
+                  <View style={styles.linkContainer}>
+                    <TouchableOpacity onPress={handleSendAuthCode}>
+                      <Text style={styles.linkTextBold}>인증코드 전송</Text>
+                    </TouchableOpacity>
+                  </View>
+                </>
+              )}
+
+              {step === 2 && (
+                <>
+                  {renderInput(
+                    "인증코드",
+                    authCode,
+                    setAuthCode,
+                    "인증코드 6자리",
+                    "number-pad",
+                    true,
+                    <Text style={styles.timerText}>5:00</Text>,
+                    true
+                  )}
+                  <View style={styles.inputGap} />
+                  {renderInput(
+                    "학교 이메일",
+                    email,
+                    setEmail,
+                    "",
+                    "email-address",
+                    false
+                  )}
+
+                  <View style={styles.linkContainer}>
+                    <Text style={styles.linkTextLabel}>
+                      인증코드가 오지 않았다면?{" "}
+                    </Text>
+                    <TouchableOpacity onPress={handleResendAuthCode}>
+                      <Text style={styles.linkTextBold}>재발송</Text>
+                    </TouchableOpacity>
+                  </View>
+                </>
+              )}
+
+              {step === 3 && (
+                <>
+                  {renderInput(
+                    "학번",
+                    studentId,
+                    setStudentId,
+                    "학번을 입력하세요",
+                    "default",
+                    true,
+                    undefined,
+                    true
+                  )}
+                  <View style={styles.inputGap} />
+
+                  {renderInput(
+                    "인증코드",
+                    authCode,
+                    setAuthCode,
+                    "",
+                    "number-pad",
+                    false
+                  )}
+                  <View style={styles.inputGap} />
+
+                  {renderInput(
+                    "학교 이메일",
+                    email,
+                    setEmail,
+                    "",
+                    "email-address",
+                    false
+                  )}
+                </>
+              )}
+            </View>
+          </KeyboardAvoidingView>
+        </TouchableWithoutFeedback>
+
+        <TouchableOpacity
+          style={styles.nextButton}
+          onPress={handleNextPress}
+          activeOpacity={0.8}
+        >
+          <Text style={styles.nextButtonText}>
+            {step === 3 ? "완료" : "다음"}
+          </Text>
+        </TouchableOpacity>
+      </SafeAreaView>
+    </>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
+  safeArea: {
     flex: 1,
-    backgroundColor: "#2a3f96",
+    backgroundColor: "white",
   },
-  mainLayout: {
+  contentContainer: {
     flex: 1,
-    flexDirection: "column",
-  },
-  topSection: {
-    flex: 1,
-    backgroundColor: "#2a3f96",
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  logoContainer: {
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  logoWrapper: {
-    width: 300,
-    height: 300,
-    marginTop: 20,
-  },
-  logo: {
-    width: "100%",
-    height: "100%",
-  },
-  bottomSection: {
-    flex: 2,
-    backgroundColor: "#fff",
-    borderTopLeftRadius: 63,
-    borderTopRightRadius: 63,
-    overflow: "hidden",
-  },
-  keyboardAvoidingContainer: {
-    flex: 1,
-  },
-  formContainer: {
-    flexDirection: "column",
-    alignItems: "center",
-    paddingHorizontal: 24,
-    paddingTop: 40,
-  },
-  titleContainer: {
-    marginBottom: 28,
   },
   title: {
-    fontSize: 20,
-    fontWeight: "600",
-    color: "#000",
-    textAlign: "center",
+    fontSize: 24,
+    fontFamily: "Inter",
+    fontWeight: "bold",
+    color: "#090A0A",
+    marginLeft: 30,
+    marginTop: 30,
+    marginBottom: 40,
   },
-  inputContainer: {
-    width: 327,
-    marginBottom: -18,
+  formContainer: {
+    alignItems: "center",
   },
   inputWrapper: {
-    marginBottom: 12,
-  },
-  input: {
-    width: "100%",
-    height: 40,
-    backgroundColor: "#fff",
+    width: "85%",
+    maxWidth: 400,
+    height: 55,
+    backgroundColor: "#F8F8F8",
+    borderRadius: 8,
     borderWidth: 1,
-    borderColor: "#e0e0e0",
-    borderRadius: 8,
-    paddingHorizontal: 16,
-    fontSize: 14,
-    color: "#000",
+    borderColor: "#E8E8E8",
+    justifyContent: "center",
+    paddingHorizontal: 15,
   },
-  registerButton: {
-    width: 327,
-    height: 40,
-    backgroundColor: "#2a3f96",
-    borderRadius: 8,
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.25,
-    shadowRadius: 4,
-    elevation: 4,
+  disabledInput: {
+    backgroundColor: "#F0F0F0",
+  },
+  inputInnerContainer: {
     flexDirection: "row",
     alignItems: "center",
+    marginTop: 15,
+  },
+  inputLabel: {
+    position: "absolute",
+    top: 8,
+    left: 15,
+    color: "#969696",
+    fontSize: 12,
+    fontFamily: "Inter",
+  },
+  textInput: {
+    flex: 1,
+    fontSize: 16,
+    color: "#090A0A",
+    paddingVertical: 0,
+    height: 24,
+  },
+  inputGap: {
+    height: 12,
+  },
+  timerText: {
+    fontSize: 14,
+    color: "#090A0A",
+    fontWeight: "500",
+    marginRight: 5,
+  },
+  linkContainer: {
+    flexDirection: "row",
+    marginTop: 15,
+    width: "85%",
+    maxWidth: 400,
+    alignSelf: "center",
     justifyContent: "center",
   },
-  registerButtonPressed: {
-    opacity: 0.8,
+  linkTextLabel: {
+    color: "#969696",
+    fontSize: 13,
   },
-  registerButtonText: {
-    fontSize: 14,
+  linkTextBold: {
+    color: "#090A0A",
+    fontSize: 13,
+    fontWeight: "bold",
+  },
+  nextButton: {
+    position: "absolute",
+    bottom: 0,
+    width: width,
+    height: 86,
+    backgroundColor: "#2A3F96",
+    justifyContent: "center",
+    alignItems: "center",
+  },
+  nextButtonText: {
+    color: "white",
+    fontSize: 20,
+    fontFamily: "Inter",
     fontWeight: "500",
-    color: "rgba(255,255,255,0.9)",
+    marginBottom: 10,
   },
 });

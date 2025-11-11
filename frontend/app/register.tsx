@@ -35,7 +35,7 @@ export default function RegisterScreen() {
       Alert.alert("알림", "회원가입이 완료되었습니다.", [
         {
           text: "확인",
-          onPress: () => router.push("/login"),
+          onPress: () => router.replace("/"),
         },
       ]);
     }
@@ -141,7 +141,7 @@ export default function RegisterScreen() {
 
                   <View style={styles.linkContainer}>
                     <Text style={styles.linkTextLabel}>
-                      인증코드가 오지 않았다면?{" "}
+                      인증코드가 오지 않았다면?
                     </Text>
                     <TouchableOpacity onPress={handleResendAuthCode}>
                       <Text style={styles.linkTextBold}>재발송</Text>

@@ -1,18 +1,71 @@
+"""
+Users App URL Configuration
+"""
+
 from django.urls import path
-#users/views.py에 만든 LoginView, SignupEmailSendView를 가져옴
-from .views import LoginView, SignupEmailSendView , SignupCodeVerifyView, SignupFinalView
+from rest_framework_simplejwt.views import TokenRefreshView
+
+from .views import (
+    # Authentication
+    LoginView, SignupEmailSendView, SignupEmailVerifyView,
+    SignupView, LogoutView,
+    
+    # User Management
+    UserProfileView, UserDetailView,
+    
+    # Announcements
+    AnnouncementListView, AnnouncementDetailView,
+    MyAnnouncementsView, MyHostedAnnouncementsView,
+    
+    # Participants
+    ParticipantJoinView, ParticipantLeaveView, ParticipantListView,
+)
+
+app_name = 'users'
 
 urlpatterns = [
-    #앱이 "http://.../users/login"주소로 POST요청을 보내면,
-    #LoginView가 처리하도록 연결
-    # 로그인 창구
-    path('login/', LoginView.as_view()), # (경로 끝에 /를 붙이는 것이 Django 표준)
-
-    # 회원가입 1단계 창구
-    path('signup/send-code/', SignupEmailSendView.as_view()),
-
-    # 회원가입 2단계 창구
-    path('signup/verify-code/', SignupCodeVerifyView.as_view()),
-
-    path('signup/final/', SignupFinalView.as_view()),
+    # ================================
+    # Authentication (인증)
+    # ================================
+    path('login/', LoginView.as_view(), name='login'),
+    path('logout/', LogoutView.as_view(), name='logout'),
+    path('token/refresh/', TokenRefreshView.as_view(), name='token_refresh'),
+    
+    # 회원가입 (3단계)
+    path('signup/email/', SignupEmailSendView.as_view(), name='signup_email_send'),
+    path('signup/email/verify/', SignupEmailVerifyView.as_view(), name='signup_email_verify'),
+    path('signup/', SignupView.as_view(), name='signup'),
+    
+    # ================================
+    # User Management (사용자 관리)
+    # ================================
+    
+    # 프로필 관리
+    path('profile/', UserProfileView.as_view(), name='user_profile'),  # 내 프로필 조회/수정
+    path('profile/<int:uid>/', UserDetailView.as_view(), name='user_detail'),  # 다른 사용자 프로필 조회
+    
+    # ================================
+    # Announcements (공지사항)
+    # ================================
+    
+    # 공지사항 목록/생성
+    path('announcements/', AnnouncementListView.as_view(), name='announcement_list'),
+    
+    # 공지사항 상세/수정/삭제
+    path('announcements/<int:announcement_id>/', AnnouncementDetailView.as_view(), name='announcement_detail'),
+    
+    # 내 공지사항
+    path('my/announcements/', MyAnnouncementsView.as_view(), name='my_announcements'),
+    path('my/announcements/hosted/', MyHostedAnnouncementsView.as_view(), name='my_hosted_announcements'),
+    
+    # ================================
+    # Participants (참가자)
+    # ================================
+    
+    # 참가 신청/취소
+    path('announcements/<int:announcement_id>/join/', ParticipantJoinView.as_view(), name='participant_join'),
+    path('announcements/<int:announcement_id>/leave/', ParticipantLeaveView.as_view(), name='participant_leave'),
+    
+    # 참가자 목록
+    path('announcements/<int:announcement_id>/participants/', ParticipantListView.as_view(), name='participant_list'),
 ]

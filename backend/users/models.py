@@ -1,89 +1,185 @@
-from django.contrib.auth.models import AbstractUser, BaseUserManager
+from django.contrib.auth.models import BaseUserManager
+from django.contrib.auth.hashers import make_password, check_password
 from django.db import models
 
 # Create your models here.
 
 #UserManager (유저 생성 관리자)
-# Django의 기본 User 생성 방식(username 사용)을 우리가 원하는 방식(dmail 사용)으로 
-# 덮어쓰기(override) 하기 위해 필요한 헬퍼 클래스 생성
 class UserManager(BaseUserManager):
     
-    #일반 유저 생성 로직
-    #(python manage.py createuser)
-    def create_user(self, email, password, **extra_fields):
-
-        #1. 이메일은 필수 항목임을 Django에게 알려줌
+    def create_user(self, email, password=None, **extra_fields):
         if not email:
             raise ValueError('The Email must be set')
         
-        #2. 이메일 주소를 정규화
         email = self.normalize_email(email)
-
-        #3.[기능정의서: 회원가입 5번] 닉네임 = 이메일 앞자리(학번) 저장
-        #"학번@gs.anyang.ac.kr"에서 "@"를 기준으로 나눠서 "학번" 부분만 추출
-        nickname=email.split('@')[0]
-        extra_fields['nickname'] = nickname
-
-        #4. email과 nickname을 User 모델에 저장
-        user =self.model(email=email, **extra_fields )
-
-        #5.비밀번호는 절대 그대로 저장하지 않음. Django의 암호화 기능 사용
-        user.set_password(password) 
-
-        #6. 완성된 유저 모델을 DB에 저장
-        user.save()
+        
+        if 'nickname' not in extra_fields:
+            nickname = email.split('@')[0]
+            extra_fields['nickname'] = nickname
+        
+        # is_staff, is_active, is_superuser는 저장하지 않음
+        extra_fields.pop('is_staff', None)
+        extra_fields.pop('is_active', None)
+        extra_fields.pop('is_superuser', None)
+        
+        user = self.model(email=email, **extra_fields)
+        
+        if password:
+            user.set_password(password)
+        
+        user.save(using=self._db)
         return user
     
-    #----관리자 유저(superuser) 생성 로직 ----
-    #(python manage.py createsuperuser)
-    def create_superuser(self, email, password, **extra_fields):
-
-        #관리자는 기본적으로 staff권한과 superuser 권한을 가져야 함
-        extra_fields.setdefault('is_staff', True)
-        extra_fields.setdefault('is_superuser', True)
-        extra_fields.setdefault('is_active',True) #이메일 인증 없이 바로 활성화
-
-        #권한이 올바르게 설정되었는지 확인
-        if extra_fields.get('is_staff') is not True:
-            raise ValueError('Superuser must have is_staff=True.')
-        if extra_fields.get('is_superuser') is not True:
-            raise ValueError('Superuser must have is_superuser=True.')
+    def create_superuser(self, email, password=None, **extra_fields):
+        # auth를 True로 설정 (DB에 저장됨)
+        extra_fields.setdefault('auth', True)
         
-        #최종적으로 create_user 함수를 호출하여 관리자 계정을 생성
-        return self.creat_user(email, password, **extra_fields)
+        user = self.create_user(email, password, **extra_fields)
+        
+        # 메모리에만 설정 (DB에는 저장 안됨)
+        user.is_staff = True
+        user.is_superuser = True
+        user.is_active = True
+        
+        return user
+
+
+#==============================
+## User (완전 커스텀 User 모델)
+#===============================
+
+class User(models.Model):
+    """
+    기존 DB 테이블 구조에 맞춘 완전 커스텀 User 모델
+    """
     
-    #==============================
-    ## User (우리 '회원' 테이블 설계도)
-    #===============================
+    # DB 테이블의 실제 필드들 (저장됨)
+    uid = models.AutoField(primary_key=True, db_column='uid')
+    email = models.EmailField(unique=True, db_column='email')
+    password = models.CharField(max_length=255, db_column='password')
+    nickname = models.CharField(max_length=50, unique=True, db_column='nickname')
+    auth = models.BooleanField(default=False, db_column='auth')
+    bell_bool = models.BooleanField(default=True, db_column='bell_bool')
+    bank_account = models.CharField(max_length=100, blank=True, null=True, db_column='bank_account')
+    created_at = models.DateTimeField(auto_now_add=True, db_column='created_at')
+    
+    # Django 설정
+    USERNAME_FIELD = 'email'
+    REQUIRED_FIELDS = ['nickname']
+    EMAIL_FIELD = 'email'
+    
+    objects = UserManager()
+    
+    class Meta:
+        db_table = 'users'
+        managed = False
+        # Migration 경고 무시
+        app_label = 'users'
+    
+    def __str__(self):
+        return self.email
+    
+    # 비밀번호 암호화/검증 메서드
+    def set_password(self, raw_password):
+        self.password = make_password(raw_password)
+    
+    def check_password(self, raw_password):
+        return check_password(raw_password, self.password)
+    
+    # Django Admin 필수 속성 (메모리에만 존재, DB에 저장 안됨)
+    @property
+    def is_staff(self):
+        return self.auth  # auth가 True면 staff
+    
+    @property
+    def is_active(self):
+        return True  # 항상 활성
+    
+    @property
+    def is_superuser(self):
+        return self.auth  # auth가 True면 superuser
+    
+    # Django Admin 권한 메서드
+    def has_perm(self, perm, obj=None):
+        return self.is_superuser
+    
+    def has_module_perms(self, app_label):
+        return self.is_superuser
+    
+    @property
+    def is_anonymous(self):
+        return False
+    
+    @property
+    def is_authenticated(self):
+        return True
+    
+    # Django가 요구하는 메서드
+    def get_username(self):
+        return self.email
+    
+    def natural_key(self):
+        return (self.email,)
 
-    #Django의 기본 User 모델(AbstractUser)을 상속받아 필요한 부분만 수정함.
-class User(AbstractUser):
-        #[기능정의서: 로그인 부분] username 필드 대신 email을 ID로 사용할 것이므로,
-        # Django 기본 User 모델의 username 필드는 사용하지 않도록 None으로 설정
-        username = None
 
-        #[기능정의서: 로그인 부분] email을 사용자의 고유 ID로 사용할 것
-        #unique=True: 중복된 이메일로 가입할 수 없도록 DB에서 막아줌
-        email = models.EmailField(unique=True)
+#==============================
+## Announcement (공지사항 테이블)
+#===============================
+class Announcement(models.Model):
+    """
+    택시 공유 공고 모델
+    상태: 0=CLOSED(마감), 1=OPEN(모집중), 2=FULL(인원마감)
+    """
+    announcement_id = models.AutoField(primary_key=True, db_column='announcement_id')
+    author = models.ForeignKey(
+        User,
+        on_delete=models.CASCADE,
+        db_column='author_id',
+        related_name='announcements'
+    )
+    title = models.CharField(max_length=100, db_column='title')
+    departure = models.CharField(max_length=50, db_column='departure')
+    destination = models.CharField(max_length=255, db_column='destination')
+    departure_time = models.DateTimeField(db_column='departure_time')
+    content = models.TextField(db_column='content')
+    status = models.IntegerField(default=1, db_column='status')  # 0=CLOSED, 1=OPEN, 2=FULL
+    current_members = models.IntegerField(default=1, db_column='current_members')
+    max_members = models.IntegerField(default=4, db_column='max_members')
+    created_at = models.DateTimeField(auto_now_add=True, db_column='created_at')
 
-        #[기능정의서: 회원가입 5번] "닉네임 = 이메일 앞자리(학번)"저장
-        #UserManager가 추출한 닉네임(학번)을 저장할 공간(필드)
-        #unique=True:닉네임(학번)도 중복되지 않도록 설정
-        nickname = models.CharField(max_length=50, unique=True)
+    class Meta:
+        db_table = 'announcements'
+        managed = False
+        ordering = ['departure_time']
 
-        #----Django 로그인 설정 덮어쓰기 (override) ----
+    def __str__(self):
+        status_display = {0: '마감', 1: '모집중', 2: '인원마감'}
+        return f"[{status_display.get(self.status, '알수없음')}] {self.title} - {self.destination}"
 
-        #1. Django 로그인 시스템이 Id로 username 필드 대신 'email'필드를 사용하도록 설정
-        USERNAME_FIELD = 'email'
 
-        #2. createsuperuser 명령어로 관리자 생성 시, ID/PW외에
-        # 추가로 꼭 입력받아야 할 필드를 지정한다. (여기서는 nickname)
-        REQUIRED_FIELDS = ['nickname']
+#==============================
+## Participant (참가자 테이블)
+#===============================
+class Participant(models.Model):
+    participant_id = models.AutoField(primary_key=True, db_column='participant_id')
+    user = models.ForeignKey(
+        User, 
+        on_delete=models.CASCADE, 
+        db_column='user_id',
+        related_name='participations'
+    )
+    announcement = models.ForeignKey(
+        Announcement, 
+        on_delete=models.CASCADE, 
+        db_column='announcement_id',
+        related_name='participants'
+    )
+    is_host = models.BooleanField(default=False, db_column='is_host')
 
-        #3. 이 User모델을 생성할 때, 위에서 우리가 직접 만든 UserManager를 
-        #사용하도록 Django에게 알려줌
-        objects = UserManager()
+    class Meta:
+        db_table = 'participants'
+        managed = False
+        unique_together = [['user', 'announcement']]
 
-        #관리자 페이지 등에서 User 객체를 표시할 때 이메일 주소가 보이도록 설정
-        def __str__(self):
-            return self.email
+    def __str__(self):
+        return f"{self.user.nickname} - {self.announcement.destination}"

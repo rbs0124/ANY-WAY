@@ -18,7 +18,7 @@
     "@typed/react": "^1.0.1",
     "@types/react": "~19.1.10",
     "expo": "~54.0.12",
-    "expo-constants": "~18.0.9",
+    "expo-constants": "~18.0.10",
     "expo-font": "~14.0.8",
     "expo-haptics": "~15.0.7",
     "expo-image": "~3.0.8",

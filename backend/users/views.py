@@ -64,14 +64,14 @@ class SignupEmailSendView(APIView):
             auth_code = get_random_string(length=6, allowed_chars='0123456789')
             
             # Redis/Cache에 10분간 저장 (key: email, value: auth_code)
-            cache.set(f'auth_code_{email}', auth_code, timeout=600)  # 10분
+            cache.set(f'auth_code_{email}', auth_code, timeout=300)
             
             # [개발 환경] 터미널에 인증코드 출력
             print("=" * 50)
             print(f"📧 이메일 인증 코드 발송")
             print(f"To: {email}")
             print(f"Auth Code: {auth_code}")
-            print(f"유효 시간: 10분")
+            print(f"유효 시간: 5분")
             print("=" * 50)
             
             # [프로덕션] 실제 이메일 발송

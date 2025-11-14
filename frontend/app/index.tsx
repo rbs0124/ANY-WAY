@@ -10,211 +10,201 @@ import {
   StatusBar as RNStatusBar,
   Alert,
   ActivityIndicator,
+  TouchableWithoutFeedback,
+  Keyboard,
 } from "react-native";
 import { router } from "expo-router";
 import { ThemedText } from "@/components/themed-text";
 import { Ionicons } from "@expo/vector-icons";
 import { Image } from "expo-image";
-
-const API_BASE_URL = "http://10.0.2.2:8000";
+import { useAuth } from "../context/AuthContext";
 
 export default function LoginScreen() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [autoLogin, setAutoLogin] = useState(false);
-  const [isLoading, setIsLoading] = useState(false);
+  const { login, isProcessing } = useAuth();
 
   const handleLogin = async () => {
-    if (isLoading) return;
+    if (isProcessing) return;
 
     if (!email || !password) {
       Alert.alert("입력 오류", "이메일과 비밀번호를 모두 입력해주세요.");
       return;
     }
 
-    setIsLoading(true);
-
     try {
-      const response = await fetch(`${API_BASE_URL}/users/login/`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          email: email,
-          password: password,
-        }),
-      });
+      const result = await login(email, password, autoLogin);
 
-      const data = await response.json();
-
-      if (response.ok) {
-        router.replace("/(tabs)");
-      } else {
+      if (!result.success) {
         Alert.alert(
           "로그인 실패",
-          data.detail ||
-            data.error ||
-            "아이디 또는 비밀번호가 올바르지 않습니다."
+          result.error || "아이디 또는 비밀번호가 올바르지 않습니다."
         );
       }
+
     } catch (error) {
       console.error("Login Error:", error);
       Alert.alert(
         "오류",
         "로그인 중 문제가 발생했습니다. (서버/네트워크 확인)"
       );
-    } finally {
-      setIsLoading(false);
     }
   };
-  const handleSignup = () => router.push("/register");
+  
+  const handleSignup = () => router.push("/register"); 
   const handleFindPassword = () => console.log("비번 찾기");
 
   return (
     <View style={styles.container}>
       <RNStatusBar barStyle="light-content" hidden={true} />
-      <View style={styles.mainLayout}>
-        {/* Top Blue Section */}
-        <View style={styles.topSection}>
-          <View style={styles.logoContainer}>
-            <View style={styles.logoWrapper}>
-              <Image
-                source={require("@/assets/images/logo.png")}
-                style={styles.logo}
-                contentFit="contain"
-              />
+      <TouchableWithoutFeedback onPress={Keyboard.dismiss} accessible={false}>
+        <View style={styles.mainLayout}>
+          <View style={styles.topSection}>
+            <View style={styles.logoContainer}>
+              <View style={styles.logoWrapper}>
+                <Image
+                  source={require("@/assets/images/logo.png")}
+                  style={styles.logo}
+                  contentFit="contain"
+                />
+              </View>
             </View>
           </View>
-        </View>
 
-        {/* Bottom White Section */}
-        <View style={styles.bottomSection}>
-          <KeyboardAvoidingView
-            behavior={Platform.OS === "ios" ? "padding" : undefined}
-            style={styles.keyboardAvoidingContainer}
-          >
-            <View style={styles.contentContainer}>
-              <View style={styles.loginForm}>
-                <View style={styles.titleContainer}>
-                  <ThemedText type="title" style={styles.title}>
-                    계정에 로그인하세요!
-                  </ThemedText>
-                </View>
-
-                <View style={styles.inputContainer}>
-                  <View style={[styles.inputWrapper, styles.inputSpacing]}>
-                    <TextInput
-                      style={styles.input}
-                      placeholder="이메일 아이디"
-                      placeholderTextColor="#828282"
-                      value={email}
-                      onChangeText={setEmail}
-                      keyboardType="email-address"
-                      autoCapitalize="none"
-                      autoCorrect={false}
-                    />
+          <View style={styles.bottomSection}>
+            <KeyboardAvoidingView
+              behavior={Platform.OS === "ios" ? "padding" : undefined}
+              style={styles.keyboardAvoidingContainer}
+            >
+              <View style={styles.contentContainer}>
+                <View style={styles.loginForm}>
+                  <View style={styles.titleContainer}>
+                    <ThemedText type="title" style={styles.title}>
+                      계정에 로그인하세요!
+                    </ThemedText>
                   </View>
 
-                  <View style={styles.inputWrapper}>
-                    <TextInput
-                      style={[styles.input, styles.passwordInput]}
-                      placeholder="비밀번호"
-                      placeholderTextColor="#828282"
-                      value={password}
-                      onChangeText={setPassword}
-                      secureTextEntry={!showPassword}
-                      autoCapitalize="none"
-                      autoCorrect={false}
-                    />
-                    <Pressable
-                      style={styles.passwordToggle}
-                      onPress={() => setShowPassword(!showPassword)}
-                      hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
-                    >
-                      <Ionicons
-                        name={showPassword ? "eye-off-outline" : "eye-outline"}
-                        size={16}
-                        color={showPassword ? "#2a3f96" : "#ACB5BB"}
+                  <View style={styles.inputContainer}>
+                    <View style={[styles.inputWrapper, styles.inputSpacing]}>
+                      <TextInput
+                        style={styles.input}
+                        placeholder="이메일 아이디"
+                        placeholderTextColor="#828282"
+                        value={email}
+                        onChangeText={setEmail}
+                        keyboardType="email-address"
+                        autoCapitalize="none"
+                        autoCorrect={false}
                       />
+                    </View>
+
+                    <View style={styles.inputWrapper}>
+                      <TextInput
+                        style={[styles.input, styles.passwordInput]}
+                        placeholder="비밀번호"
+                        placeholderTextColor="#828282"
+                        value={password}
+                        onChangeText={setPassword}
+                        secureTextEntry={!showPassword}
+                        autoCapitalize="none"
+                        autoCorrect={false}
+                      />
+                      <Pressable
+                        style={styles.passwordToggle}
+                        onPress={() => setShowPassword(!showPassword)}
+                        hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+                      >
+                        <Ionicons
+                          name={
+                            showPassword ? "eye-off-outline" : "eye-outline"
+                          }
+                          size={16}
+                          color={showPassword ? "#2a3f96" : "#ACB5BB"}
+                        />
+                      </Pressable>
+                    </View>
+                  </View>
+
+                  <Pressable
+                    style={({ pressed }) => [
+                      styles.loginButton,
+                      (pressed || isProcessing) && styles.loginButtonPressed,
+                    ]}
+                    onPress={handleLogin}
+                    disabled={isProcessing}
+                  >
+                    {isProcessing ? (
+                      <ActivityIndicator size="small" color="#FFFFFF" />
+                    ) : (
+                      <Text style={styles.loginButtonText}>로그인</Text>
+                    )}
+                  </Pressable>
+
+                  <View style={styles.optionsContainer}>
+                    <Pressable
+                      style={styles.optionButton}
+                      onPress={() => setAutoLogin(!autoLogin)}
+                    >
+                      <View style={styles.optionButtonContent}>
+                        <View
+                          style={[
+                            styles.checkbox,
+                            autoLogin && styles.checkboxChecked,
+                          ]}
+                        >
+                          {autoLogin && (
+                            <Ionicons name="checkmark" size={9} color="white" />
+                          )}
+                        </View>
+                        <View style={{ marginLeft: 6 }} />
+                        <Text style={styles.optionText}>자동로그인</Text>
+                      </View>
+                    </Pressable>
+
+                    <Pressable
+                      style={styles.optionButton}
+                      onPress={handleFindPassword}
+                    >
+                      <Text style={styles.optionText}>비밀번호 찾기</Text>
                     </Pressable>
                   </View>
                 </View>
 
-                <Pressable
-                  style={({ pressed }) => [
-                    styles.loginButton,
-                    (pressed || isLoading) && styles.loginButtonPressed,
-                  ]}
-                  onPress={handleLogin}
-                  disabled={isLoading}
-                >
-                  {isLoading ? (
-                    <ActivityIndicator size="small" color="#FFFFFF" />
-                  ) : (
-                    <Text style={styles.loginButtonText}>로그인</Text>
-                  )}
-                </Pressable>
+                <View style={styles.dividerContainer}>
+                  <View style={styles.divider} />
+                </View>
 
-                <View style={styles.optionsContainer}>
-                  <Pressable
-                    style={styles.optionButton}
-                    onPress={() => setAutoLogin(!autoLogin)}
+                <View style={styles.signupSection}>
+                  <View
+                    style={[styles.signupTextContainer, styles.signupSpacing]}
                   >
-                    <View style={styles.optionButtonContent}>
-                      <View
-                        style={[
-                          styles.checkbox,
-                          autoLogin && styles.checkboxChecked,
-                        ]}
-                      >
-                        {autoLogin && (
-                          <Ionicons name="checkmark" size={9} color="white" />
-                        )}
-                      </View>
-                      <View style={{ marginLeft: 6 }} />
-                      <Text style={styles.optionText}>자동로그인</Text>
-                    </View>
-                  </Pressable>
+                    <Text style={styles.signupText}>
+                      아이디가 없으신가요? 그러면
+                      <Text style={styles.signupTextBold}> 회원가입</Text>{" "}
+                      버튼을 눌러
+                    </Text>
+                    <Text style={styles.signupText}>
+                      ANY-WAY에 가입해보세요!
+                    </Text>
+                  </View>
 
                   <Pressable
-                    style={styles.optionButton}
-                    onPress={handleFindPassword}
+                    style={({ pressed }) => [
+                      styles.signupButton,
+                      pressed && styles.signupButtonPressed,
+                    ]}
+                    onPress={handleSignup}
                   >
-                    <Text style={styles.optionText}>비밀번호 찾기</Text>
+                    <Text style={styles.signupButtonText}>회원가입</Text>
                   </Pressable>
                 </View>
               </View>
-
-              <View style={styles.dividerContainer}>
-                <View style={styles.divider} />
-              </View>
-
-              <View style={styles.signupSection}>
-                <View
-                  style={[styles.signupTextContainer, styles.signupSpacing]}
-                >
-                  <Text style={styles.signupText}>
-                    아이디가 없으신가요? 그러면
-                    <Text style={styles.signupTextBold}> 회원가입</Text> 버튼을
-                    눌러
-                  </Text>
-                  <Text style={styles.signupText}>ANY-WAY에 가입해보세요!</Text>
-                </View>
-
-                <Pressable
-                  style={({ pressed }) => [
-                    styles.signupButton,
-                    pressed && styles.signupButtonPressed,
-                  ]}
-                  onPress={handleSignup}
-                >
-                  <Text style={styles.signupButtonText}>회원가입</Text>
-                </Pressable>
-              </View>
-            </View>
-          </KeyboardAvoidingView>
+            </KeyboardAvoidingView>
+          </View>
         </View>
-      </View>
+      </TouchableWithoutFeedback>
     </View>
   );
 }

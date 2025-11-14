@@ -1,11 +1,10 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import {
   View,
   Text,
   StyleSheet,
-  TextInput,
+  TextInput as RNTextInput,
   TouchableOpacity,
-  SafeAreaView,
   Alert,
   Dimensions,
   Platform,
@@ -13,10 +12,19 @@ import {
   TouchableWithoutFeedback,
   Keyboard,
   ActivityIndicator,
+  Pressable,
+  ScrollView,
 } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
 import { router, Stack } from "expo-router";
+import { Ionicons } from "@expo/vector-icons";
+import Constants from "expo-constants";
 
-const API_BASE_URL = "http://10.0.2.2:8000";
+const API_BASE_URL = Constants.expoConfig?.extra?.apiBaseUrl;
+
+if (!API_BASE_URL) {
+  throw new Error("API_BASE_URL is not set in app.json");
+}
 
 const { width } = Dimensions.get("window");
 
@@ -33,12 +41,19 @@ const InfoText: React.FC<{
 };
 
 export default function RegisterScreen() {
+  const emailRef = useRef<RNTextInput>(null);
+  const authCodeRef = useRef<RNTextInput>(null);
+  const studentIdRef = useRef<RNTextInput>(null);
+  const passwordRef = useRef<RNTextInput>(null);
+  const passwordConfirmRef = useRef<RNTextInput>(null);
+
   const [step, setStep] = useState(1);
   const [email, setEmail] = useState("");
   const [authCode, setAuthCode] = useState("");
   const [password, setPassword] = useState("");
   const [passwordConfirm, setPasswordConfirm] = useState("");
   const [studentId, setStudentId] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [emailError, setEmailError] = useState<string | null>(null);
   const [authCodeError, setAuthCodeError] = useState<string | null>(null);
@@ -49,9 +64,19 @@ export default function RegisterScreen() {
     string | null
   >(null);
   const [studentIdError, setStudentIdError] = useState<string | null>(null);
-
   const [timer, setTimer] = useState(300);
   const [isResendDisabled, setIsResendDisabled] = useState(false);
+  const [resendSeconds, setResendSeconds] = useState(0);
+
+  useEffect(() => {
+    if (step === 1) {
+      setTimeout(() => emailRef.current?.focus(), 100);
+    } else if (step === 2) {
+      setTimeout(() => authCodeRef.current?.focus(), 100);
+    } else if (step === 3) {
+      setTimeout(() => studentIdRef.current?.focus(), 100);
+    }
+  }, [step]);
 
   useEffect(() => {
     if (step !== 2 || timer === 0) {
@@ -62,6 +87,17 @@ export default function RegisterScreen() {
     }, 1000);
     return () => clearInterval(intervalId);
   }, [step, timer]);
+
+  useEffect(() => {
+    if (isResendDisabled && resendSeconds > 0) {
+      const intervalId = setInterval(() => {
+        setResendSeconds((prev) => (prev > 0 ? prev - 1 : 0));
+      }, 1000);
+      return () => clearInterval(intervalId);
+    } else if (resendSeconds === 0) {
+      setIsResendDisabled(false);
+    }
+  }, [isResendDisabled, resendSeconds]);
 
   const formatTime = (seconds: number) => {
     const minutes = Math.floor(seconds / 60);
@@ -86,9 +122,6 @@ export default function RegisterScreen() {
       const data = await response.json();
 
       if (response.ok) {
-        if (!isResend) {
-          Alert.alert("알림", data.message || "인증코드가 발송되었습니다.");
-        }
         return true;
       } else {
         console.error("1단계 전송 오류. Backend response:", data);
@@ -124,16 +157,14 @@ export default function RegisterScreen() {
     if (isResendDisabled) return;
 
     setIsResendDisabled(true);
+    setResendSeconds(10);
+
     const success = await sendCodeApi(true);
 
     if (success) {
       setTimer(300);
       Alert.alert("알림", "인증코드가 재발송되었습니다.");
     }
-
-    setTimeout(() => {
-      setIsResendDisabled(false);
-    }, 10000);
   };
 
   const handleNextPress = async () => {
@@ -161,7 +192,6 @@ export default function RegisterScreen() {
         );
         const data = await response.json();
         if (response.ok) {
-          Alert.alert("알림", data.message || "인증에 성공했습니다.");
           setAuthCode("");
           setStep(3);
         } else {
@@ -258,6 +288,7 @@ export default function RegisterScreen() {
   };
 
   const renderInput = (
+    ref: React.RefObject<RNTextInput | null>,
     label: string,
     value: string,
     onChangeText: (text: string) => void,
@@ -266,12 +297,14 @@ export default function RegisterScreen() {
     editable: boolean = true,
     rightElement?: React.ReactNode,
     isLastInputOfStep: boolean = false,
-    secureTextEntry: boolean = false
+    secureTextEntry: boolean = false,
+    onSubmitEditing?: () => void
   ) => (
     <View style={[styles.inputWrapper, !editable && styles.disabledInput]}>
       <Text style={styles.inputLabel}>{label}</Text>
       <View style={styles.inputInnerContainer}>
-        <TextInput
+        <RNTextInput
+          ref={ref}
           style={[styles.textInput, !editable && { color: "#969696" }]}
           value={value}
           onChangeText={onChangeText}
@@ -281,9 +314,21 @@ export default function RegisterScreen() {
           editable={editable}
           autoCapitalize="none"
           secureTextEntry={secureTextEntry}
-          onSubmitEditing={isLastInputOfStep ? handleNextPress : undefined}
+          onSubmitEditing={
+            onSubmitEditing
+              ? onSubmitEditing
+              : isLastInputOfStep
+                ? handleNextPress
+                : undefined
+          }
           returnKeyType={
-            isLastInputOfStep ? (step === 3 ? "done" : "next") : "next"
+            onSubmitEditing
+              ? "next"
+              : isLastInputOfStep
+                ? step === 3
+                  ? "done"
+                  : "next"
+                : "next"
           }
           blurOnSubmit={false}
         />
@@ -295,184 +340,236 @@ export default function RegisterScreen() {
   return (
     <>
       <Stack.Screen options={{ headerShown: false }} />
-      <SafeAreaView style={styles.safeArea}>
+      <SafeAreaView style={styles.safeArea} edges={["top", "left", "right"]}>
         <TouchableWithoutFeedback onPress={Keyboard.dismiss}>
           <KeyboardAvoidingView
             behavior={Platform.OS === "ios" ? "padding" : "height"}
             style={styles.contentContainer}
           >
-            <Text style={styles.title}>회원가입</Text>
-            <View style={styles.formContainer}>
-              {step === 1 && (
-                <>
-                  {renderInput(
-                    "학교 이메일",
-                    email,
-                    (text) => {
-                      setEmail(text);
-                      if (emailError) setEmailError(null);
-                    },
-                    "example@gs.anyang.ac.kr",
-                    "email-address",
-                    !isLoading,
-                    <TouchableOpacity
-                      style={styles.inlineButton}
-                      onPress={handleSendAuthCode}
-                    >
-                      <Text style={styles.inlineButtonText}>코드 발송</Text>
-                    </TouchableOpacity>,
-                    true
-                  )}
-                  <InfoText message={emailError} type="error" />
-                </>
-              )}
-              {step === 2 && (
-                <>
-                  {renderInput(
-                    "학교 이메일",
-                    email,
-                    () => {},
-                    "",
-                    "email-address",
-                    false
-                  )}
-                  <InfoText message={emailError} type="error" />
-                  <View style={styles.inputGap} />
-                  {renderInput(
-                    "인증코드",
-                    authCode,
-                    (text) => {
-                      setAuthCode(text);
-                      if (authCodeError) setAuthCodeError(null);
-                    },
-                    "인증코드 6자리",
-                    "number-pad",
-                    !isLoading,
-                    <Text
-                      style={[
-                        styles.timerText,
-                        timer === 0 && styles.timerTextExpired,
-                      ]}
-                    >
-                      {formatTime(timer)}
-                    </Text>,
-                    true
-                  )}
-                  <InfoText message={authCodeError} type="error" />
-                  <View style={styles.linkContainer}>
-                    <Text style={styles.linkTextLabel}>
-                      인증코드가 오지 않았다면?
-                    </Text>
-                    <TouchableOpacity
-                      onPress={handleResendAuthCode}
-                      disabled={isResendDisabled || isLoading}
-                    >
-                      <Text
-                        style={[
-                          styles.linkTextBold,
-                          (isResendDisabled || isLoading) &&
-                            styles.linkTextDisabled,
-                        ]}
-                      >
-                        {isResendDisabled ? " 10초 후 재시도" : " 재발송"}
-                      </Text>
-                    </TouchableOpacity>
+            <TouchableWithoutFeedback
+              onPress={Keyboard.dismiss}
+              accessible={false}
+            >
+              <View style={styles.innerContainer}>
+                <ScrollView
+                  showsVerticalScrollIndicator={false}
+                  keyboardShouldPersistTaps="handled"
+                >
+                  <Text style={styles.title}>회원가입</Text>
+                  <View style={styles.formContainer}>
+                    {step === 1 && (
+                      <>
+                        {renderInput(
+                          emailRef,
+                          "학교 이메일",
+                          email,
+                          (text) => {
+                            setEmail(text);
+                            if (emailError) setEmailError(null);
+                          },
+                          "example@gs.anyang.ac.kr",
+                          "email-address",
+                          !isLoading,
+                          <TouchableOpacity
+                            style={styles.inlineButton}
+                            onPress={handleSendAuthCode}
+                          >
+                            <Text style={styles.inlineButtonText}>
+                              코드 발송
+                            </Text>
+                          </TouchableOpacity>,
+                          true,
+                          undefined
+                        )}
+                        <InfoText message={emailError} type="error" />
+                      </>
+                    )}
+                    {step === 2 && (
+                      <>
+                        {renderInput(
+                          emailRef,
+                          "학교 이메일",
+                          email,
+                          () => {},
+                          "",
+                          "email-address",
+                          false
+                        )}
+                        <InfoText message={emailError} type="error" />
+                        <View style={styles.inputGap} />
+                        {renderInput(
+                          authCodeRef,
+                          "인증코드",
+                          authCode,
+                          (text) => {
+                            setAuthCode(text);
+                            if (authCodeError) setAuthCodeError(null);
+                          },
+                          "",
+                          "number-pad",
+                          !isLoading,
+                          <Text
+                            style={[
+                              styles.timerText,
+                              timer === 0 && styles.timerTextExpired,
+                            ]}
+                          >
+                            {formatTime(timer)}
+                          </Text>,
+                          true
+                        )}
+                        <InfoText message={authCodeError} type="error" />
+                        <View style={styles.linkContainer}>
+                          <Text style={styles.linkTextLabel}>
+                            인증코드가 오지 않았다면?
+                          </Text>
+                          <TouchableOpacity
+                            onPress={handleResendAuthCode}
+                            disabled={isResendDisabled || isLoading}
+                          >
+                            <Text
+                              style={[
+                                styles.linkTextBold,
+                                (isResendDisabled || isLoading) &&
+                                  styles.linkTextDisabled,
+                              ]}
+                            >
+                              {isResendDisabled
+                                ? ` ${resendSeconds}초 후 재시도`
+                                : " 재발송"}
+                            </Text>
+                          </TouchableOpacity>
+                        </View>
+                      </>
+                    )}
+                    {step === 3 && (
+                      <>
+                        {renderInput(
+                          emailRef,
+                          "학교 이메일",
+                          email,
+                          () => {},
+                          "",
+                          "email-address",
+                          false
+                        )}
+                        <InfoText message={emailError} type="error" />
+                        <View style={styles.inputGap} />
+                        {renderInput(
+                          authCodeRef,
+                          "인증코드",
+                          authCode,
+                          () => {},
+                          "",
+                          "number-pad",
+                          false
+                        )}
+                        <View style={styles.inputGap} />
+                        {renderInput(
+                          studentIdRef,
+                          "학번",
+                          studentId,
+                          (text) => {
+                            setStudentId(text);
+                            if (studentIdError) setStudentIdError(null);
+                          },
+                          "",
+                          "default",
+                          !isLoading,
+                          undefined,
+                          false,
+                          false,
+                          () => passwordRef.current?.focus()
+                        )}
+                        <InfoText message={studentIdError} type="error" />
+                        <View style={styles.inputGap} />
+                        {renderInput(
+                          passwordRef,
+                          "비밀번호 설정",
+                          password,
+                          (text) => {
+                            setPassword(text);
+                            if (passwordHelperType === "error")
+                              setPasswordHelperType("helper");
+                            if (passwordConfirmError)
+                              setPasswordConfirmError(null);
+                          },
+                          "",
+                          "default",
+                          !isLoading,
+                          <Pressable
+                            onPress={() => setShowPassword(!showPassword)}
+                            style={styles.passwordToggle}
+                            hitSlop={10}
+                          >
+                            <Ionicons
+                              name={
+                                showPassword ? "eye-off-outline" : "eye-outline"
+                              }
+                              size={16}
+                              color={showPassword ? "#2A3F96" : "#ACB5BB"}
+                            />
+                          </Pressable>,
+
+                          false,
+                          !showPassword,
+                          () => passwordConfirmRef.current?.focus()
+                        )}
+                        <InfoText
+                          message={
+                            "※ 비밀번호는 영문, 숫자를 포함한 4~12자로 입력해 주세요"
+                          }
+                          type={passwordHelperType}
+                        />
+                        <View style={styles.inputGap} />
+                        {renderInput(
+                          passwordConfirmRef,
+                          "비밀번호 재확인",
+                          passwordConfirm,
+                          (text) => {
+                            setPasswordConfirm(text);
+                            if (passwordConfirmError)
+                              setPasswordConfirmError(null);
+                          },
+                          "",
+                          "default",
+                          !isLoading,
+                          undefined,
+                          true,
+                          true,
+                          undefined
+                        )}
+                        <InfoText message={passwordConfirmError} type="error" />
+                        <View style={styles.inputGap} />
+                        <InfoText message={studentIdError} type="error" />
+                      </>
+                    )}
                   </View>
-                </>
-              )}
-              {step === 3 && (
-                <>
-                  {renderInput(
-                    "학교 이메일",
-                    email,
-                    () => {},
-                    "",
-                    "email-address",
-                    false
+                </ScrollView>
+                <TouchableOpacity
+                  style={[
+                    styles.nextButton,
+                    isLoading && styles.disabledButton,
+                  ]}
+                  onPress={step === 1 ? handleSendAuthCode : handleNextPress}
+                  activeOpacity={0.8}
+                  disabled={isLoading}
+                >
+                  {isLoading ? (
+                    <ActivityIndicator
+                      color="#FFFFFF"
+                      style={{ marginBottom: 10 }}
+                    />
+                  ) : (
+                    <Text style={styles.nextButtonText}>
+                      {step === 3 ? "완료" : "다음"}
+                    </Text>
                   )}
-                  <InfoText message={emailError} type="error" />
-                  <View style={styles.inputGap} />
-                  {renderInput(
-                    "인증코드",
-                    authCode,
-                    () => {},
-                    "인증 완료",
-                    "number-pad",
-                    false
-                  )}
-                  <View style={styles.inputGap} />
-                  {renderInput(
-                    "비밀번호 설정",
-                    password,
-                    (text) => {
-                      setPassword(text);
-                      if (passwordHelperType === "error")
-                        setPasswordHelperType("helper");
-                      if (passwordConfirmError) setPasswordConfirmError(null);
-                    },
-                    "비밀번호 (4~12자리)",
-                    "default",
-                    !isLoading,
-                    undefined,
-                    false,
-                    true
-                  )}
-                  <InfoText
-                    message={
-                      "※ 비밀번호는 영문, 숫자를 포함한 4~12자로 입력해 주세요"
-                    }
-                    type={passwordHelperType}
-                  />
-                  <View style={styles.inputGap} />
-                  {renderInput(
-                    "비밀번호 재확인",
-                    passwordConfirm,
-                    (text) => {
-                      setPasswordConfirm(text);
-                      if (passwordConfirmError) setPasswordConfirmError(null);
-                    },
-                    "비밀번호 다시 입력",
-                    "default",
-                    !isLoading,
-                    undefined,
-                    false,
-                    true
-                  )}
-                  <InfoText message={passwordConfirmError} type="error" />
-                  <View style={styles.inputGap} />
-                  {renderInput(
-                    "학번 (닉네임으로 사용됨)",
-                    studentId,
-                    (text) => {
-                      setStudentId(text);
-                      if (studentIdError) setStudentIdError(null);
-                    },
-                    "학번 (예: 2024A1234)",
-                    "default",
-                    !isLoading,
-                    undefined,
-                    true
-                  )}
-                  <InfoText message={studentIdError} type="error" />
-                </>
-              )}
-            </View>
+                </TouchableOpacity>
+              </View>
+            </TouchableWithoutFeedback>
           </KeyboardAvoidingView>
         </TouchableWithoutFeedback>
-        <TouchableOpacity
-          style={[styles.nextButton, isLoading && styles.disabledButton]}
-          onPress={step === 1 ? handleSendAuthCode : handleNextPress}
-          activeOpacity={0.8}
-          disabled={isLoading}
-        >
-          {isLoading ? (
-            <ActivityIndicator color="#FFFFFF" style={{ marginBottom: 10 }} />
-          ) : (
-            <Text style={styles.nextButtonText}>
-                {step === 3 ? "완료" : "다음"}
-            </Text>
-          )}
-        </TouchableOpacity>
       </SafeAreaView>
     </>
   );
@@ -485,6 +582,10 @@ const styles = StyleSheet.create({
   },
   contentContainer: {
     flex: 1,
+  },
+  innerContainer: {
+    flex: 1,
+    justifyContent: "space-between",
   },
   disabledButton: {
     backgroundColor: "#A9A9A9",
@@ -555,6 +656,9 @@ const styles = StyleSheet.create({
     fontWeight: "500",
     marginRight: 5,
   },
+  passwordToggle: {
+    padding: 5,
+  },
   timerTextExpired: {
     color: "#D90000",
   },
@@ -579,8 +683,6 @@ const styles = StyleSheet.create({
     color: "#A9A9A9",
   },
   nextButton: {
-    position: "absolute",
-    bottom: 0,
     width: width,
     height: 86,
     backgroundColor: "#2A3F96",
@@ -592,7 +694,6 @@ const styles = StyleSheet.create({
     fontSize: 20,
     fontFamily: "Inter",
     fontWeight: "500",
-    marginBottom: 10,
   },
   errorText: {
     width: "85%",

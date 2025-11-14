@@ -8,21 +8,64 @@ import {
   Platform,
   Pressable,
   StatusBar as RNStatusBar,
-  useWindowDimensions,
+  Alert,
+  ActivityIndicator,
 } from "react-native";
 import { router } from "expo-router";
 import { ThemedText } from "@/components/themed-text";
 import { Ionicons } from "@expo/vector-icons";
 import { Image } from "expo-image";
 
+const API_BASE_URL = "http://10.0.2.2:8000";
+
 export default function LoginScreen() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [autoLogin, setAutoLogin] = useState(false);
+  const [isLoading, setIsLoading] = useState(false);
 
-  const handleLogin = () => {
-    router.replace("/(tabs)");
+  const handleLogin = async () => {
+    if (isLoading) return;
+
+    if (!email || !password) {
+      Alert.alert("입력 오류", "이메일과 비밀번호를 모두 입력해주세요.");
+      return;
+    }
+
+    setIsLoading(true);
+
+    try {
+      const response = await fetch(`${API_BASE_URL}/users/login/`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          email: email,
+          password: password,
+        }),
+      });
+
+      const data = await response.json();
+
+      if (response.ok) {
+        router.replace("/(tabs)");
+      } else {
+        Alert.alert(
+          "로그인 실패",
+          data.detail ||
+            data.error ||
+            "아이디 또는 비밀번호가 올바르지 않습니다."
+        );
+      }
+    } catch (error) {
+      console.error("Login Error:", error);
+      Alert.alert(
+        "오류",
+        "로그인 중 문제가 발생했습니다. (서버/네트워크 확인)"
+      );
+    } finally {
+      setIsLoading(false);
+    }
   };
   const handleSignup = () => router.push("/register");
   const handleFindPassword = () => console.log("비번 찾기");
@@ -100,11 +143,16 @@ export default function LoginScreen() {
                 <Pressable
                   style={({ pressed }) => [
                     styles.loginButton,
-                    pressed && styles.loginButtonPressed,
+                    (pressed || isLoading) && styles.loginButtonPressed,
                   ]}
                   onPress={handleLogin}
+                  disabled={isLoading}
                 >
-                  <Text style={styles.loginButtonText}>로그인</Text>
+                  {isLoading ? (
+                    <ActivityIndicator size="small" color="#FFFFFF" />
+                  ) : (
+                    <Text style={styles.loginButtonText}>로그인</Text>
+                  )}
                 </Pressable>
 
                 <View style={styles.optionsContainer}>
@@ -150,9 +198,7 @@ export default function LoginScreen() {
                     <Text style={styles.signupTextBold}> 회원가입</Text> 버튼을
                     눌러
                   </Text>
-                  <Text style={styles.signupText}>
-                    'ANY-WAY'에 가입해보세요!
-                  </Text>
+                  <Text style={styles.signupText}>ANY-WAY에 가입해보세요!</Text>
                 </View>
 
                 <Pressable

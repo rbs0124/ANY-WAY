@@ -53,3 +53,9 @@ class PostCreateSerializer(serializers.ModelSerializer):
 class ParticipantSerializer(serializers.Serializer):
     # '참여' 버튼만 누르면 되니까 '빈' 번역기
     pass
+
+
+# (7. 입금 요청) '총 요금' '입력'받을 번역기
+class SettlementRequestSerializer(serializers.Serializer):
+    # (흐름 1) '방장'이 '총 요금' '입력'
+    total_amount = serializers.IntegerField(min_value=0)

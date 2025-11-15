@@ -55,3 +55,35 @@ class Participant(models.Model):
 
     def __str__(self):
         return f'{self.user.username} -> {self.post.title}'
+    
+# '정산' 뼈대 (7. 입금 요청)
+class Settlement(models.Model):
+    # "어떤 '공고(Post)'에 '대한' 정산인지" 1:1로 연결
+    post = models.OneToOneField(
+        Post, 
+        on_delete=models.CASCADE, 
+        related_name='settlement'
+    )
+    total_amount = models.IntegerField() # '방장'이 '입력'할 '총 요금'
+    amount_per_person = models.IntegerField() # '서버'가 '계산'할 '1/N'
+    is_completed = models.BooleanField(default=False)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    def __str__(self):
+        return f"{self.post.title} - 정산"
+
+# '정산 참가자' (누가 '돈 냈는지' 체크용)
+class SettlementParticipant(models.Model):
+    settlement = models.ForeignKey(
+        Settlement, 
+        on_delete=models.CASCADE, 
+        related_name='participants'
+    )
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL, 
+        on_delete=models.CASCADE
+    )
+    has_paid = models.BooleanField(default=False) # '돈 냈는지' 체크
+
+    def __str__(self):
+        return f"{self.settlement} - {self.user.username}"

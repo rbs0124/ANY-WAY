@@ -13,4 +13,7 @@ urlpatterns = [
 
     # 4. '이탈' (POST) API: " /api/posts/5/leave/ " (5번 공고에서 이탈)
     path('<int:pk>/leave/', views.PostLeaveView.as_view(), name='post-leave'),
+
+    # 5. '입금 요청' (POST) API: " /api/posts/5/request-payment/ "
+    path('<int:pk>/request-payment/', views.PostRequestPaymentView.as_view(), name='post-request-payment'),
 ]

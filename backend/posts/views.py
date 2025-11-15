@@ -6,17 +6,18 @@ from rest_framework.response import Response
 from django.contrib.auth import get_user_model # (임시) 유저(id=1)용
 from django.db import transaction
 
-from .models import Post, Participant
+from .models import Post, Participant, Settlement, SettlementParticipant
 from .serializers import (
     PostListSerializer, 
     PostCreateSerializer,
-    ParticipantSerializer
+    ParticipantSerializer,
+    SettlementRequestSerializer
 )
 
 # (임시) '1번 유저(admin)' 강제 소환
 def get_temporary_test_user():
     try:
-        return get_user_model().objects.get(id=1)
+        return get_user_model().objects.get(username='min')
     except get_user_model().DoesNotExist:
         return None
 
@@ -121,6 +122,7 @@ class PostJoinView(generics.CreateAPIView):
             status=status.HTTP_201_CREATED
         )
 
+
 # --- API 4: '공고 이탈' 하기 (POST) --- (3. 이탈 알림 포함)
 class PostLeaveView(generics.CreateAPIView):
     serializer_class = ParticipantSerializer # '빈' 시리얼라이저 (재사용)
@@ -186,10 +188,115 @@ class PostLeaveView(generics.CreateAPIView):
                     target_id=post.chatroom.id
                 )
                 
-        # 9. '성공' 응답!
+        # 9. '성공' 응답
         return Response(
             {"message": "공고에서 성공적으로 이탈했습니다."}, 
             status=status.HTTP_200_OK # (201 (생성) 대신 200 (성공) or 204 (내용 없음))
         )
 
+
+# --- API 5: '입금 요청' 하기 (POST) --- (7. 입금 요청 알림 '포함')
+class PostRequestPaymentView(generics.CreateAPIView):
+    serializer_class = SettlementRequestSerializer # '총 요금' 번역기
+    permission_classes = [AllowAny] # (임시)
+
+    @transaction.atomic
+    def create(self, request, *args, **kwargs):
+        # 1. '임시' 1번 유저(admin/yoon) 가져오기
+        test_user = get_temporary_test_user()
+        if not test_user:
+            return Response(
+                {"error": "Test user (id=1) not found!"}, 
+                status=status.HTTP_400_BAD_REQUEST
+            )
         
+        # 2. '공고' 찾기
+        post_id = self.kwargs.get('pk')
+        try:
+            post = Post.objects.get(id=post_id) 
+        except Post.DoesNotExist:
+            return Response(
+                {"error": "공고를 찾을 수 없습니다."}, 
+                status=status.HTTP_404_NOT_FOUND
+            )
+        
+        # 3. (로직 1) '방장' (Author)이 '맞는지' '체크' (방장만)
+        if post.author != test_user:
+            return Response(
+                {"error": "공고의 '방장'만 입금 요청을 할 수 있습니다."},
+                status=status.HTTP_403_FORBIDDEN # 403 (권한 없음)
+            )
+            
+        # 4. (로직 2) '이미' '정산' '시작'했는지 '체크'
+        if Settlement.objects.filter(post=post).exists():
+            return Response(
+                {"error": "이미 입금 요청을 보냈습니다."},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+            
+        # 5. '총 요금' (JSON) '번역'하기
+        serializer = self.get_serializer(data=request.data)
+        serializer.is_valid(raise_exception=True) # '유효성' 검사
+        total_amount = serializer.validated_data['total_amount']
+
+        # 6. '참가자' '숫자' 세기
+        participants_count = post.participants.count()
+        if participants_count == 0:
+            return Response(
+                {"error": "참가자가 없어 정산할 수 없습니다."},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+
+        # 7. (흐름 2) '1/N' '계산'하기
+        amount_per_person = round(total_amount / participants_count) # '반올림'
+        
+        # 8. (필수 작업 1) '정산' (Settlement) DB '생성'
+        settlement = Settlement.objects.create(
+            post=post,
+            total_amount=total_amount,
+            amount_per_person=amount_per_person
+        )
+        
+        # 9. (필수 작업 2) '참가자'들 '전부' 찾기
+        all_participants = post.participants.all()
+        
+        # 10. (필수 작업 3) '정산 참가자' DB 복사/생성
+        for participant in all_participants:
+            SettlementParticipant.objects.create(
+                settlement=settlement,
+                user=participant.user,
+                has_paid=False # (아직 '돈' 안 냄)
+            )
+
+        # --- ( 7. '입금 요청 알림' 로직 '추가') ---
+        # 11. '알림' 메시지 만들기 (스펙 7)
+        # ([계좌]는 '임시'로 '방장'의 'username'으로 대체)
+        message = (
+            f"1인당 {amount_per_person}원 입금 요청 / "
+            f"계좌: {post.author.username} (임시 계좌)"
+        )
+        
+        # 12. 모든 참가자(방장 제외) 에게 '알림' '생성'
+        for participant in all_participants:
+            # (주요 출력: '방장 빼고' 참여자만)
+            if participant.user == post.author:
+                continue # '방장'은 건너뛰기
+
+            # (예외처리: 알림 거부)
+            settings, created = UserNotificationSettings.objects.get_or_create(
+                user=participant.user
+            )
+            
+            if settings.allow_payment: # '입금' 알림 '켠' 사람한테만
+                Notification.objects.create(
+                    user=participant.user, 
+                    message=message,
+                    notification_type='payment', # '알림 종류' (새로 추가)
+                    target_id=post.chatroom.id # '채팅방 ID'
+                )
+        
+        # 13. '성공' 응답!
+        return Response(
+            {"message": f"총 {total_amount}원 (1인당 {amount_per_person}원) 정산을 시작합니다."}, 
+            status=status.HTTP_201_CREATED
+        )

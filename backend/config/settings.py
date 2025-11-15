@@ -38,8 +38,9 @@ INSTALLED_APPS = [
     'django.contrib.messages',
     'django.contrib.staticfiles',
     'rest_framework',
-    'users',
-    'posts',
+    'users',         # (필수 1) '설정' 기능 (settings 브랜치 거)
+    'notifications', # (필수 2) '우체통' 기능 (logic 브랜치 거)
+    'posts',         # (필수 3) '공고' 기능 (HEAD 브랜치 거)
 ]
 
 MIDDLEWARE = [

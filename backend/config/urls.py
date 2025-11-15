@@ -20,8 +20,7 @@ from django.urls import path, include
 urlpatterns = [
     path('admin/', admin.site.urls),
 
-    #임시 주석 처리
-    #path('api/users/', include('users.urls')),
-
-    path('api/posts/', include('posts.urls')),
+    path('api/users/', include('users.urls')),         # (필수 1) '설정' 간판
+    path('api/notifications/', include('notifications.urls')), # (필수 2) '우체통' 간판
+    path('api/posts/', include('posts.urls')),         # (필수 3) '공고' 간판
 ]

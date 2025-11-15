@@ -1,3 +1,5 @@
+from notifications.models import Notification
+from users.models import UserNotificationSettings
 from rest_framework import generics, status
 from rest_framework.permissions import AllowAny # (임시) 로그인용
 from rest_framework.response import Response
@@ -86,7 +88,34 @@ class PostJoinView(generics.CreateAPIView):
         # 6. (필수 작업 2) '채팅방'에 '멤버'로 '추가' (DB 쓰기 2)
         # (현재 - 임시모델/진짜 멤버 추가는 생략)
         
-        # 7. '성공' 응답
+        # 7. 방장이랑 다른 참가자들 '전부' 찾기
+        # ( '임시'로 '1번 유저(author)' + '방금 참여한 유저(test_user)' 제외)
+        all_members = get_user_model().objects.filter(
+            joined_posts__post=post
+        ).exclude(id=test_user.id) # '방금' 참여한 나는 제외
+        
+        # 8. '알림' 메시지 만들기 (스펙 2)
+        # ( '[학번]'은 '임시'로 'username'으로 대체)
+        message = (
+            f"[{test_user.username}]님이 채팅방에 입장하셨습니다. "
+            f"({current_count + 1} / {post.max_participants})"
+        )
+        
+        # 9. '모든' 방 멤버에게 '알림' DB 1개씩 '생성'
+        for member in all_members:
+            # (예외처리: 알림 거부) "이 사람이 '참여/이탈' 알림 '켰는지' 확인"
+            # (get_or_create: 설정이 없으면 기본값(True)으로 자동 생성)
+            settings, created = UserNotificationSettings.objects.get_or_create(user=member)
+            
+            if settings.allow_joins_leaves: # '켠' 사람한테만
+                Notification.objects.create(
+                    user=member, # '알림 받는 사람' = 방 멤버
+                    message=message,
+                    notification_type='chat', # 알림 종류
+                    target_id=post.chatroom.id # 채팅방 ID
+                )
+
+        # 10. '성공' 응답
         return Response(
             {"message": "공고에 성공적으로 참여했습니다!"}, 
             status=status.HTTP_201_CREATED

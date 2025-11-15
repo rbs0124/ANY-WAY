@@ -65,7 +65,6 @@ export function AuthProvider({ children }: PropsWithChildren) {
       password: string,
       autoLogin: boolean
     ): Promise<{ success: boolean; error?: string }> => {
-      if (isProcessing) return { success: false, error: "Processing" };
       setIsProcessing(true);
       try {
         const response = await fetch(`${API_BASE_URL}/users/login/`, {
@@ -92,24 +91,28 @@ export function AuthProvider({ children }: PropsWithChildren) {
         if (autoLogin) {
           await SecureStore.setItemAsync("sessionToken", sessionToken);
         }
-        setIsProcessing(false);
         return { success: true };
       } catch (error) {
         console.error("Login failed:", error);
-        setIsProcessing(false);
         return { success: false, error: (error as Error).message };
+      } finally {
+        setIsProcessing(false);
       }
     },
-    [isProcessing]
+    []
   );
 
   const logout = useCallback(async () => {
-    if (isProcessing) return;
     setIsProcessing(true);
-    setToken(null);
-    await SecureStore.deleteItemAsync("sessionToken");
-    setIsProcessing(false);
-  }, [isProcessing]);
+    try {
+      setToken(null);
+      await SecureStore.deleteItemAsync("sessionToken");
+    } catch (e) {
+      console.error("Failed to logout:", e);
+    } finally {
+      setIsProcessing(false);
+    }
+  }, []);
 
   const value = useMemo(
     () => ({

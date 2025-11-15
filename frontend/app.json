@@ -46,7 +46,7 @@
       "reactCompiler": true
     },
     "extra": {
-      "apiBaseUrl": "http://192.168.123.104:8000"
+      "apiBaseUrl": "http://192.168.123.105:8000"
     }
   }
 }

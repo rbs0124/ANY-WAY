@@ -43,7 +43,6 @@ export default function LoginScreen() {
           result.error || "아이디 또는 비밀번호가 올바르지 않습니다."
         );
       }
-
     } catch (error) {
       console.error("Login Error:", error);
       Alert.alert(
@@ -52,8 +51,8 @@ export default function LoginScreen() {
       );
     }
   };
-  
-  const handleSignup = () => router.push("/register"); 
+
+  const handleSignup = () => router.push("/register");
   const handleFindPassword = () => console.log("비번 찾기");
 
   return (

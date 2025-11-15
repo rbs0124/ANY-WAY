@@ -1,29 +1,26 @@
-import { Stack } from "expo-router";
+import { Stack, useRouter, useSegments } from "expo-router";
 import "react-native-reanimated";
 import { AuthProvider, useAuth } from "../context/AuthContext";
 import { View, ActivityIndicator } from "react-native";
+import { useEffect } from "react";
 
-export default function RootLayout() {
-  return (
-    <AuthProvider>
-      <LayoutController />
-    </AuthProvider>
-  );
-}
-
-function LayoutController() {
+const InitialLayout = () => {
   const { token, isLoading } = useAuth();
+  const segments = useSegments();
+  const router = useRouter();
 
-  return <InnerLayout token={token} isLoading={isLoading} />;
-}
+  useEffect(() => {
+    if (isLoading) return;
 
-function InnerLayout({
-  token,
-  isLoading,
-}: {
-  token: string | null;
-  isLoading: boolean;
-}) {
+    const inTabsGroup = segments[0] === "(tabs)";
+
+    if (token && !inTabsGroup) {
+      router.replace("/(tabs)");
+    } else if (!token && inTabsGroup) {
+      router.replace("/login");
+    }
+  }, [token, isLoading, segments, router]);
+
   if (isLoading) {
     return (
       <View style={{ flex: 1, justifyContent: "center", alignItems: "center" }}>
@@ -32,20 +29,21 @@ function InnerLayout({
     );
   }
 
-  if (token) {
-    return (
-      <Stack key="authed-stack" screenOptions={{ headerShown: false }}>
-        <Stack.Screen name="(tabs)" />
-        <Stack.Screen name="modal" />
-      </Stack>
-    );
-  } else {
-    return (
-      <Stack key="guest-stack" screenOptions={{ headerShown: false }}>
-        <Stack.Screen name="index" />
-        <Stack.Screen name="register" />
-        <Stack.Screen name="registerSuccess" />
-      </Stack>
-    );
-  }
+  return (
+    <Stack screenOptions={{ headerShown: false }}>
+      <Stack.Screen name="login" />
+      <Stack.Screen name="register" />
+      <Stack.Screen name="registerSuccess" />
+      <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+      <Stack.Screen name="modal" />
+    </Stack>
+  );
+};
+
+export default function RootLayout() {
+  return (
+    <AuthProvider>
+      <InitialLayout />
+    </AuthProvider>
+  );
 }

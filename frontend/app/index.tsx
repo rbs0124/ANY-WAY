@@ -150,9 +150,7 @@ export default function LoginScreen() {
                     <Text style={styles.signupTextBold}> 회원가입</Text> 버튼을
                     눌러
                   </Text>
-                  <Text style={styles.signupText}>
-                    'ANY-WAY'에 가입해보세요!
-                  </Text>
+                  <Text style={styles.signupText}>ANY-WAY에 가입해보세요!</Text>
                 </View>
 
                 <Pressable

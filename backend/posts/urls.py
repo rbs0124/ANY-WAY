@@ -7,4 +7,7 @@ urlpatterns = [
     
     # 2. '등록' (POST) API: " /api/posts/create/ "
     path('create/', views.PostCreateView.as_view(), name='post-create'),
+
+    # 3. '참여' (POST) API: " /api/posts/5/join/ " (5번 공고에 참여)
+    path('<int:pk>/join/', views.PostJoinView.as_view(), name='post-join'),
 ]

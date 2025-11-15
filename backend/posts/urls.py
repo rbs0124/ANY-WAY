@@ -10,4 +10,7 @@ urlpatterns = [
 
     # 3. '참여' (POST) API: " /api/posts/5/join/ " (5번 공고에 참여)
     path('<int:pk>/join/', views.PostJoinView.as_view(), name='post-join'),
+
+    # 4. '이탈' (POST) API: " /api/posts/5/leave/ " (5번 공고에서 이탈)
+    path('<int:pk>/leave/', views.PostLeaveView.as_view(), name='post-leave'),
 ]

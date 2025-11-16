@@ -1,106 +1,217 @@
+
 # -- Django Core --
+
 # Django 프레임워크 본체. LTS 버전으로 안정성을 확보합니다.
+
 django==5.2.7
 
+
+
 # -- API Development --
+
 # Django로 REST API를 만들기 위한 필수 프레임워크입니다.
+
 djangorestframework==3.15.2
 
+
+
 # -- Security & CORS --
+
 # React Native 앱과 Django 서버 간의 교차 출처 요청을 허용하기 위해 필요합니다.
+
 # Python 3.11+ 호환 버전
+
 django-cors-headers==4.5.0
 
+
+
 # -- Authentication --
+
 # JWT(JSON Web Token) 기반의 인증 시스템을 쉽게 구현하도록 도와줍니다.
+
 djangorestframework-simplejwt==5.3.1
 
+
+
 # -- Database Connector --
+
 # Django와 PostgreSQL 데이터베이스를 연결하기 위한 어댑터입니다.
+
 # Python 3.13 호환을 위해 psycopg (psycopg3) 사용
+
 # psycopg2-binary는 Python 3.13과 호환되지 않음
+
 psycopg[binary]==3.2.4
 
+
+
 # -- Environment Variables --
+
 # API 키, SECRET KEY 등 민감한 정보를 .env 파일로 관리하게 해줍니다.
+
 python-dotenv==1.0.1
 
+
+
 # -- Development & Testing --
+
 # Django 개발 서버의 성능을 향상시키는 도구입니다.
+
 django-debug-toolbar==4.4.6
 
+
+
 # 테스트 커버리지를 측정하는 도구입니다.
+
 coverage==7.6.7
 
+
+
 # 코드 품질을 검사하는 도구입니다.
+
 flake8==7.1.1
 
+
+
 # 코드 포맷팅 도구입니다.
+
 black==24.10.0
 
+
+
 # import 문을 자동으로 정렬해주는 도구입니다.
+
 isort==5.13.2
 
+
+
 # -- Production --
+
 # WSGI 서버로 프로덕션 환경에서 사용됩니다.
+
 gunicorn==23.0.0
 
+
+
 # -- Image Processing --
+
 # 이미지 업로드 및 처리를 위한 라이브러리입니다.
+
 Pillow==11.0.0
 
+
+
 # -- Data Validation --
+
 # 데이터 검증 및 직렬화를 위한 라이브러리입니다.
+
 marshmallow==3.23.1
 
+
+
 # -- Email --
+
 # 이메일 발송을 위한 라이브러리입니다.
+
 django-anymail==12.0.0
 
+
+
 # -- File Storage --
+
 # AWS S3와 같은 클라우드 스토리지 연동을 위한 라이브러리입니다.
+
 django-storages==1.14.4
+
 boto3>=1.36.0
+
 botocore>=1.36.0
 
+
+
 # -- Monitoring & Logging --
+
 # 애플리케이션 모니터링을 위한 라이브러리입니다.
+
 sentry-sdk==2.19.2
 
+
+
 # -- API Documentation --
+
 # API 문서 자동 생성을 위한 라이브러리입니다.
+
 drf-spectacular==0.27.2
 
+
+
 # -- Cache --
+
 # Redis 캐시를 위한 라이브러리입니다.
+
 django-redis==5.4.0
 
+
+
 # -- Celery (Background Tasks) --
+
 # 비동기 작업 처리를 위한 라이브러리입니다.
+
 celery==5.4.0
+
 redis==5.2.0
 
+
+
 # -- Social Authentication --
+
 # 소셜 로그인을 위한 라이브러리입니다.
+
 # 참고: Django 5.2와 호환되는 안정적인 버전 사용
+
 django-allauth==0.62.1
 
+
+
 # -- File Upload --
+
 # 파일 업로드 처리를 위한 라이브러리입니다.
+
 django-cleanup==8.0.0
 
+
+
 # -- Date/Time --
+
 # 날짜/시간 처리를 위한 라이브러리입니다.
+
 python-dateutil==2.9.0
 
+
+
 # -- HTTP Requests --
+
 # 외부 API 호출을 위한 라이브러리입니다.
+
 requests==2.32.3
 
+
+
 # -- Data Analysis --
+
 # 데이터 분석을 위한 라이브러리입니다.
+
 pandas==2.2.3
 
+
+
+# -- Gmail API --
+# Gmail API client libraries for Gmail API backend
+google-auth
+google-api-python-client
+
 # -- Environment --
+
 # 참고: Python 3.11 이상 버전이 필요합니다.
+
 # Python 버전은 requirements.txt가 아닌 시스템에서 별도로 확인해야 합니다.

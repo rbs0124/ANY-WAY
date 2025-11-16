@@ -1,8 +1,8 @@
 import random
 import re
+from typing import Any, Dict, cast
 
 from django.contrib.auth import get_user_model
-from django.core.mail import send_mail
 from django.utils import timezone
 from rest_framework import serializers, status
 from rest_framework.permissions import IsAuthenticated
@@ -12,6 +12,7 @@ from rest_framework.views import APIView
 from rest_framework_simplejwt.serializers import TokenObtainPairSerializer
 from rest_framework_simplejwt.views import TokenObtainPairView
 
+from .emails import send_password_reset_code_email
 from .models import PasswordResetCode
 from .serializers import (
     AccountDeleteSerializer,
@@ -108,7 +109,9 @@ class RequestCodeView(APIView):
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
-        email = serializer.validated_data["email"]
+        data = cast(Dict[str, Any], serializer.validated_data)
+        email = data["email"]
+
         if not _is_valid_school_email(email):
             return Response(
                 {"detail": "학교 이메일(@gs.anyang.ac.kr)을 입력해주세요."},
@@ -128,12 +131,12 @@ class RequestCodeView(APIView):
         code = _generate_code()
         PasswordResetCode.objects.create(user=user, code=code)
 
-        # 개발환경에서는 콘솔로 출력됨. 운영 시 SMTP 설정으로 변경 필요.
-        send_mail(
-            subject="[안양대] 비밀번호 재설정 인증코드",
-            message=f"인증코드: {code}\n유효시간: {CODE_EXPIRY_MINUTES}분",
-            from_email=None,
-            recipient_list=[email],
+        # 최초 발송: resend=False
+        send_password_reset_code_email(
+            to_email=email,
+            code=code,
+            expiry_minutes=CODE_EXPIRY_MINUTES,
+            resend=False,
             fail_silently=True,
         )
 
@@ -168,8 +171,10 @@ class VerifyCodeView(APIView):
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
-        email = serializer.validated_data["email"]
-        code = serializer.validated_data["code"]
+        data = cast(Dict[str, Any], serializer.validated_data)
+        email = data["email"]
+
+        code = data["code"]
 
         if not _is_valid_school_email(email):
             return Response(
@@ -241,7 +246,9 @@ class ResendCodeView(APIView):
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
-        email = serializer.validated_data["email"]
+        data = cast(Dict[str, Any], serializer.validated_data)
+        email = data["email"]
+
         if not _is_valid_school_email(email):
             return Response(
                 {"detail": "학교 이메일(@gs.anyang.ac.kr)을 입력해주세요."},
@@ -272,11 +279,12 @@ class ResendCodeView(APIView):
         code = _generate_code()
         PasswordResetCode.objects.create(user=user, code=code)
 
-        send_mail(
-            subject="[안양대] 비밀번호 재설정 인증코드(재발송)",
-            message=f"인증코드: {code}\n유효시간: {CODE_EXPIRY_MINUTES}분",
-            from_email=None,
-            recipient_list=[email],
+        # 재발송: resend=True
+        send_password_reset_code_email(
+            to_email=email,
+            code=code,
+            expiry_minutes=CODE_EXPIRY_MINUTES,
+            resend=True,
             fail_silently=True,
         )
 
@@ -305,8 +313,10 @@ class ConfirmPasswordView(APIView):
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
-        email = serializer.validated_data["email"]
-        new_password = serializer.validated_data["new_password"]
+        data = cast(Dict[str, Any], serializer.validated_data)
+        email = data["email"]
+
+        new_password = data["new_password"]
 
         if not _is_valid_school_email(email):
             return Response(
@@ -382,7 +392,7 @@ class EmailTokenObtainPairSerializer(TokenObtainPairSerializer):
 
     username_field = "email"
 
-    def validate(self, attrs):
+    def validate(self, attrs: dict[str, Any]) -> dict[str, Any]:
         """
         이메일/비밀번호로 직접 인증을 수행하고 토큰을 반환합니다.
 
@@ -413,9 +423,10 @@ class EmailTokenObtainPairSerializer(TokenObtainPairSerializer):
             )
 
         token = self.get_token(user)
+
         data = {
             "refresh": str(token),
-            "access": str(token.access_token),
+            "access": str(getattr(token, "access_token")),  # pyright: ignore[reportAttributeAccessIssue]
         }
 
         # 선택적으로 사용자 정보를 반환하고 싶으면 여기에 추가
@@ -464,7 +475,9 @@ class AccountDeleteView(APIView):
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
-        password = serializer.validated_data["password"]
+        data = cast(Dict[str, Any], serializer.validated_data)
+        password = data["password"]
+
         user = request.user
 
         # 비밀번호 검증

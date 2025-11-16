@@ -51,6 +51,7 @@ INSTALLED_APPS = [
     "rest_framework",
     "drf_spectacular",
     "users",
+    "support",
 ]
 
 # 미들웨어 설정
@@ -120,8 +121,10 @@ USE_I18N = True
 USE_TZ = True
 
 
-# 정적 파일 URL
+# 정적/미디어 파일 URL
 STATIC_URL = "static/"
+MEDIA_URL = "/media/"
+MEDIA_ROOT = BASE_DIR / "media"
 
 # 이메일 설정: 환경변수로 제어합니다.
 # - 개발중에는 기본값으로 콘솔 백엔드를 사용하고, 필요 시 실제 SMTP로 전환할 수 있습니다.
@@ -138,7 +141,23 @@ EMAIL_HOST_PASSWORD = os.getenv("EMAIL_HOST_PASSWORD", "")
 EMAIL_USE_TLS = os.getenv("EMAIL_USE_TLS", "False").lower() in ("1", "true", "yes")
 EMAIL_USE_SSL = os.getenv("EMAIL_USE_SSL", "False").lower() in ("1", "true", "yes")
 
+
 DEFAULT_FROM_EMAIL = os.getenv("DEFAULT_FROM_EMAIL", "no-reply@gs.anyang.ac.kr")
+# Branding (used by HTML email helper)
+SITE_NAME = os.getenv("SITE_NAME", "ANY-WAY")
+# Gmail API (Service Account + Domain-wide Delegation) optional settings.
+# If you switch EMAIL_BACKEND to "support.gmail_backend.GmailApiEmailBackend",
+# these values will be used by the backend.
+GMAIL_SERVICE_ACCOUNT_FILE = os.getenv("GMAIL_SERVICE_ACCOUNT_FILE", "")
+GMAIL_DELEGATED_USER = os.getenv("GMAIL_DELEGATED_USER", "")
+GMAIL_SCOPES = [
+    s.strip()
+    for s in os.getenv(
+        "GMAIL_SCOPES", "https://www.googleapis.com/auth/gmail.send"
+    ).split(",")
+    if s.strip()
+]
+
 
 # Django REST framework 기본 설정 (개발용 간단 설정)
 REST_FRAMEWORK = {
@@ -159,7 +178,12 @@ REST_FRAMEWORK = {
         # 'login' scope은 users.throttles.LoginRateThrottle에서 사용됩니다.
         "login": "5/min",
     },
+    # Pagination 기본 설정
+    "DEFAULT_PAGINATION_CLASS": "rest_framework.pagination.PageNumberPagination",
+    "PAGE_SIZE": 20,
+    "DEFAULT_SCHEMA_CLASS": "drf_spectacular.openapi.AutoSchema",
 }
+
 
 # djangorestframework-simplejwt 기본 설정 (토큰 만료 등)
 SIMPLE_JWT = {

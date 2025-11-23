@@ -252,3 +252,107 @@ class SignupFinalView(APIView):
             },
             status=status.HTTP_201_CREATED
         )
+
+# (환경설정 흐름3) 로그아웃
+class LogoutView(APIView):
+    def post(self, request):
+        return Response({"message":"로그아웃 되었습니다."}, status=status.HTTP_200_OK)
+    
+
+# (환경설정 2) 회원탈퇴 API
+class WithdrawView(APIView):
+    def delete(self, request):
+        #로그인 상태라고 가정하지만, 본인 확인을 위해 이메일/비번을 다시 받음
+        email = request.data.get('email')
+        password = request.data.get('password')
+
+        if not email or not password:
+            return Response({"error": "비밀번호를 입력해주세요."}, status=status.HTTP_400_BAD_REQUEST)
+        
+        try:
+            user = User.objects.get(email=email)
+
+            #1. 비밀번호 확인(본인 인증)
+            if not user.check_password(password):
+                return Response({"error":"비밀번호가 올바르지 않습니다."}, status=status.HTTP_401_UNAUTHORIZED)
+            
+            #2. 계정 삭제 처리
+            user.delete()
+
+            return Response({"message": "회원 탈퇴가 완료되었습니다."}, status=status.HTTP_200_OK)
+        except User.DoesNotExist:
+            return Response({"error": "사용자를 찾을 수 없습니다."}, status=status.HTTP_404_NOT_FOUND)
+
+#(환경설정 3) 비밀번호 찾기(재설정)
+class PasswordResetSendCodeView(APIView):
+    def post(self, request):
+        email = request.data.get('email')
+        if not email: return Response({"error":"이메일을 입력해주세요."}, status=status.HTTP_400_BAD_REQUEST)
+
+        #[차이점]은 회원가입과 반대로, "가입된 이메일이어야" 코드를 보낸다.
+        if not User.objects.filter(email=email).exits():
+            return Response({"error": "가입되지 않은 이메일입니다."}, status=status.HTTP_404_NOT_FOUND)
+        
+        #여기부터는 회원가입 코드와 동일함
+        auth_code = get_random_string(length=6, allowed_chars='0123456789')
+        print(f"---[비밀번호 재설정] 인증코드: {auth_code} ---")
+
+        return Response({"message": "인증코드가 발송되었습니다."}, status=status.HTTP_200_OK)
+    
+#(환경설정 4) 재설정용 인증코드 검증 API
+class PasswordResetVerifyCodeView(APIView):
+    def post(self, request):
+        #회원가입 2단계인 SignupCodeVerifyView와 로직 동일함
+        # 임시로 123456 통과 로직 사용
+        auth_code = request.data.get('auth_code')
+        if auth_code == "123456":
+            return Response({"message": "인증 성공"}, status=status.HTTP_200_OK)
+        else:
+            return Response({"error":"인증실패"}, status=status.HTTP_400_BAD_REQUEST)
+        
+#(환경설정 5) 새 비밀번호 설정 API
+class PasswordResetConfirmView(APIView):
+    def petch(self, request):
+        email = request.data.get('email')
+        new_password = request.data.get('password')
+
+        if not(4 <= len(new_password)<=12): #비밀번호 규칙 검사
+            return Response({"error": "비밀번호는 4~12자리여야 합니다."},status=status.HTTP_400_BAD_REQUEST)
+        
+        try:
+            user=User.objects.get(email=email)
+            user.set_password(new_password) # 새 비밀번호 암호화 저장
+            user.save()
+            return Response({"message": "비밀번호가 재설정되었습니다."},status=status.HTTP_200_OK)
+        except User.DoesNotExist:
+            return Response({"error": "사용자를 찾을 수 없습니다."}, status=status.HTTP_404_NOT_FOUND)
+
+#(환경설정 흐름5) 계좌 정보 변경
+class UpdateAccountView(APIView):
+    def patch(self, request):
+        email = request.data.get('email')
+        new_account = request.data.get('account_number')
+        if not email or not new_account:
+            return Response({"error": "이메일과 새 계좌번호를 알려주세요."}, status=status.HTTP_400_BAD_REQUEST)
+        try:
+            user = User.objects.get(email=email)
+            user.account_number = new_account
+            user.save()
+            return Response({"message":"계좌번호가 변경되었습니다.", "account_number":user.account_number},status=status.HTTP_200_OK)
+        except User.DoesNotExist:
+            return Response({"error": "사용자를 찾을 수 없습니다."}, status=status.HTTP_404_NOT_FOUND)
+
+#(환경설정 흐름6)
+class UpdatePushSettingsView(APIView):
+    def patch(self, request):
+        email = request.data.get('email')
+        is_enabled = request.data.get('is_push_enabled')
+        if not email or is_enabled is None:
+            return Response({"error": "이메일과 설정값(true/false)을 입력해주세요."}, status=status.HTTP_400_BAD_REQUEST)
+        try:
+            user=User.objects.get(email=email)
+            user.is_push_enabled = is_enabled
+            user.save()
+            return Response({"message": f"알림 설장 변경 완료", "is_push_enabled":user.is_enabled}, status=status.HTTP_200_OK)
+        except User.DoesNotExist:
+            return Response({"error":"사용자를 찾을 수 없습니다."}, status=status.HTTP_404_NOT_FOUND)

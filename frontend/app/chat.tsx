@@ -38,10 +38,13 @@ export default function ChatScreen() {
     const departureTime = params.departureTime || "12:00";
     const remainingTime = params.remainingTime || "05:23";
 
-    // 팝업 표시 상태 관리 (처음 들어오면 true라서 바로 뜸)
-    const [isModalVisible, setModalVisible] = useState(true);
+    // 1. 기존 안내 팝업 (일단 꺼둠)
+    const [isInitialModalVisible, setInitialModalVisible] = useState(false);
 
-   // 2. 채팅 데이터 관리 (가변 데이터 예시)
+    // 2. 출발시간 도착 팝업 (true로 설정해둠)
+    const [isArrivalModalVisible, setArrivalModalVisible] = useState(true);
+
+    // 3. 채팅 데이터 관리 (가변 데이터 예시)
     const [messages, setMessages] = useState<Message[]>([
         // 시스템 메시지 (기존)
         { id: '1', type: 'system', content: '2020E7215' },
@@ -57,8 +60,11 @@ export default function ChatScreen() {
         // ... 더 많은 데이터가 여기 추가될 수 있음
     ]);
 
+    // 두 팝업 중 하나라도 켜져 있으면 배경 정리
+    const isAnyModalVisible = isInitialModalVisible || isArrivalModalVisible;
+
     // 팝업 닫으면 전체 메시지를 보여주는 필터링 로직
-    const displayedMessages = isModalVisible 
+    const displayedMessages = isInitialModalVisible 
         ? messages.filter(msg => msg.type === 'system') 
         : messages;
 
@@ -84,7 +90,7 @@ export default function ChatScreen() {
                 contentContainerStyle={styles.scrollContent}
             >
                 {/* 팝업이 떠 있을 때만(초기 상태) 안내 문구 표시 */}
-                {isModalVisible && (
+                {isAnyModalVisible && (
                 <View style={styles.noticeBox}>
                     <Text style={styles.noticeText}>
                         앱사용 안내문구 팝업 메시지.앱사용 안내문구 팝업 메시지.앱사용 안내문구 팝업 메시지.
@@ -146,6 +152,10 @@ export default function ChatScreen() {
                     { paddingBottom: insets.bottom + 12 } 
                 ]}>
                     <View style={styles.inputContainer}>
+                        {/* 도착 팝업이 떠 있을 때만 파란 원 표시 */}
+                        {isArrivalModalVisible && (
+                            <View style={styles.highlightCircle} />
+                        )}  
                         <View style={styles.cardIconBox}>
                             <Ionicons name="card-outline" size={22} color="#2A3F96" />
                         </View>
@@ -162,12 +172,12 @@ export default function ChatScreen() {
                 </View>
             </KeyboardAvoidingView>
 
-            {/*채팅방 이용 안내 팝업 (Modal) */}
+            {/* 1. 채팅방 이용 안내 팝업 (Chat 2-1) */}
             <Modal
-                animationType="fade" // 부드럽게 나타나는 효과
-                transparent={true}   // 배경을 투명하게 해서 뒤가 보이게 함
-                visible={isModalVisible} // 이 값이 true일 때만 팝업이 뜸
-                onRequestClose={() => setModalVisible(false)} // 안드로이드 뒤로가기 키 대응
+                animationType="fade"
+                transparent={true}
+                visible={isInitialModalVisible}
+                onRequestClose={() => setInitialModalVisible(false)}
             >
                 <View style={styles.modalBackground}>
                     <View style={styles.modalContainer}>
@@ -177,7 +187,29 @@ export default function ChatScreen() {
                         </Text>
                         <TouchableOpacity 
                             style={styles.modalButton}
-                            onPress={() => setModalVisible(false)} // 버튼 누르면 팝업 닫기
+                            onPress={() => setInitialModalVisible(false)} // 버튼 누르면 팝업 닫기
+                        >
+                            <Text style={styles.modalButtonText}>확인</Text>
+                        </TouchableOpacity>
+                    </View>
+                </View>
+            </Modal>
+        {/* 2. 출발시간 도착 팝업 (Chat 3-1) */}
+            <Modal
+                animationType="fade"
+                transparent={true}
+                visible={isArrivalModalVisible}
+                onRequestClose={() => setArrivalModalVisible(false)}
+            >
+                <View style={styles.modalBackground}>
+                    <View style={styles.modalContainer}>
+                        <Text style={styles.modalTitle}>출발시간 도착</Text>
+                        <Text style={styles.modalContent}>
+                            택시비를 결제하신 분이 결제 버튼을 누르고 최종 결제금을 입력해주세요!
+                        </Text>
+                        <TouchableOpacity 
+                            style={styles.modalButton}
+                            onPress={() => setArrivalModalVisible(false)}
                         >
                             <Text style={styles.modalButtonText}>확인</Text>
                         </TouchableOpacity>
@@ -378,4 +410,15 @@ const styles = StyleSheet.create({
         fontSize: 16,
         fontWeight: '600',
     },
+
+    highlightCircle: {
+        position: 'absolute',
+        left: 2,
+        width: 44, 
+        height: 44,
+        borderRadius: 22,
+        borderWidth: 2,
+        borderColor: '#2A3F96', 
+        zIndex: 10,
+    }
 });

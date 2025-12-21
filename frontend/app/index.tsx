@@ -8,7 +8,7 @@ export default function LoginScreen() {
     <View style={styles.container}>
       <Text style={styles.title}>ANY-WAY 로그인</Text>
       
-      // 임시 로그인 버튼
+      /* 임시 로그인 버튼 */
       <TouchableOpacity 
         style={styles.loginButton}
         onPress={() => router.push('/chat')}

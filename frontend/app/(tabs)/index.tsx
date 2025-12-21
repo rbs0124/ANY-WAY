@@ -1,27 +1,16 @@
-<<<<<<< HEAD
-// app/index.tsx (로그인 화면)
-import { useRouter } from 'expo-router';
-import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
-
-export default function LoginScreen() {
-  const router = useRouter();
-=======
-import React, { useState, useRef } from "react";
+import { StatusBar } from "expo-status-bar";
+import React, { useRef, useState } from "react";
 import {
-  StyleSheet,
-  View,
-  Text,
-  Image,
-  ScrollView,
-  Pressable,
-  Dimensions,
-  NativeSyntheticEvent,
-  NativeScrollEvent,
   Animated,
+  Image,
   PanResponder,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { StatusBar } from "expo-status-bar";
 
 const card_margin = 18;
 const card_width = 135;
@@ -186,22 +175,9 @@ const PartySection = ({
     </View>
   );
 };
->>>>>>> daf45cf68578b380092aaf0b3af6a22e79216aff
 
+export default function TabIndexScreen() {
   return (
-<<<<<<< HEAD
-    <View style={styles.container}>
-      <Text style={styles.title}>ANY-WAY 로그인</Text>
-      
-      {/* 임시 로그인 버튼 */}
-      <TouchableOpacity 
-        style={styles.loginButton}
-        onPress={() => router.push('/chat')} // 누르면 채팅방으로 이동
-      >
-        <Text style={styles.buttonText}>카카오로 시작하기</Text>
-      </TouchableOpacity>
-    </View>
-=======
     <SafeAreaView style={styles.safeArea}>
       <StatusBar style="light" />
       <View style={styles.header}>
@@ -233,18 +209,10 @@ const PartySection = ({
         </Pressable>
       </View>
     </SafeAreaView>
->>>>>>> daf45cf68578b380092aaf0b3af6a22e79216aff
   );
 }
 
 const styles = StyleSheet.create({
-<<<<<<< HEAD
-  container: { flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: '#fff' },
-  title: { fontSize: 24, fontWeight: 'bold', marginBottom: 50, color: '#2A3F96' },
-  loginButton: { backgroundColor: '#FEE500', padding: 15, borderRadius: 10, width: '80%', alignItems: 'center' },
-  buttonText: { fontSize: 16, fontWeight: 'bold' }
-});
-=======
   safeArea: {
     flex: 1,
     backgroundColor: "#152980",
@@ -410,4 +378,3 @@ const styles = StyleSheet.create({
     position: "absolute",
   },
 });
->>>>>>> daf45cf68578b380092aaf0b3af6a22e79216aff

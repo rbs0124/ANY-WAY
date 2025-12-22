@@ -66,11 +66,14 @@ export default function ChatScreen() {
     const [price, setPrice] = useState(""); // 입력된 금액
 
     const [members, setMembers] = useState([
-        { id: 1, name: '김철수', studentId: '2021E7304', confirmed: true }, // Chat 4-4처럼 하나는 확인됨
-        { id: 2, name: '이영희', studentId: '2022E7156', confirmed: false },
-        { id: 3, name: '박민준', studentId: '2021E7201', confirmed: false },
-        { id: 4, name: '최지은', studentId: '2023E7089', confirmed: false },
+        { id: 1, name: '김철수', studentId: '2021E7304', confirmed: true, time: '11:30', status: '참여중' }, // Chat 4-4처럼 하나는 확인됨
+        { id: 2, name: '이영희', studentId: '2022E7156', confirmed: false, time: '11:32', status: '참여중' },
+        { id: 3, name: '박민준', studentId: '2021E7201', confirmed: false, time: '11:35', status: '참여중' },
+        { id: 4, name: '최지은', studentId: '2023E7089', confirmed: false, time: '11:40', status: '대기중' },
     ]);
+
+    // 사이드 메뉴(참여자 목록) 스위치
+    const [isMenuVisible, setMenuVisible] = useState(false);
 
     // [D] Chat 5 상태 (Participant Logic - 입금/대기/완료)
     const [isUploadModalVisible, setUploadModalVisible] = useState(false);          // 5. 업로드
@@ -112,7 +115,10 @@ export default function ChatScreen() {
                 <Text style={styles.headerTitle}>
                     출발시간 [{departureTime}] | 남은시간 [{remainingTime}]
                 </Text>
-                <TouchableOpacity style={styles.iconButton}>
+                <TouchableOpacity 
+                    style={styles.iconButton}
+                    onPress={() => setMenuVisible(true)}
+                >
                     <Ionicons name="menu" size={30} color="white" />
                 </TouchableOpacity>
             </View>
@@ -196,6 +202,69 @@ export default function ChatScreen() {
                     </View>
                 </View>
             </KeyboardAvoidingView>
+
+            {/* ================================================= */}
+            {/* [Menu] 사이드 메뉴 (참여자 목록) */}
+            {/* ================================================= */}
+            <Modal
+                animationType="fade"
+                transparent={true}
+                visible={isMenuVisible}
+                onRequestClose={() => setMenuVisible(false)}
+            >
+                <View style={styles.menuOverlay}>
+                    {/* 오른쪽에서 나오는 메뉴 박스 */}
+                    <View style={styles.menuContainer}>
+                        
+                        {/* 1. 메뉴 헤더 (닫기 버튼) */}
+                        <View style={styles.menuHeader}>
+                            <TouchableOpacity onPress={() => setMenuVisible(false)}>
+                                <Ionicons name="close" size={24} color="#333" />
+                            </TouchableOpacity>
+                        </View>
+
+                        {/* 2. 타이틀 */}
+                        <View style={styles.menuTitleContainer}>
+                            <View style={{flexDirection:'row', alignItems:'center', marginBottom: 5}}>
+                                <Ionicons name="people-outline" size={20} color="#333" style={{marginRight:5}}/>
+                                <Text style={styles.menuTitle}>채팅방 참여자</Text>
+                            </View>
+                            <Text style={styles.menuSubtitle}>현재 {members.length}명이 참여 중입니다</Text>
+                        </View>
+
+                        {/* 3. 참여자 리스트 */}
+                        <ScrollView style={styles.menuList}>
+                            {members.map((member) => (
+                                <View key={member.id} style={styles.memberCard}>
+                                    <View style={styles.memberInfoTop}>
+                                        <Text style={styles.memberCardId}>{member.studentId}</Text>
+                                        {/* 상태 뱃지 (참여중/대기중) */}
+                                        <View style={[
+                                            styles.statusBadge, 
+                                            member.status === '대기중' ? {backgroundColor: '#E0E0E0'} : {backgroundColor: '#2A3F96'}
+                                        ]}>
+                                            <Text style={[
+                                                styles.statusText,
+                                                member.status === '대기중' ? {color: '#555'} : {color: 'white'}
+                                            ]}>{member.status}</Text>
+                                        </View>
+                                    </View>
+                                    <Text style={styles.memberCardName}>{member.name}</Text>
+                                    <Text style={styles.memberCardTime}>입장 시간: {member.time}</Text>
+                                </View>
+                            ))}
+                        </ScrollView>
+
+                        {/* 4. 하단 안내사항 */}
+                        <View style={styles.menuFooter}>
+                            <Text style={styles.footerTitle}>※안내사항</Text>
+                            <Text style={styles.footerText}>1. 출발시간 이후 퇴장 불가</Text>
+                            <Text style={styles.footerText}>2. 최대 4명까지 참여 가능</Text>
+                            <Text style={styles.footerText}>3. 결제는 1인이 진행합니다</Text>
+                        </View>
+                    </View>
+                </View>
+            </Modal>
 
             {/* ================================================= */}
             {/* [Modals] 팝업 모음 */}
@@ -853,6 +922,101 @@ const styles = StyleSheet.create({
         color: '#333',
         textAlign: 'center', // 가운데 정렬
         marginBottom: 4,     // 줄 간격 살짝
+    },
+
+    // --- Menu Style (사이드 메뉴) ---
+    menuOverlay: {
+        flex: 1,
+        backgroundColor: 'rgba(0, 0, 0, 0.5)', // 반투명 배경
+        flexDirection: 'row',
+        justifyContent: 'flex-end', // 오른쪽 정렬
+    },
+    menuContainer: {
+        width: '80%', // 화면의 80% 차지
+        height: '100%',
+        backgroundColor: '#F5F6F8', // 연한 회색 배경
+        padding: 20,
+        paddingTop: Platform.OS === 'ios' ? 50 : 20, // 노치 대응
+    },
+    menuHeader: {
+        alignItems: 'flex-end',
+        marginBottom: 20,
+    },
+    menuTitleContainer: {
+        marginBottom: 20,
+    },
+    menuTitle: {
+        fontSize: 18,
+        fontWeight: 'bold',
+        color: '#333',
+    },
+    menuSubtitle: {
+        fontSize: 14,
+        color: '#666',
+    },
+    menuList: {
+        flex: 1,
+    },
+    // 멤버 카드 스타일
+    memberCard: {
+        backgroundColor: 'white',
+        borderRadius: 12,
+        padding: 16,
+        marginBottom: 12,
+        shadowColor: "#000",
+        shadowOffset: { width: 0, height: 1 },
+        shadowOpacity: 0.1,
+        shadowRadius: 2,
+        elevation: 2,
+    },
+    memberInfoTop: {
+        flexDirection: 'row',
+        justifyContent: 'space-between',
+        alignItems: 'center',
+        marginBottom: 4,
+    },
+    memberCardId: {
+        fontSize: 16,
+        color: '#333',
+        fontWeight: '500',
+    },
+    memberCardName: {
+        fontSize: 14,
+        color: '#333',
+        marginBottom: 8,
+    },
+    memberCardTime: {
+        fontSize: 12,
+        color: '#888',
+    },
+    // 상태 뱃지 (참여중/대기중)
+    statusBadge: {
+        paddingVertical: 4,
+        paddingHorizontal: 10,
+        borderRadius: 8,
+    },
+    statusText: {
+        fontSize: 12,
+        fontWeight: 'bold',
+    },
+    // 하단 안내사항
+    menuFooter: {
+        marginTop: 20,
+        paddingTop: 20,
+        borderTopWidth: 1,
+        borderTopColor: '#ddd',
+    },
+    footerTitle: {
+        fontSize: 14,
+        color: '#555',
+        marginBottom: 8,
+        fontWeight: '600',
+    },
+    footerText: {
+        fontSize: 13,
+        color: '#666',
+        lineHeight: 20,
+        marginBottom: 2,
     },
 
     // --- Dev Buttons ---

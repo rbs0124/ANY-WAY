@@ -72,6 +72,11 @@ export default function ChatScreen() {
         { id: 4, name: '최지은', studentId: '2023E7089', confirmed: false },
     ]);
 
+    // [D] Chat 5 상태 (Participant Logic - 입금/대기/완료)
+    const [isUploadModalVisible, setUploadModalVisible] = useState(false);          // 5. 업로드
+    const [isWaitingConfirmModalVisible, setWaitingConfirmModalVisible] = useState(false); // 5-1. 대기
+    const [isCompleteModalVisible, setCompleteModalVisible] = useState(false);      // 5-2. 완료
+
     // ====================================================
     // 3. 핸들러 함수 (Helper Functions)
     // ====================================================
@@ -90,7 +95,7 @@ export default function ChatScreen() {
     const displayedMessages = isInitialModalVisible 
         ? messages.filter(msg => msg.type === 'system') 
         : messages;
-    
+
 
     // ====================================================
     // 4. 화면 렌더링 (Render)
@@ -245,7 +250,7 @@ export default function ChatScreen() {
                 </View>
             </Modal>
 
-      {/* 3. 최종 결제 금액 입력 모달 */}
+            {/* 3. 최종 결제 금액 입력 모달 */}
             <Modal
                 animationType="fade"
                 transparent={true}
@@ -362,7 +367,90 @@ export default function ChatScreen() {
                 </View>
             </Modal>
 
-            {/* [Dev Tool] 개발용 임시 버튼 (우측 상단) */}
+            {/* 5. 입금 인증 업로드 모달 */}
+            <Modal
+                animationType="fade"
+                transparent={true}
+                visible={isUploadModalVisible}
+                onRequestClose={() => setUploadModalVisible(false)}
+            >
+                <View style={styles.modalOverlay}>
+                    <View style={styles.modalContainer}>
+                        <Text style={styles.modalTitle}>최종 결제 금액 입금 확인</Text>
+                        <Text style={styles.modalSubtitle}>입금 완료 후 화면을 캡처해 업로드 해주세요.</Text>
+
+                        {/* 이미지 업로드 영역 (회색 박스) */}
+                        <TouchableOpacity style={styles.uploadBox}>
+                            <Ionicons name="image-outline" size={40} color="#ccc" />
+                            {/* 나중에 실제 이미지가 들어가면 여기에 <Image> 태그 넣으면 됨 */}
+                        </TouchableOpacity>
+
+                        {/* 업로드 버튼 */}
+                        <TouchableOpacity 
+                            style={styles.confirmButton}
+                            onPress={() => {
+                                setUploadModalVisible(false); // 업로드 창 끄고
+                                setWaitingConfirmModalVisible(true); // 대기 창 띄우기 (시나리오 연결)
+                            }}
+                        >
+                            <Text style={styles.confirmButtonText}>업로드</Text>
+                        </TouchableOpacity>
+                    </View>
+                </View>
+            </Modal>
+
+            {/* 5-1. 정산자 확인 대기 모달 */}
+            <Modal
+                animationType="fade"
+                transparent={true}
+                visible={isWaitingConfirmModalVisible}
+                onRequestClose={() => setWaitingConfirmModalVisible(false)}
+            >
+                <View style={styles.modalOverlay}>
+                    <View style={styles.modalContainer}>
+                        <Text style={styles.modalTitle}>최종 결제 금액 입금 확인</Text>
+                        <View style={{marginVertical: 20}}>
+                            <Text style={styles.modalContentText}>최종 결제자의 확인이 완료될 때까지</Text>
+                            <Text style={styles.modalContentText}>잠시만 기다려주세요</Text>
+                        </View>
+
+                        <TouchableOpacity 
+                            style={styles.confirmButton}
+                            onPress={() => setWaitingConfirmModalVisible(false)}
+                        >
+                            <Text style={styles.confirmButtonText}>확인</Text>
+                        </TouchableOpacity>
+                    </View>
+                </View>
+            </Modal>
+
+            {/* 5-2.정산 완료 및 퇴장 모달 */}
+            <Modal
+                animationType="fade"
+                transparent={true}
+                visible={isCompleteModalVisible}
+                onRequestClose={() => setCompleteModalVisible(false)}
+            >
+                <View style={styles.modalOverlay}>
+                    <View style={styles.modalContainer}>
+                        <Text style={styles.modalTitle}>최종 결제 금액 입금 확인</Text>
+                        <View style={{marginVertical: 20}}>
+                            <Text style={styles.modalContentText}>입금이 확인되었습니다.</Text>
+                            <Text style={styles.modalContentText}>채팅방에서 퇴장하실 수 있습니다.</Text>
+                        </View>
+
+                        <TouchableOpacity 
+                            style={styles.confirmButton}
+                            onPress={() => setCompleteModalVisible(false)}
+                        >
+                            <Text style={styles.confirmButtonText}>확인</Text>
+                        </TouchableOpacity>
+                    </View>
+                </View>
+            </Modal>
+
+            {/* [Dev Tool] 개발용 임시 버튼 (우측상단_테스트할 때 주석 풀어서 쓰기) */}
+            {/*
             <View style={styles.devButtonContainer}>
                  <TouchableOpacity 
                     onPress={() => setPaymentInputVisible(true)} 
@@ -377,8 +465,29 @@ export default function ChatScreen() {
                  >
                    <Text style={styles.devButtonText}>✅ 입금 확인창 켜기</Text>
                  </TouchableOpacity>
-            </View>
 
+                 <TouchableOpacity 
+                    onPress={() => setUploadModalVisible(true)} 
+                    style={[styles.devButton, { backgroundColor: 'green', marginTop: 10 }]}
+                 >
+                   <Text style={styles.devButtonText}>📷 [5] 업로드 창</Text>
+                 </TouchableOpacity>
+
+                 <TouchableOpacity 
+                    onPress={() => setWaitingConfirmModalVisible(true)} 
+                    style={[styles.devButton, { backgroundColor: 'orange' }]}
+                 >
+                   <Text style={styles.devButtonText}>⏳ [5-1] 대기 창</Text>
+                 </TouchableOpacity>
+
+                 <TouchableOpacity 
+                    onPress={() => setCompleteModalVisible(true)} 
+                    style={[styles.devButton, { backgroundColor: 'purple' }]}
+                 >
+                   <Text style={styles.devButtonText}>🚪 [5-2] 완료 창</Text>
+                 </TouchableOpacity>
+            </View>
+            */}
         </View>
     );
 }
@@ -727,6 +836,23 @@ const styles = StyleSheet.create({
     },
     checkButtonTextActive: {
         color: 'white',
+    },
+
+    // --- Chat 5 Styles (Upload & Status) ---
+    uploadBox: {
+        width: '100%',
+        aspectRatio: 1, // 정사각형 느낌 (가로세로 비율 1:1)
+        backgroundColor: '#F5F6F8', // 아주 연한 회색 (사진 참고)
+        borderRadius: 8,
+        justifyContent: 'center',
+        alignItems: 'center',
+        marginBottom: 20,
+    },
+    modalContentText: {
+        fontSize: 16,
+        color: '#333',
+        textAlign: 'center', // 가운데 정렬
+        marginBottom: 4,     // 줄 간격 살짝
     },
 
     // --- Dev Buttons ---

@@ -1,17 +1,8 @@
-import { ThemedText } from "@/components/themed-text";
-import { Ionicons } from "@expo/vector-icons";
-import { Image } from "expo-image";
+
 import { router } from "expo-router";
-import React, { useState } from "react";
+import { useState } from "react";
 import {
-    KeyboardAvoidingView,
-    Platform,
-    Pressable,
-    StatusBar as RNStatusBar,
-    StyleSheet,
-    Text,
-    TextInput,
-    View
+  StyleSheet
 } from "react-native";
 
 export default function LoginScreen() {
@@ -26,148 +17,8 @@ export default function LoginScreen() {
   const handleSignup = () => router.push("/register");
   const handleFindPassword = () => console.log("비번 찾기");
 
-  return (
-    <View style={styles.container}>
-      <RNStatusBar barStyle="light-content" hidden={true} />
-      <View style={styles.mainLayout}>
-        {/* Top Blue Section */}
-        <View style={styles.topSection}>
-          <View style={styles.logoContainer}>
-            <View style={styles.logoWrapper}>
-              <Image
-                source={require("@/assets/images/logo.png")}
-                style={styles.logo}
-                contentFit="contain"
-              />
-            </View>
-          </View>
-        </View>
-
-        {/* Bottom White Section */}
-        <View style={styles.bottomSection}>
-          <KeyboardAvoidingView
-            behavior={Platform.OS === "ios" ? "padding" : undefined}
-            style={styles.keyboardAvoidingContainer}
-          >
-            <View style={styles.contentContainer}>
-              <View style={styles.loginForm}>
-                <View style={styles.titleContainer}>
-                  <ThemedText type="title" style={styles.title}>
-                    계정에 로그인하세요!
-                  </ThemedText>
-                </View>
-
-                <View style={styles.inputContainer}>
-                  <View style={[styles.inputWrapper, styles.inputSpacing]}>
-                    <TextInput
-                      style={styles.input}
-                      placeholder="이메일 아이디"
-                      placeholderTextColor="#828282"
-                      value={email}
-                      onChangeText={setEmail}
-                      keyboardType="email-address"
-                      autoCapitalize="none"
-                      autoCorrect={false}
-                    />
-                  </View>
-
-                  <View style={styles.inputWrapper}>
-                    <TextInput
-                      style={[styles.input, styles.passwordInput]}
-                      placeholder="비밀번호"
-                      placeholderTextColor="#828282"
-                      value={password}
-                      onChangeText={setPassword}
-                      secureTextEntry={!showPassword}
-                      autoCapitalize="none"
-                      autoCorrect={false}
-                    />
-                    <Pressable
-                      style={styles.passwordToggle}
-                      onPress={() => setShowPassword(!showPassword)}
-                      hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
-                    >
-                      <Ionicons
-                        name={showPassword ? "eye-off-outline" : "eye-outline"}
-                        size={16}
-                        color={showPassword ? "#2a3f96" : "#ACB5BB"}
-                      />
-                    </Pressable>
-                  </View>
-                </View>
-
-                <Pressable
-                  style={({ pressed }) => [
-                    styles.loginButton,
-                    pressed && styles.loginButtonPressed,
-                  ]}
-                  onPress={handleLogin}
-                >
-                  <Text style={styles.loginButtonText}>로그인</Text>
-                </Pressable>
-
-                <View style={styles.optionsContainer}>
-                  <Pressable
-                    style={styles.optionButton}
-                    onPress={() => setAutoLogin(!autoLogin)}
-                  >
-                    <View style={styles.optionButtonContent}>
-                      <View
-                        style={[
-                          styles.checkbox,
-                          autoLogin && styles.checkboxChecked,
-                        ]}
-                      >
-                        {autoLogin && (
-                          <Ionicons name="checkmark" size={9} color="white" />
-                        )}
-                      </View>
-                      <View style={{ marginLeft: 6 }} />
-                      <Text style={styles.optionText}>자동로그인</Text>
-                    </View>
-                  </Pressable>
-
-                  <Pressable
-                    style={styles.optionButton}
-                    onPress={handleFindPassword}
-                  >
-                    <Text style={styles.optionText}>비밀번호 찾기</Text>
-                  </Pressable>
-                </View>
-              </View>
-
-              <View style={styles.dividerContainer}>
-                <View style={styles.divider} />
-              </View>
-
-              <View style={styles.signupSection}>
-                <View
-                  style={[styles.signupTextContainer, styles.signupSpacing]}
-                >
-                  <Text style={styles.signupText}>
-                    아이디가 없으신가요? 그러면
-                    <Text style={styles.signupTextBold}> 회원가입</Text> 버튼을
-                    눌러
-                  </Text>
-                  <Text style={styles.signupText}>ANY-WAY에 가입해보세요!</Text>
-                </View>
-
-                <Pressable
-                  style={({ pressed }) => [
-                    styles.signupButton,
-                    pressed && styles.signupButtonPressed,
-                  ]}
-                  onPress={handleSignup}
-                >
-                  <Text style={styles.signupButtonText}>회원가입</Text>
-                </Pressable>
-              </View>
-            </View>
-          </KeyboardAvoidingView>
-        </View>
-      </View>
-    </View>
-  );
+// [테스트용] 주석 풀면 로그인 없이 바로 채팅방으로 이동(chat기능 테스트 시 필요해서 만듦)
+// return <Redirect href="/chat" />;
 }
 
 const styles = StyleSheet.create({

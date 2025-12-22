@@ -9,14 +9,16 @@ import {
     Text,
     TextInput,
     TouchableOpacity,
-    View,
+    View
 } from 'react-native';
 
 import { Ionicons } from '@expo/vector-icons';
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-// 1. 데이터 타입 정의
+// ====================================================
+// 1. 타입 정의 (Types)
+// ====================================================
 interface ChatParams {
     departureTime?: string;
     remainingTime?: string;
@@ -38,40 +40,66 @@ export default function ChatScreen() {
     const departureTime = params.departureTime || "12:00";
     const remainingTime = params.remainingTime || "05:23";
 
-    // 1. 기존 안내 팝업 (일단 꺼둠)
+    // ====================================================
+    // 2. 상태 관리 (State Management)
+    // ====================================================
+
+    // [A] 모달 가시성 상태 (UI Visibility)
     const [isInitialModalVisible, setInitialModalVisible] = useState(false);
+    const [isArrivalModalVisible, setArrivalModalVisible] = useState(false);
+    const [isPaymentInputVisible, setPaymentInputVisible] = useState(false);
+    const [isCheckListVisible, setCheckListVisible] = useState(false);
 
-    // 2. 출발시간 도착 팝업 (true로 설정해둠)
-    const [isArrivalModalVisible, setArrivalModalVisible] = useState(true);
-
-    // 3. 채팅 데이터 관리 (가변 데이터 예시)
+    // [B] 채팅 데이터 (Chat Data)
     const [messages, setMessages] = useState<Message[]>([
-        // 시스템 메시지 (기존)
         { id: '1', type: 'system', content: '2020E7215' },
         { id: '2', type: 'system', content: '2021E7304' },
-        // 채팅 메시지 (상대방 - 왼쪽)
         { id: '3', type: 'user_left', userId: '2020E7215', content: '안녕하세요! 택시 공유 채팅방입니다.', time: '12:05' },
-        // 채팅 메시지 (나 - 오른쪽)
         { id: '4', type: 'user_right', userId: '2021E7304', content: '네 안녕하세요~', time: '12:06' },
-        // ... 추가 메시지들 (상대방)
         { id: '5', type: 'user_left', userId: '2020E7215', content: '몇 분이나 남으셨나요?', time: '12:07' },
-        // ... 추가 메시지들 (나)
         { id: '6', type: 'user_right', userId: '2021E7304', content: '저는 5분 정도 남았습니다!', time: '12:08' },
-        // ... 더 많은 데이터가 여기 추가될 수 있음
+        // ... 더 많은 데이터 추가됨
     ]);
 
-    // 두 팝업 중 하나라도 켜져 있으면 배경 정리
+    // [C] 결제 및 멤버 데이터 (Payment Logic)
+    const [peopleCount, setPeopleCount] = useState(3); // 기본 3명 (사진 참고)
+    const [price, setPrice] = useState(""); // 입력된 금액
+
+    const [members, setMembers] = useState([
+        { id: 1, name: '김철수', studentId: '2021E7304', confirmed: true }, // Chat 4-4처럼 하나는 확인됨
+        { id: 2, name: '이영희', studentId: '2022E7156', confirmed: false },
+        { id: 3, name: '박민준', studentId: '2021E7201', confirmed: false },
+        { id: 4, name: '최지은', studentId: '2023E7089', confirmed: false },
+    ]);
+
+    // ====================================================
+    // 3. 핸들러 함수 (Helper Functions)
+    // ====================================================
+
+    // 안내 팝업이 떠있는지 확인 (배경 메시지 필터링용)    
     const isAnyModalVisible = isInitialModalVisible || isArrivalModalVisible;
+
+    // 입금 확인 토글 함수
+    const togglePaymentConfirm = (id: number) => {
+        setMembers(prev => prev.map(member => 
+            member.id === id ? { ...member, confirmed: !member.confirmed } : member
+        ));
+    };
 
     // 팝업 닫으면 전체 메시지를 보여주는 필터링 로직
     const displayedMessages = isInitialModalVisible 
         ? messages.filter(msg => msg.type === 'system') 
         : messages;
+    
 
+    // ====================================================
+    // 4. 화면 렌더링 (Render)
+    // ====================================================
     return (
         <View style={styles.fullContainer}>
             <StatusBar barStyle="light-content" backgroundColor="transparent" translucent={true} />
             
+            {/* [Header] 상단 네비게이션 */}
             <View style={[styles.header, { paddingTop: insets.top }]}>
                 <TouchableOpacity onPress={() => router.back()} style={styles.iconButton}>
                     <Ionicons name="arrow-back" size={26} color="white" />
@@ -84,12 +112,12 @@ export default function ChatScreen() {
                 </TouchableOpacity>
             </View>
 
-            {/* 2. 채팅 내용 */}
+            {/* [Body] 채팅 메시지 리스트 */}
             <ScrollView 
                 style={styles.chatContainer}
                 contentContainerStyle={styles.scrollContent}
             >
-                {/* 팝업이 떠 있을 때만(초기 상태) 안내 문구 표시 */}
+                {/* 팝업 활성화 시 안내 문구 */}
                 {isAnyModalVisible && (
                 <View style={styles.noticeBox}>
                     <Text style={styles.noticeText}>
@@ -111,7 +139,6 @@ export default function ChatScreen() {
                             </View>
                         );
                     }
-                    // 2. 상대방 메시지 (왼쪽 정렬)
                     else if (msg.type === 'user_left') {
                         return (
                             <View key={msg.id} style={styles.leftMessageContainer}>
@@ -125,7 +152,6 @@ export default function ChatScreen() {
                             </View>
                         );
                     } 
-                    // 3. 내 메시지 (오른쪽 정렬)
                     else if (msg.type === 'user_right') {
                         return (
                             <View key={msg.id} style={styles.rightMessageContainer}>
@@ -143,19 +169,13 @@ export default function ChatScreen() {
                 })}
             </ScrollView>
 
-            {/* 3. 하단 입력창 */}
-            <KeyboardAvoidingView
-                behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-            >
-                <View style={[
-                    styles.inputWrapper, 
-                    { paddingBottom: insets.bottom + 12 } 
-                ]}>
+            {/* [Footer] 하단 메시지 입력창 */}
+            <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+                <View style={[styles.inputWrapper, { paddingBottom: insets.bottom + 12 }]}>
                     <View style={styles.inputContainer}>
-                        {/* 도착 팝업이 떠 있을 때만 파란 원 표시 */}
-                        {isArrivalModalVisible && (
-                            <View style={styles.highlightCircle} />
-                        )}  
+                        {/* 도착 팝업 활성화 시 강조 효과 */}
+                        {isArrivalModalVisible && <View style={styles.highlightCircle} />}  
+                        
                         <View style={styles.cardIconBox}>
                             <Ionicons name="card-outline" size={22} color="#2A3F96" />
                         </View>
@@ -172,7 +192,11 @@ export default function ChatScreen() {
                 </View>
             </KeyboardAvoidingView>
 
-            {/* 1. 채팅방 이용 안내 팝업 (Chat 2-1) */}
+            {/* ================================================= */}
+            {/* [Modals] 팝업 모음 */}
+            {/* ================================================= */}
+
+            {/* 1. 채팅방 이용 안내 팝업 */}
             <Modal
                 animationType="fade"
                 transparent={true}
@@ -194,7 +218,8 @@ export default function ChatScreen() {
                     </View>
                 </View>
             </Modal>
-        {/* 2. 출발시간 도착 팝업 (Chat 3-1) */}
+
+            {/* 2. 출발시간 도착 팝업 */}
             <Modal
                 animationType="fade"
                 transparent={true}
@@ -209,22 +234,164 @@ export default function ChatScreen() {
                         </Text>
                         <TouchableOpacity 
                             style={styles.modalButton}
-                            onPress={() => setArrivalModalVisible(false)}
+                            onPress={() => {
+                                setArrivalModalVisible(false); //도착 알림 끄고
+                                setPaymentInputVisible(true);  //바로 금액 입력창 띄우기
+                            }}
                         >
                             <Text style={styles.modalButtonText}>확인</Text>
                         </TouchableOpacity>
                     </View>
                 </View>
             </Modal>
+
+      {/* 3. 최종 결제 금액 입력 모달 */}
+            <Modal
+                animationType="fade"
+                transparent={true}
+                visible={isPaymentInputVisible}
+                onRequestClose={() => setPaymentInputVisible(false)}
+            >
+                <View style={styles.modalOverlay}>
+                    <View style={styles.modalContainer}>
+                        <Text style={styles.modalTitle}>최종 결제 금액 입력</Text>
+                        <Text style={styles.modalSubtitle}>택시 요금을 결제하신 금액을 입력해주세요.</Text>
+
+                        {/* 인원 수 선택 */}
+                        <Text style={styles.label}>인원 수</Text>
+                        <View style={styles.segmentContainer}>
+                            {[2, 3, 4].map((num) => (
+                                <TouchableOpacity
+                                    key={num}
+                                    style={[
+                                        styles.segmentButton,
+                                        peopleCount === num && styles.segmentButtonSelected,
+                                        num === 2 && { borderTopLeftRadius: 4, borderBottomLeftRadius: 4 },
+                                        num === 4 && { borderTopRightRadius: 4, borderBottomRightRadius: 4, marginRight: 0 }
+                                    ]}
+                                    onPress={() => setPeopleCount(num)}
+                                >
+                                    <Text style={[
+                                        styles.segmentText,
+                                        peopleCount === num && styles.segmentTextSelected
+                                    ]}>{num}명</Text>
+                                </TouchableOpacity>
+                            ))}
+                        </View>
+
+                        {/* 결제 금액 입력 */}
+                        <Text style={styles.label}>결제 금액</Text>
+                        <View style={styles.modalInputBox}> 
+                            {/* 🚨 수정됨: inputContainer -> modalInputBox (이름 중복 방지) */}
+                            <TextInput
+                                style={styles.textInput}
+                                placeholder="예: 12000"
+                                placeholderTextColor="#aaa"
+                                keyboardType="numeric"
+                                value={price}
+                                onChangeText={setPrice}
+                            />
+                        </View>
+
+                        {/* 계좌 정보 */}
+                        <View style={styles.yellowBox}>
+                            <Text style={styles.yellowBoxTitle}>입금 받을 계좌</Text>
+                            <Text style={styles.yellowBoxText}>카카오뱅크 3333-01-1234567</Text>
+                            <Text style={styles.yellowBoxText}>홍길동</Text>
+                        </View>
+
+                        {/* 확인 버튼 */}
+                        <TouchableOpacity 
+                            style={styles.confirmButton}
+                            onPress={() => {
+                                setPaymentInputVisible(false);
+                                setCheckListVisible(true);
+                            }}
+                        >
+                            <Text style={styles.confirmButtonText}>확인</Text>
+                        </TouchableOpacity>
+                    </View>
+                </View>
+            </Modal>
+
+            {/* 4. 입금 확인 체크리스트 모달 */}
+            <Modal
+                animationType="fade"
+                transparent={true}
+                visible={isCheckListVisible}
+                onRequestClose={() => setCheckListVisible(false)}
+            >
+                <View style={styles.modalOverlay}>
+                    <View style={styles.modalContainer}>
+                        <Text style={styles.modalTitle}>최종 결제 금액 입금 확인</Text>
+                        <Text style={styles.modalSubtitle}>입금 내역 확인 후 체크리스트를 표시해 주세요.</Text>
+
+                        <View style={styles.listContainer}>
+                            {members.map((item) => (
+                                <View key={item.id} style={styles.listItem}>
+                                    <View style={{flexDirection: 'row', alignItems: 'center', flex: 1}}>
+                                        <Text style={styles.memberName}>{item.name}</Text>
+                                        <Text style={styles.memberId}>{item.studentId}</Text>
+                                        <View style={styles.imageIconPlaceholder}>
+                                            <Text style={{fontSize: 8, color: '#aaa'}}>IMG</Text>
+                                        </View>
+                                    </View>
+                                    <TouchableOpacity
+                                        style={[
+                                            styles.checkButton,
+                                            item.confirmed ? styles.checkButtonActive : styles.checkButtonInactive
+                                        ]}
+                                        onPress={() => togglePaymentConfirm(item.id)}
+                                    >
+                                        <Text style={[
+                                            styles.checkButtonText,
+                                            item.confirmed ? styles.checkButtonTextActive : styles.checkButtonTextInactive
+                                        ]}>입금 확인</Text>
+                                    </TouchableOpacity>
+                                </View>
+                            ))}
+                        </View>
+
+                        <TouchableOpacity 
+                            style={styles.confirmButton}
+                            onPress={() => setCheckListVisible(false)}
+                        >
+                            <Text style={styles.confirmButtonText}>확인</Text>
+                        </TouchableOpacity>
+                    </View>
+                </View>
+            </Modal>
+
+            {/* [Dev Tool] 개발용 임시 버튼 (우측 상단) */}
+            <View style={styles.devButtonContainer}>
+                 <TouchableOpacity 
+                    onPress={() => setPaymentInputVisible(true)} 
+                    style={[styles.devButton, { backgroundColor: 'red' }]}
+                 >
+                   <Text style={styles.devButtonText}>💰 금액 입력창 켜기</Text>
+                 </TouchableOpacity>
+                 
+                 <TouchableOpacity 
+                    onPress={() => setCheckListVisible(true)} 
+                    style={[styles.devButton, { backgroundColor: 'blue' }]}
+                 >
+                   <Text style={styles.devButtonText}>✅ 입금 확인창 켜기</Text>
+                 </TouchableOpacity>
+            </View>
+
         </View>
     );
 }
 
+// ====================================================
+// 5. 스타일 정의 (Styles)
+// ====================================================
 const styles = StyleSheet.create({
     fullContainer: {
         flex: 1,
         backgroundColor: 'white', 
     },
+    // --- Header ---
     header: {
         backgroundColor: '#2A3F96',
         flexDirection: 'row',
@@ -241,6 +408,8 @@ const styles = StyleSheet.create({
     iconButton: {
         padding: 5,
     },
+
+    // --- Chat Area ---
     chatContainer: {
         flex: 1,
         backgroundColor: 'white',
@@ -263,6 +432,8 @@ const styles = StyleSheet.create({
         lineHeight: 20,
         textAlign: 'center',
     },
+
+    // --- Message Bubbles ---
     systemMessagePill: {
         backgroundColor: '#EAECEF',
         borderRadius: 20,
@@ -279,7 +450,6 @@ const styles = StyleSheet.create({
         color: '#1E2941',
         fontWeight: '600',
     },
-    // 1. 왼쪽 (상대방) 메시지 스타일
     leftMessageContainer: {
         marginBottom: 15,
         alignSelf: 'flex-start', // 왼쪽 정렬
@@ -301,8 +471,6 @@ const styles = StyleSheet.create({
         paddingVertical: 10,
         paddingHorizontal: 15,
     },
-
-    // 2. 오른쪽 (나) 메시지 스타일
     rightMessageContainer: {
         marginBottom: 15,
         alignSelf: 'flex-end', // 오른쪽 정렬
@@ -325,8 +493,6 @@ const styles = StyleSheet.create({
         paddingVertical: 10,
         paddingHorizontal: 15,
         },
-
-    // 3. 공통 텍스트 및 시간
     messageText: {
         color: '#1E2941',
         fontSize: 14,
@@ -339,7 +505,7 @@ const styles = StyleSheet.create({
         marginBottom: 0,
     },
 
-    // 4. 입력창 스타일
+    // --- Bottom Input Bar (채팅 입력창) ---
     inputWrapper: {
         backgroundColor: 'white',
         paddingHorizontal: 16,
@@ -365,11 +531,27 @@ const styles = StyleSheet.create({
         color: 'black',
         fontSize: 15,
     },
+    highlightCircle: {
+        position: 'absolute',
+        left: 2,
+        width: 44, 
+        height: 44,
+        borderRadius: 22,
+        borderWidth: 2,
+        borderColor: '#2A3F96', 
+        zIndex: 10,
+    },
 
-    // 5. 모달(팝업) 스타일
+    // --- Common Modal Styles (공통 모달 스타일) ---
+    modalOverlay: {
+        flex: 1,
+        backgroundColor: 'rgba(0, 0, 0, 0.5)',
+        justifyContent: 'center',
+        alignItems: 'center',
+    },
     modalBackground: {
         flex: 1,
-        backgroundColor: 'rgba(0, 0, 0, 0.4)',
+        backgroundColor: 'rgba(0, 0, 0, 0.5)',
         justifyContent: 'center',
         alignItems: 'center',
     },
@@ -378,14 +560,20 @@ const styles = StyleSheet.create({
         backgroundColor: 'white',
         borderRadius: 16,
         padding: 24,
-        alignItems: 'center',
+        //alignItems: 'center', // 이거 있으면 리스트가 가운데 정렬돼서 레이아웃 깨질 수 있음. 필요하면 개별 적용
         elevation: 5,
         shadowColor: '#000',
         shadowOffset: { width: 0, height: 2 },
         shadowOpacity: 0.25,
         shadowRadius: 4,
     },
-    modalTitle: {
+    modalSubtitle: {
+        fontSize: 14,
+        color: '#666',
+        textAlign: 'center',
+        marginBottom: 24,
+    },
+    modalTitle: { // 안내 팝업용
         fontSize: 18,
         fontWeight: 'bold',
         color: '#1E2941',
@@ -398,7 +586,7 @@ const styles = StyleSheet.create({
         textAlign: 'center',
         marginBottom: 24,
     },
-    modalButton: {
+    modalButton: { // 안내 팝업 확인 버튼
         width: '100%',
         backgroundColor: '#2A3F96',
         paddingVertical: 14,
@@ -410,15 +598,152 @@ const styles = StyleSheet.create({
         fontSize: 16,
         fontWeight: '600',
     },
+    modalInputBox: { 
+        backgroundColor: '#f5f5f5',
+        borderRadius: 8,
+        paddingHorizontal: 12,
+        paddingVertical: 10,
+        marginBottom: 20,
+    },
+    confirmButton: { // 결제 모달 확인 버튼
+        backgroundColor: '#2a3f96',
+        borderRadius: 8,
+        paddingVertical: 14,
+        alignItems: 'center',
+        marginTop: 20,
+    },
+    confirmButtonText: {
+        color: 'white',
+        fontSize: 16,
+        fontWeight: '600',
+    },
+    label: {
+        fontSize: 14,
+        fontWeight: 'bold',
+        color: '#333',
+        marginBottom: 8,
+    },
 
-    highlightCircle: {
+    // --- Payment Input Modal Specific ---
+    segmentContainer: {
+        flexDirection: 'row',
+        marginBottom: 20,
+    },
+    segmentButton: {
+        borderWidth: 1,
+        borderColor: '#ddd',
+        paddingVertical: 8,
+        paddingHorizontal: 16,
+        marginRight: -1,
+    },
+    segmentButtonSelected: {
+        backgroundColor: '#2a3f96',
+        borderColor: '#2a3f96',
+        zIndex: 1,
+    },
+    segmentText: {
+        color: '#333',
+        fontSize: 14,
+    },
+    segmentTextSelected: {
+        color: 'white',
+        fontWeight: 'bold',
+    },
+    textInput: {
+        fontSize: 16,
+        color: '#333',
+    },
+    yellowBox: {
+        backgroundColor: '#FFF8D6',
+        borderRadius: 8,
+        padding: 16,
+    },
+    yellowBoxTitle: {
+        fontSize: 14,
+        fontWeight: 'bold',
+        color: '#555',
+        marginBottom: 4,
+    },
+    yellowBoxText: {
+        fontSize: 14,
+        color: '#333',
+        marginBottom: 2,
+    },
+
+    // --- CheckList Modal Specific ---
+    listContainer: {
+        width: '100%',
+    },
+    listItem: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'space-between',
+        backgroundColor: '#fff',
+        paddingVertical: 12,
+        borderBottomWidth: 1,
+        borderBottomColor: '#f0f0f0',
+    },
+    memberName: {
+        fontSize: 16,
+        fontWeight: 'bold',
+        color: '#333',
+        marginRight: 8,
+    },
+    memberId: {
+        fontSize: 14,
+        color: '#333',
+        marginRight: 8,
+    },
+    imageIconPlaceholder: {
+        width: 20,
+        height: 20,
+        borderWidth: 1,
+        borderColor: '#ccc',
+        borderRadius: 4,
+        justifyContent: 'center',
+        alignItems: 'center',
+        marginRight: 10,
+    },
+    checkButton: {
+        paddingVertical: 6,
+        paddingHorizontal: 12,
+        borderRadius: 20,
+        borderWidth: 1,
+    },
+    checkButtonInactive: {
+        borderColor: '#ccc',
+        backgroundColor: 'white',
+    },
+    checkButtonActive: {
+        borderColor: '#2a3f96',
+        backgroundColor: '#2a3f96',
+    },
+    checkButtonText: {
+        fontSize: 12,
+        fontWeight: '600',
+    },
+    checkButtonTextInactive: {
+        color: '#333',
+    },
+    checkButtonTextActive: {
+        color: 'white',
+    },
+
+    // --- Dev Buttons ---
+    devButtonContainer: {
         position: 'absolute',
-        left: 2,
-        width: 44, 
-        height: 44,
-        borderRadius: 22,
-        borderWidth: 2,
-        borderColor: '#2A3F96', 
-        zIndex: 10,
-    }
+        top: 60,
+        right: 20,
+        zIndex: 99,
+        alignItems: 'flex-end',
+    },
+    devButton: {
+        padding: 8,
+        borderRadius: 5,
+        marginBottom: 5,
+    },
+    devButtonText: {
+        color: 'white',
+        fontWeight: 'bold',
+    },
 });

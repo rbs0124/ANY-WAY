@@ -121,3 +121,7 @@ STATIC_URL = 'static/'
 # https://docs.djangoproject.com/en/5.2/ref/settings/#default-auto-field
 
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
+
+# backend/config/settings.py 
+
+AUTH_USER_MODEL = 'users.User' # 'users' 앱의 'User' 클래스를 기본 유저 모델로 사용

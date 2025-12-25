@@ -52,6 +52,7 @@ INSTALLED_APPS = [
     "drf_spectacular",
     "users",
     "support",
+    "settlements",
 ]
 
 # 미들웨어 설정

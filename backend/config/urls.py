@@ -31,6 +31,8 @@ urlpatterns = [
     path("api/users/", include("users.urls")),
     # support 앱의 API 엔드포인트 모음 (feature 브랜치에서 추가)
     path("api/support/", include("support.urls")),
+    # settlements 앱의 API 엔드포인트 모음
+    path("api/settlements/", include("settlements.urls")),
     # JWT 토큰 발급/갱신 엔드포인트
     # - POST /api/token/  {"email": "..", "password": ".."} -> access/refresh 발급
     # - POST /api/token/refresh/ {"refresh": ".."} -> access 갱신

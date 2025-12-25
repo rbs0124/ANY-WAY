@@ -1,18 +1,37 @@
 from django.urls import path
-#users/views.py에 만든 LoginView, SignupEmailSendView를 가져옴
-from .views import LoginView, SignupEmailSendView , SignupCodeVerifyView, SignupFinalView
+
+from . import views
+
+"""
+users.urls
+----------------
+통합된 users 앱의 API 라우트입니다.
+"""
 
 urlpatterns = [
-    #앱이 "http://.../users/login"주소로 POST요청을 보내면,
-    #LoginView가 처리하도록 연결
-    # 로그인 창구
-    path('login/', LoginView.as_view()), # (경로 끝에 /를 붙이는 것이 Django 표준)
-
-    # 회원가입 1단계 창구
-    path('signup/send-code/', SignupEmailSendView.as_view()),
-
-    # 회원가입 2단계 창구
-    path('signup/verify-code/', SignupCodeVerifyView.as_view()),
-
-    path('signup/final/', SignupFinalView.as_view()),
+    # 기존(간단) 로그인/회원가입 테스트 엔드포인트
+    path("login/", views.LoginView.as_view(), name="login"),
+    path(
+        "signup/send-code/",
+        views.SignupEmailSendView.as_view(),
+        name="signup_send_code",
+    ),
+    path(
+        "signup/verify-code/",
+        views.SignupCodeVerifyView.as_view(),
+        name="signup_verify_code",
+    ),
+    path("signup/final/", views.SignupFinalView.as_view(), name="signup_final"),
+    # 비밀번호 재설정 관련 엔드포인트
+    path("password/request/", views.RequestCodeView.as_view(), name="password_request"),
+    path("password/verify/", views.VerifyCodeView.as_view(), name="password_verify"),
+    path("password/resend/", views.ResendCodeView.as_view(), name="password_resend"),
+    path(
+        "password/confirm/",
+        views.ConfirmPasswordView.as_view(),
+        name="password_confirm",
+    ),
+    # 회원가입/계정 관리
+    path("register/", views.RegisterView.as_view(), name="user_register"),
+    path("account/delete/", views.AccountDeleteView.as_view(), name="account_delete"),
 ]

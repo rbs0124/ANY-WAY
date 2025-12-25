@@ -451,3 +451,92 @@ class AccountDeleteView(APIView):
             )
 
         return Response({"detail": "탈퇴가 완료되었습니다."}, status=status.HTTP_200_OK)
+
+
+# --- 사용자 설정 관련 뷰 ---------------------------------------------------
+class LogoutView(APIView):
+    """로그아웃 API"""
+    def post(self, request):
+        return Response({"message": "로그아웃 되었습니다."}, status=status.HTTP_200_OK)
+
+
+class WithdrawView(APIView):
+    """회원 탈퇴 API"""
+    permission_classes = [IsAuthenticated]
+
+    def delete(self, request):
+        password = request.data.get("password")
+
+        if not password:
+            return Response(
+                {"error": "비밀번호를 입력해주세요."}, status=status.HTTP_400_BAD_REQUEST
+            )
+
+        user = request.user
+
+        if not user.check_password(password):
+            return Response(
+                {"error": "비밀번호가 올바르지 않습니다."},
+                status=status.HTTP_401_UNAUTHORIZED,
+            )
+
+        try:
+            user.is_active = False
+            user.set_unusable_password()
+            user.email = (
+                f"deleted+{user.pk}+{int(timezone.now().timestamp())}@deleted.local"
+            )
+            try:
+                user.username = user.email
+            except Exception:
+                pass
+            user.save()
+            return Response(
+                {"message": "회원 탈퇴가 완료되었습니다."}, status=status.HTTP_200_OK
+            )
+        except Exception as exc:
+            return Response(
+                {"error": f"계정 삭제 중 오류가 발생했습니다: {exc}"},
+                status=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            )
+
+
+class UpdateAccountView(APIView):
+    """계좌 정보 변경 API"""
+    permission_classes = [IsAuthenticated]
+
+    def patch(self, request):
+        new_account = request.data.get("account_number")
+        if not new_account:
+            return Response(
+                {"error": "새 계좌번호를 입력해주세요."}, status=status.HTTP_400_BAD_REQUEST
+            )
+
+        user = request.user
+        user.account_number = new_account
+        user.save()
+        return Response(
+            {"message": "계좌번호가 변경되었습니다.", "account_number": user.account_number},
+            status=status.HTTP_200_OK,
+        )
+
+
+class UpdatePushSettingsView(APIView):
+    """푸시 알림 설정 변경 API"""
+    permission_classes = [IsAuthenticated]
+
+    def patch(self, request):
+        is_enabled = request.data.get("is_push_enabled")
+        if is_enabled is None:
+            return Response(
+                {"error": "설정값(true/false)을 입력해주세요."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        user = request.user
+        user.is_push_enabled = is_enabled
+        user.save()
+        return Response(
+            {"message": "알림 설정 변경 완료", "is_push_enabled": user.is_push_enabled},
+            status=status.HTTP_200_OK,
+        )

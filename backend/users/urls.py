@@ -34,4 +34,9 @@ urlpatterns = [
     # 회원가입/계정 관리
     path("register/", views.RegisterView.as_view(), name="user_register"),
     path("account/delete/", views.AccountDeleteView.as_view(), name="account_delete"),
+    # 로그아웃 및 사용자 설정
+    path("logout/", views.LogoutView.as_view(), name="logout"),
+    path("withdraw/", views.WithdrawView.as_view(), name="withdraw"),
+    path("settings/account/", views.UpdateAccountView.as_view(), name="update_account"),
+    path("settings/push/", views.UpdatePushSettingsView.as_view(), name="update_push"),
 ]

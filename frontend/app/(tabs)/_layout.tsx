@@ -1,9 +1,9 @@
 import { Tabs } from "expo-router";
 import React from "react";
 import { HapticTab } from "@/components/haptic-tab";
-import InfoIcon from "@/assets/icons/Info.svg";
+import CreditCardIcon from "@/assets/icons/Credit_card.svg";
 import HomeIcon from "@/assets/icons/Home.svg";
-import DatabaseIcon from "@/assets/icons/Database.svg";
+import SupportAgentIcon from "@/assets/icons/Support_agent.svg";
 import SettingsIcon from "@/assets/icons/Settings.svg";
 
 export default function TabLayout() {
@@ -32,10 +32,12 @@ export default function TabLayout() {
       }}
     >
       <Tabs.Screen
-        name="database"
+        name="credit_card"
         options={{
-          title: "Database",
-          tabBarIcon: ({ size }) => <DatabaseIcon width={size} height={size} />,
+          title: "CreditCard",
+          tabBarIcon: ({ size }) => (
+            <CreditCardIcon width={size} height={size} />
+          ),
         }}
       />
       <Tabs.Screen
@@ -46,10 +48,12 @@ export default function TabLayout() {
         }}
       />
       <Tabs.Screen
-        name="info"
+        name="support_agent"
         options={{
-          title: "Info",
-          tabBarIcon: ({ size }) => <InfoIcon width={size} height={size} />,
+          title: "SupportAgent",
+          tabBarIcon: ({ size }) => (
+            <SupportAgentIcon width={size} height={size} />
+          ),
         }}
       />
       <Tabs.Screen

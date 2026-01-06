@@ -32,9 +32,9 @@ export default function TabLayout() {
       }}
     >
       <Tabs.Screen
-        name="credit_card"
+        name="settlement_details"
         options={{
-          title: "CreditCard",
+          title: "SettlementDetails",
           tabBarIcon: ({ size }) => (
             <CreditCardIcon width={size} height={size} />
           ),

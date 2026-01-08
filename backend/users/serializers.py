@@ -1,10 +1,106 @@
-from rest_framework import serializers
-# ... (기존 UserSerializer, LoginSerializer 등) ...
-from .models import UserNotificationSettings # (import 추가)
+"""
+users.serializers
+------------------
+비밀번호 재설정 및 간단한 회원가입에서 사용하는 DRF 직렬화기(Serializers).
 
-# (1. 알림 거부) '알림 설정' 번역기
-class UserNotificationSettingsSerializer(serializers.ModelSerializer):
+목적:
+- 입력 데이터 유효성 검증을 단순하고 명확하게 수행합니다.
+- 뷰(View)에서 복잡한 파싱/검증 로직을 분리하여 가독성과 재사용성을 높입니다.
+
+주의:
+- 비즈니스 규칙(예: 이메일 도메인 체크, 인증코드 만료)은 뷰 또는 모델 쪽에서 처리합니다.
+"""
+
+from django.contrib.auth import get_user_model
+from rest_framework import serializers
+
+User = get_user_model()
+
+
+class EmailSerializer(serializers.Serializer):
+    """
+    이메일 입력 전용 시리얼라이저.
+
+    사용처: 인증코드 요청(request) 및 재발송(resend) 엔드포인트에서 단순 이메일 유효성 검사에 사용.
+    필드:
+    - email: RFC-호환 이메일 형식 검사
+    """
+
+    email = serializers.EmailField()
+
+
+class VerifySerializer(serializers.Serializer):
+    """
+    인증 코드 검증 시 사용되는 시리얼라이저.
+
+    필드:
+    - email: 이메일 (EmailSerializer와 동일한 형식)
+    - code: 6자리 인증코드 문자열(선행 0 허용)
+    """
+
+    email = serializers.EmailField()
+    code = serializers.CharField(max_length=6)
+
+
+class ConfirmPasswordSerializer(serializers.Serializer):
+    """
+    비밀번호 변경(최종 확정) 요청에서 사용하는 시리얼라이저.
+
+    - new_password는 최소/최대 길이(4~12)를 검증합니다. 추가 정책(대문자/숫자 요구 등)은
+      필요 시 여기서 확장하세요.
+    """
+
+    email = serializers.EmailField()
+    new_password = serializers.CharField(min_length=4, max_length=12)
+
+
+class UserRegistrationSerializer(serializers.Serializer):
+    """
+    간단한 회원가입 입력 검증기.
+
+    - write_only로 비밀번호를 받으며 create()를 통해 실제 User를 생성합니다.
+    - 실제 서비스에서는 이메일 중복 검사, 이메일 소유 확인(확인 메일) 등을 추가 권장.
+    """
+
+    email = serializers.EmailField()
+    password = serializers.CharField(write_only=True, min_length=4, max_length=128)
+
+    def create(self, validated_data):
+        """
+        User 생성 로직.
+
+        입력: validated_data dict
+        출력: 생성된 User 인스턴스
+
+        보안/주의:
+        - 이메일을 username으로 설정합니다(프로젝트 기존 관례에 따름).
+        - 비밀번호는 create_user()를 사용하여 해싱 저장됩니다.
+        """
+        return User.objects.create_user(
+            email=validated_data["email"],
+            username=validated_data["email"],
+            password=validated_data["password"],
+        )
+
+
+class AccountDeleteSerializer(serializers.Serializer):
+    """
+    계정 삭제 요청에서 사용하는 시리얼라이저.
+
+    클라이언트는 현재 비밀번호만 전송하면 됩니다. 서버는 인증된 사용자와
+    전달된 비밀번호를 비교하여 일치하면 탈퇴 처리를 수행합니다.
+    """
+
+    password = serializers.CharField(write_only=True, min_length=4, max_length=128)
+
+
+class UserSettingsSerializer(serializers.ModelSerializer):
+    """
+    유저의 설정 정보(알림 여부, 계좌 번호 등)를 수정할 때 사용
+    """
     class Meta:
-        model = UserNotificationSettings
-        # 'user' 필드는 제외 (로그인한 유저 정보로 '자동' 처리)
-        exclude = ['user']
+        model = User
+        fields = ['nickname', 'account_number', 'is_push_enabled', 'auth']
+        
+        # 닉네임과 인증여부는 임의로 바꾸면 안 되니 읽기 전용으로 설정 (필요시 수정 가능)
+        read_only_fields = ['nickname', 'auth']

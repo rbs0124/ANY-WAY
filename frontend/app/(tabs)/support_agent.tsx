@@ -79,11 +79,11 @@ export default function CustomerSupportScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    paddingTop: 30,
+    paddingTop: "10%",
     backgroundColor: "#152980",
   },
   header: {
-    height: 60,
+    height: "7%",
     justifyContent: "center",
     alignItems: "center",
   },

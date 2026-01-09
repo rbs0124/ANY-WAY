@@ -125,11 +125,11 @@ export default function SettlementHistoryScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    paddingTop: 30,
+    paddingTop: "10%",
     backgroundColor: "#152980", // 상단 블루 배경
   },
   header: {
-    height: 60,
+    height: "7%",
     justifyContent: "center",
     alignItems: "center",
   },

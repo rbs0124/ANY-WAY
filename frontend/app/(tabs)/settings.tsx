@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useState } from "react";
 import {
   View,
   Text,
@@ -8,7 +8,9 @@ import {
   SafeAreaView,
   Platform,
 } from "react-native";
+import LogoutPopup from "./logout_popup";
 import { Ionicons } from "@expo/vector-icons";
+import { useRouter } from "expo-router";
 
 // 재사용 가능한 설정 아이템 컴포넌트
 const SettingItem = ({
@@ -32,6 +34,16 @@ const SectionTitle = ({ title }: { title: string }) => (
 );
 
 export default function SettlementScreen() {
+  const router = useRouter();
+  const [isPopupVisible, setIsPopupVisible] = useState(false);
+
+  const handleLogoutConfirm = async () => {
+    // 여기서 백엔드 통신 수행
+    console.log("서버에 로그아웃 요청 전송...");
+    setIsPopupVisible(false);
+    router.replace("/"); // 로그인 화면으로 이동, 토큰 해제 필요
+  };
+
   return (
     <SafeAreaView style={styles.container}>
       {/* 헤더 영역 */}
@@ -52,12 +64,23 @@ export default function SettlementScreen() {
           <View style={styles.divider} />
 
           <SectionTitle title="앱 설정" />
-          <SettingItem title="푸쉬 알림 설정" onPress={() => {}} />
+          <SettingItem
+            title="푸쉬 알림 설정"
+            onPress={() => router.push("/notification_settings")}
+          />
 
           <View style={styles.divider} />
 
           <SectionTitle title="기타" />
-          <SettingItem title="로그아웃" onPress={() => {}} />
+          <SettingItem
+            title="로그아웃"
+            onPress={() => setIsPopupVisible(true)}
+          />
+          <LogoutPopup
+            visible={isPopupVisible}
+            onClose={() => setIsPopupVisible(false)}
+            onConfirm={handleLogoutConfirm}
+          />
           <SettingItem
             title="회원탈퇴"
             textColor="#B71313"
@@ -72,11 +95,11 @@ export default function SettlementScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    paddingTop: 30,
-    backgroundColor: "#152980", // 피그마 배경색
+    paddingTop: "10%",
+    backgroundColor: "#152980",
   },
   header: {
-    height: 60,
+    height: "7%",
     justifyContent: "center",
     alignItems: "center",
   },

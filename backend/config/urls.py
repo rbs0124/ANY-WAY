@@ -22,5 +22,8 @@ urlpatterns = [
 
     # "http://.../api/settlements/" 로 시작하는 모든 주소는
     # settlements/urls.py 파일이 알아서 처리하도록 위임
+
+    path('api/users/', include('users.urls')),
+
     path('api/settlements/', include('settlements.urls')),
 ]

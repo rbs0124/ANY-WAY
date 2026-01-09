@@ -85,11 +85,11 @@ const styles = StyleSheet.create({
     alignItems: "center",
   },
   popupContainer: {
-    width: 342, // Figma 기준 비율 반영
-    height: 160,
+    width: "75%", // Figma 기준 비율 반영
+    height: "21%",
     backgroundColor: "#F8F8F8",
     borderRadius: 12,
-    padding: 20,
+    padding: "4%",
     alignItems: "center",
     // 그림자
     shadowColor: "#000",

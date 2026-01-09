@@ -93,6 +93,12 @@ export default function TabLayout() {
           href: null,
         }}
       />
+      <Tabs.Screen
+        name="write_question"
+        options={{
+          href: null,
+        }}
+      />
     </Tabs>
   );
 }

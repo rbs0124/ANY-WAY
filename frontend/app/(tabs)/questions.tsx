@@ -82,7 +82,7 @@ export default function CustomerSupportScreen() {
           <SupportItem
             title="문의사항 작성"
             SvgComponent={NoticeIcon}
-            onPress={() => console.log("문의사항 작성")}
+            onPress={() => router.push("/write_question")}
           />
           <SupportItem
             title="자주 묻는 질문 (FAQ)"

@@ -75,6 +75,24 @@ export default function TabLayout() {
           href: null, // 이 설정이 있으면 하단 메뉴바에 나타나지 않습니다.
         }}
       />
+      <Tabs.Screen
+        name="announcement"
+        options={{
+          href: null,
+        }}
+      />
+      <Tabs.Screen
+        name="questions"
+        options={{
+          href: null,
+        }}
+      />
+      <Tabs.Screen
+        name="FAQ"
+        options={{
+          href: null,
+        }}
+      />
     </Tabs>
   );
 }

@@ -10,6 +10,7 @@ import {
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { SvgProps } from "react-native-svg";
+import { useRouter } from "expo-router";
 
 // === SVG 파일 임포트 (경로를 실제 위치에 맞게 수정해주세요) ===
 // 예: assets 폴더 안에 icons 폴더를 만들고 그 안에 svg 파일들을 넣은 경우
@@ -41,6 +42,7 @@ const SupportItem = ({
 );
 
 export default function CustomerSupportScreen() {
+  const router = useRouter();
   return (
     <SafeAreaView style={styles.container}>
       {/* 헤더 영역 */}
@@ -58,12 +60,12 @@ export default function CustomerSupportScreen() {
           <SupportItem
             title="공지사항"
             SvgComponent={NoticeIcon}
-            onPress={() => console.log("공지사항 이동")}
+            onPress={() => router.push("/announcement")}
           />
           <SupportItem
-            title="자주 묻는 질문 (FAQ)"
+            title="문의사항"
             SvgComponent={FAQIcon}
-            onPress={() => console.log("FAQ 이동")}
+            onPress={() => router.push("/questions")}
           />
           <SupportItem
             title="이용약관 및 정책"

@@ -3,6 +3,7 @@ from django.core.mail import send_mail
 from django.utils.crypto import get_random_string
 from django.core.cache import cache
 
+from rest_framework.permissions import IsAuthenticated
 from rest_framework.views import APIView
 from rest_framework.response import Response
 from rest_framework import status, generics, permissions
@@ -16,7 +17,6 @@ from .serializers import (
     ParticipantSerializer, EmailVerificationSerializer,
     EmailVerificationConfirmSerializer
 )
-
 
 # ================================
 # Authentication Views
@@ -393,3 +393,19 @@ class ParticipantListView(generics.ListAPIView):
         return Participant.objects.filter(
             announcement_id=announcement_id
         ).select_related('user', 'announcement')
+
+
+# 테스트를 위한 임시 View
+class UserNotificationSettingsView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        # 유저의 알림 설정값을 반환하는 로직
+        user = request.user
+        return Response({
+            "push_enabled": getattr(user, 'push_enabled', True), # 모델에 필드가 없다면 임시값
+        }, status=status.HTTP_200_OK)
+
+    def post(self, request):
+        # 유저의 알림 설정값을 수정하는 로직
+        return Response({"message": "Settings updated"}, status=status.HTTP_200_OK)

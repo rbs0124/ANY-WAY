@@ -40,7 +40,6 @@ INSTALLED_APPS = [
     'django.contrib.sessions',
     'django.contrib.messages',
     'django.contrib.staticfiles',
-    'rest_framework',
 
     'users',         # (필수 1) '설정' 기능 (settings 브랜치 거)
     'notifications', # (필수 2) '우체통' 기능 (logic 브랜치 거)

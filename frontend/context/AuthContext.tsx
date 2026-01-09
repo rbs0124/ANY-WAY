@@ -10,11 +10,15 @@ import React, {
 import * as SecureStore from "expo-secure-store";
 import Constants from "expo-constants";
 
+/*
 const API_BASE_URL = Constants.expoConfig?.extra?.apiBaseUrl as string;
 
 if (!API_BASE_URL) {
   throw new Error("apiBaseUrl is not set in app.json");
 }
+*/
+const API_BASE_URL =
+  Constants.expoConfig?.extra?.apiBaseUrl || "http://localhost:8000";
 
 interface AuthContextType {
   token: string | null;

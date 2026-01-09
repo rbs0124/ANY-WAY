@@ -11,7 +11,7 @@ from .views import (
     SignupView, LogoutView,
     
     # User Management
-    UserProfileView, UserDetailView,
+    UserProfileView, UserDetailView, UserNotificationSettingsView,
     
     # Announcements
     AnnouncementListView, AnnouncementDetailView,
@@ -43,6 +43,7 @@ urlpatterns = [
     # 프로필 관리
     path('profile/', UserProfileView.as_view(), name='user_profile'),  # 내 프로필 조회/수정
     path('profile/<int:uid>/', UserDetailView.as_view(), name='user_detail'),  # 다른 사용자 프로필 조회
+    path('notification-settings/', UserNotificationSettingsView.as_view(), name='user-notification-settings'),
     
     # ================================
     # Announcements (공지사항)
@@ -68,6 +69,4 @@ urlpatterns = [
     
     # 참가자 목록
     path('announcements/<int:announcement_id>/participants/', ParticipantListView.as_view(), name='participant_list'),
-
-    path('notification-settings/', UserNotificationSettingsView.as_view(), name='user-notification-settings'),
 ]

@@ -17,10 +17,10 @@ export default function TabLayout() {
 
         tabBarStyle: {
           backgroundColor: "#FFFFFF",
+          paddingHorizontal: "5%",
           borderTopWidth: 0,
-          height: "12%",
-          paddingTop: 16,
-          paddingBottom: 16,
+          height: "11%",
+          paddingTop: "5%",
 
           position: "absolute",
           bottom: 0,

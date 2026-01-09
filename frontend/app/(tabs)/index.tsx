@@ -1,8 +1,8 @@
 import { StatusBar } from "expo-status-bar";
 import React, { useRef, useState } from "react";
+import { Image } from "expo-image";
 import {
   Animated,
-  Image,
   PanResponder,
   Pressable,
   ScrollView,
@@ -12,13 +12,14 @@ import {
   FlatList,
   Platform,
   Modal,
+  useWindowDimensions,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 
 // --- 상수 및 타입 정의 ---
-const card_margin = 18;
-const card_width = 135;
+const card_margin = 20;
+const card_width = 145;
 const card_total_width = card_width + card_margin;
 const trackWidth = 144;
 const dotSize = 8;
@@ -81,13 +82,17 @@ const PartyCard = () => (
       <Image
         style={styles.cardIconSmall}
         source={require("../../assets/images/icon_time.png")}
+        contentFit="contain"
+        cachePolicy="disk"
       />
       <Text style={styles.cardHeaderText}> 시간 : 10시35분</Text>
     </View>
     <View style={styles.cardHeader}>
       <Image
-        style={styles.cardIconTiny}
+        style={styles.smallIcon}
         source={require("../../assets/images/icon_person.png")}
+        contentFit="contain"
+        cachePolicy="disk"
       />
       <Text style={styles.cardSubHeaderText}> 모집 : 1 / 3</Text>
     </View>
@@ -110,6 +115,7 @@ const PartyDetailCard = ({ item }: { item: PartyItem }) => (
         <Image
           source={require("../../assets/images/icon_person.png")}
           style={styles.smallIcon}
+          cachePolicy="disk"
         />
         <Text style={styles.label}>모집 : </Text>
         <Text style={styles.countText}>
@@ -197,7 +203,12 @@ const PartySection = ({
         <Pressable
           onPress={() => onMorePress(title, destination, destinationColor)}
         >
-          <Image source={require("../../assets/images/icon_more.png")} />
+          <Image
+            source={require("../../assets/images/icon_more.png")}
+            style={{ width: 24, height: 24, borderRadius: 20 }}
+            contentFit="contain"
+            cachePolicy="disk"
+          />
         </Pressable>
       </View>
       <View style={styles.divider} />
@@ -242,6 +253,8 @@ const PartySection = ({
 
 // --- 메인 화면 컴포넌트 ---
 export default function TabIndexScreen() {
+  const { height: windowHeight } = useWindowDimensions(); // 2. 화면 높이 가져오기
+  const dynamicCharacterHeight = windowHeight * 0.26;
   const [viewMode, setViewMode] = useState<"home" | "list">("home");
   const [selection, setSelection] = useState({
     title: "",
@@ -266,10 +279,19 @@ export default function TabIndexScreen() {
 
       {/* 1. 상단 공통 헤더 */}
       <View style={styles.header}>
-        <Text style={styles.headerTitle}>ANY-WAY</Text>
         <Image
-          style={styles.characterImage}
+          style={styles.headerImage}
+          source={require("../../assets/images/index_logo.png")}
+          contentFit="contain"
+          transition={300}
+          cachePolicy="disk"
+        />
+        <Image
+          style={[styles.characterImage, { height: dynamicCharacterHeight }]}
           source={require("../../assets/images/main_screen_character.png")}
+          contentFit="contain"
+          transition={500}
+          cachePolicy="disk"
         />
       </View>
 
@@ -326,7 +348,13 @@ export default function TabIndexScreen() {
 
         {/* 3. FAB (플러스 버튼) - 조건문 밖으로 꺼내서 항상 표시 */}
         <Pressable style={styles.fab} onPress={() => setModalVisible(true)}>
-          <Image source={require("../../assets/images/plusbut1.png")} />
+          <Image
+            source={require("../../assets/images/plusbut1.png")}
+            style={{ width: "100%", height: "100%" }}
+            contentFit="contain"
+            transition={500}
+            cachePolicy="disk"
+          />
         </Pressable>
       </View>
       <Modal
@@ -400,15 +428,21 @@ export default function TabIndexScreen() {
 
 const styles = StyleSheet.create({
   safeArea: { flex: 1, backgroundColor: "#152980" },
-  header: { padding: 20, paddingBottom: 70, position: "relative" },
-  headerTitle: { color: "white", fontSize: 28, fontWeight: "700" },
+  header: { paddingBottom: "33%", position: "relative" },
+  headerImage: {
+    width: 150,
+    height: 70,
+    position: "absolute",
+    left: "3%",
+    marginTop: "2%",
+  },
   characterImage: {
-    width: 100,
-    height: 135,
+    width: "45%",
     borderRadius: 25,
     position: "absolute",
-    top: 15,
-    right: 20,
+    bottom: -65,
+    right: 0,
+    opacity: 0.5,
   },
   contentContainer: {
     flex: 1,
@@ -419,11 +453,11 @@ const styles = StyleSheet.create({
   },
 
   // 섹션 & 카드 스타일
-  section: { width: "100%", marginBottom: 30 },
+  section: { width: "100%", height: "44%", marginBottom: "6%" },
   sectionHeader: {
     flexDirection: "row",
     justifyContent: "space-between",
-    paddingHorizontal: 25,
+    paddingHorizontal: "7%",
   },
   sectionTitle: { fontSize: 20, fontWeight: "700", color: "rgba(0,0,0,0.85)" },
   divider: {
@@ -435,30 +469,34 @@ const styles = StyleSheet.create({
   },
   card: {
     width: card_width,
-    height: 133,
+    height: "95%",
     backgroundColor: "#FFE69D",
     borderRadius: 20,
     padding: 10,
-    marginRight: card_margin,
+    marginLeft: card_margin / 2,
+    marginRight: card_margin / 2,
     elevation: 3,
   },
   cardHeader: { flexDirection: "row", alignItems: "center", marginBottom: 2 },
-  cardIconSmall: { width: 14, height: 14, marginRight: 4 },
+  cardIconSmall: { width: 12, height: 12, marginRight: 4 },
   cardIconTiny: { width: 10, height: 10, marginRight: 4 },
-  cardHeaderText: { fontSize: 12, fontWeight: "700" },
-  cardSubHeaderText: { fontSize: 12 },
-  cardAuthor: { fontSize: 11, color: "rgba(0,0,0,0.6)", marginTop: 5 },
+  cardHeaderText: { fontSize: 14, fontWeight: "700" },
+  cardSubHeaderText: { fontSize: 14 },
+  cardAuthor: { fontSize: 13, color: "rgba(0,0,0,0.6)", marginTop: 5 },
   cardDescription: {
-    fontSize: 10,
+    fontSize: 11,
     color: "rgba(0,0,0,0.6)",
     marginTop: 3,
-    height: 24,
+    height: "50%",
   },
   cardTimestamp: {
     fontSize: 11,
     textAlign: "right",
     color: "rgba(0,0,0,0.75)",
     fontWeight: "600",
+    position: "absolute",
+    bottom: "7%",
+    right: "7%",
   },
 
   // 리스트 뷰 전용 스타일
@@ -490,7 +528,7 @@ const styles = StyleSheet.create({
   timeText: { fontSize: 23, fontWeight: "700", fontStyle: "italic" },
   infoContainer: { flex: 1, paddingLeft: 10 },
   recruitmentRow: { flexDirection: "row", alignItems: "center" },
-  smallIcon: { width: 10, height: 10, marginRight: 4 },
+  smallIcon: { width: 12, height: 12, marginRight: 4 },
   label: { fontSize: 10 },
   countText: { fontSize: 10, fontWeight: "600" },
   authorText: { fontSize: 10, color: "rgba(0,0,0,0.45)" },
@@ -535,11 +573,11 @@ const styles = StyleSheet.create({
     position: "absolute",
   },
   fab: {
-    width: 50,
-    height: 50,
+    width: "12%",
+    height: "12%",
     position: "absolute",
-    bottom: "17%",
-    right: "5%",
+    bottom: "16%",
+    right: "6%",
     shadowColor: "rgba(0, 0, 0, 0.25)",
     shadowOffset: { width: 0, height: 4 },
     shadowRadius: 4,

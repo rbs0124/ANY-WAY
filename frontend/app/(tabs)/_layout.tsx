@@ -41,7 +41,7 @@ export default function TabLayout() {
         }}
       />
       <Tabs.Screen
-        name="index"
+        name="home"
         options={{
           title: "Home",
           tabBarIcon: ({ size }) => <HomeIcon width={size} height={size} />,
@@ -61,6 +61,18 @@ export default function TabLayout() {
         options={{
           title: "Settings",
           tabBarIcon: ({ size }) => <SettingsIcon width={size} height={size} />,
+        }}
+      />
+      <Tabs.Screen
+        name="notification_settings"
+        options={{
+          href: null,
+        }}
+      />
+      <Tabs.Screen
+        name="logout_popup"
+        options={{
+          href: null, // 이 설정이 있으면 하단 메뉴바에 나타나지 않습니다.
         }}
       />
     </Tabs>

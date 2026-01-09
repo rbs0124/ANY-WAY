@@ -22,7 +22,7 @@ export default function LoginScreen() {
   const [autoLogin, setAutoLogin] = useState(false);
 
   const handleLogin = () => {
-    router.replace("/(tabs)");
+    router.replace("/(tabs)/home");
   };
   const handleSignup = () => router.push("/register");
   const handleFindPassword = () => console.log("비번 찾기");

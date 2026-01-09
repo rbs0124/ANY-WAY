@@ -6,7 +6,6 @@ import {
   Pressable,
   TouchableOpacity,
   ScrollView,
-  SafeAreaView,
   Switch,
   ActivityIndicator, // 로딩 표시용
   BackHandler,
@@ -14,6 +13,8 @@ import {
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
+import { SafeAreaView } from "react-native-safe-area-context";
+import BottomMenuBar from "@/components/BottomMenuBar";
 
 // 1. 데이터 타입 정의 (백엔드와 약속할 데이터 규격)
 interface NotificationSettings {
@@ -143,6 +144,7 @@ export default function NotificationSettingsScreen() {
           })}
         </ScrollView>
       </View>
+      <BottomMenuBar />
     </SafeAreaView>
   );
 }

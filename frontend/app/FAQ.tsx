@@ -5,11 +5,12 @@ import {
   StyleSheet,
   TouchableOpacity,
   ScrollView,
-  SafeAreaView,
   BackHandler,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
+import { SafeAreaView } from "react-native-safe-area-context";
+import BottomMenuBar from "@/components/BottomMenuBar";
 
 // 공지사항 아이템 컴포넌트 (SettlementScreen의 SettingItem 스타일 계승)
 const NoticeItem = ({
@@ -81,6 +82,7 @@ export default function NoticeScreen() {
           ))}
         </ScrollView>
       </View>
+      <BottomMenuBar />
     </SafeAreaView>
   );
 }

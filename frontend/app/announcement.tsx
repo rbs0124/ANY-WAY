@@ -4,20 +4,20 @@ import {
   Text,
   StyleSheet,
   TouchableOpacity,
-  SafeAreaView,
+  ScrollView,
   BackHandler,
-  Platform,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
+import { SafeAreaView } from "react-native-safe-area-context";
+import BottomMenuBar from "@/components/BottomMenuBar";
 
 export default function NoticeScreen() {
   const router = useRouter();
 
-  // 시스템 뒤로가기 제어 로직 유지 (헤더 기능 유지)
   useEffect(() => {
     const backAction = () => {
-      router.push("/questions");
+      router.push("/support_agent");
       return true;
     };
 
@@ -34,20 +34,28 @@ export default function NoticeScreen() {
       <View style={styles.header}>
         <TouchableOpacity
           style={styles.backButton}
-          onPress={() => router.push("/questions")}
+          onPress={() => router.push("/support_agent")}
           hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
         >
           <Ionicons name="chevron-back" size={26} color="white" />
         </TouchableOpacity>
-        <Text style={styles.headerTitle}>문의사항 작성</Text>
+        <Text style={styles.headerTitle}>공지사항</Text>
       </View>
 
-      {/* 2. 콘텐츠 영역 (비워둠) */}
+      {/* 메인 콘텐츠 영역 */}
       <View style={styles.contentWrapper}>
-        {/* 이 자리에 새로운 기능을 추가할 수 있습니다. */}
+        <ScrollView
+          contentContainerStyle={styles.scrollContent}
+          showsVerticalScrollIndicator={false}
+        >
+          {/* 내용이 없을 때 표시되는 영역 */}
+          <View style={styles.emptyContainer}>
+            <Ionicons name="megaphone-outline" size={60} color="#D0D0D0" />
+            <Text style={styles.emptyText}>등록된 공지사항이 없습니다.</Text>
+          </View>
+        </ScrollView>
       </View>
-
-      {/* 하단 메뉴바가 별도의 컴포넌트라면 이 아래에 위치하게 됩니다. */}
+      <BottomMenuBar />
     </SafeAreaView>
   );
 }
@@ -55,8 +63,8 @@ export default function NoticeScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    paddingTop: Platform.OS === "android" ? "10%" : 0,
-    backgroundColor: "#152980", // 상단 브랜드 컬러
+    paddingTop: "10%",
+    backgroundColor: "#152980",
   },
   header: {
     height: "7%",
@@ -67,6 +75,7 @@ const styles = StyleSheet.create({
   backButton: {
     position: "absolute",
     left: "5%",
+    paddingTop: "1%",
     zIndex: 10,
   },
   headerTitle: {
@@ -76,10 +85,28 @@ const styles = StyleSheet.create({
   },
   contentWrapper: {
     flex: 1,
-    backgroundColor: "#F8F8F8", // 메인 배경색
+    backgroundColor: "#F8F8F8",
     borderTopLeftRadius: 40,
     borderTopRightRadius: 40,
     marginTop: 20,
     overflow: "hidden",
+  },
+  scrollContent: {
+    flexGrow: 1, // 중앙 정렬을 위해 flexGrow 사용
+    paddingHorizontal: 22,
+    paddingTop: 40,
+    paddingBottom: 100,
+  },
+  emptyContainer: {
+    flex: 1,
+    justifyContent: "center",
+    alignItems: "center",
+    marginBottom: "10%",
+  },
+  emptyText: {
+    marginTop: 16,
+    fontSize: 16,
+    color: "#8E8E93",
+    fontWeight: "500",
   },
 });

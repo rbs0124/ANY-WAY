@@ -5,14 +5,14 @@ import {
   StyleSheet,
   TouchableOpacity,
   ScrollView,
-  SafeAreaView,
   Alert,
   ActivityIndicator,
 } from "react-native";
-import LogoutPopup from "./logout_popup";
+import LogoutPopup from "../logout_popup";
 import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import { useAuth } from "../../context/AuthContext";
+import { SafeAreaView } from "react-native-safe-area-context";
 import Constants from "expo-constants";
 
 const API_BASE_URL = Constants.expoConfig?.extra?.apiBaseUrl as string;

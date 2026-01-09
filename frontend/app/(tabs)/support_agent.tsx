@@ -5,12 +5,12 @@ import {
   StyleSheet,
   TouchableOpacity,
   ScrollView,
-  SafeAreaView,
   Platform, // 이전 에러 해결을 위해 추가 확인
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { SvgProps } from "react-native-svg";
 import { useRouter } from "expo-router";
+import { SafeAreaView } from "react-native-safe-area-context";
 
 // === SVG 파일 임포트 (경로를 실제 위치에 맞게 수정해주세요) ===
 // 예: assets 폴더 안에 icons 폴더를 만들고 그 안에 svg 파일들을 넣은 경우

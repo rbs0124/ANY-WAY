@@ -1,104 +1,54 @@
-import { Tabs } from "expo-router";
 import React from "react";
-import { HapticTab } from "@/components/haptic-tab";
-import CreditCardIcon from "@/assets/icons/Credit_card.svg";
-import HomeIcon from "@/assets/icons/Home.svg";
-import SupportAgentIcon from "@/assets/icons/Support_agent.svg";
-import SettingsIcon from "@/assets/icons/Settings.svg";
+import { View, StyleSheet } from "react-native";
+import {
+  createMaterialTopTabNavigator,
+  MaterialTopTabNavigationOptions,
+  MaterialTopTabNavigationEventMap,
+} from "@react-navigation/material-top-tabs";
+import { withLayoutContext } from "expo-router";
+import { TabNavigationState, ParamListBase } from "@react-navigation/native";
+import { SafeAreaProvider } from "react-native-safe-area-context";
+import BottomMenuBar from "@/components/BottomMenuBar";
+
+// 1. Expo Router와 MaterialTopTabs 연결 설정 (유지)
+const { Navigator } = createMaterialTopTabNavigator();
+export const MaterialTopTabs = withLayoutContext<
+  MaterialTopTabNavigationOptions,
+  typeof Navigator,
+  TabNavigationState<ParamListBase>,
+  MaterialTopTabNavigationEventMap
+>(Navigator);
 
 export default function TabLayout() {
   return (
-    <Tabs
-      screenOptions={{
-        tabBarActiveTintColor: "#FFFFFF",
-        tabBarInactiveTintColor: "#FFFFFF",
-        headerShown: false,
-        tabBarButton: HapticTab,
-
-        tabBarStyle: {
-          backgroundColor: "#FFFFFF",
-          paddingHorizontal: "5%",
-          borderTopWidth: 0,
-          height: "11%",
-          paddingTop: "5%",
-
-          position: "absolute",
-          bottom: 0,
-          left: 0,
-          right: 0,
-        },
-
-        tabBarShowLabel: false,
-      }}
-    >
-      <Tabs.Screen
-        name="settlement_details"
-        options={{
-          title: "SettlementDetails",
-          tabBarIcon: ({ size }) => (
-            <CreditCardIcon width={size} height={size} />
-          ),
-        }}
-      />
-      <Tabs.Screen
-        name="index"
-        options={{
-          title: "Home",
-          tabBarIcon: ({ size }) => <HomeIcon width={size} height={size} />,
-        }}
-      />
-      <Tabs.Screen
-        name="support_agent"
-        options={{
-          title: "SupportAgent",
-          tabBarIcon: ({ size }) => (
-            <SupportAgentIcon width={size} height={size} />
-          ),
-        }}
-      />
-      <Tabs.Screen
-        name="settings"
-        options={{
-          title: "Settings",
-          tabBarIcon: ({ size }) => <SettingsIcon width={size} height={size} />,
-        }}
-      />
-      <Tabs.Screen
-        name="notification_settings"
-        options={{
-          href: null,
-        }}
-      />
-      <Tabs.Screen
-        name="logout_popup"
-        options={{
-          href: null, // 이 설정이 있으면 하단 메뉴바에 나타나지 않습니다.
-        }}
-      />
-      <Tabs.Screen
-        name="announcement"
-        options={{
-          href: null,
-        }}
-      />
-      <Tabs.Screen
-        name="questions"
-        options={{
-          href: null,
-        }}
-      />
-      <Tabs.Screen
-        name="FAQ"
-        options={{
-          href: null,
-        }}
-      />
-      <Tabs.Screen
-        name="write_question"
-        options={{
-          href: null,
-        }}
-      />
-    </Tabs>
+    <SafeAreaProvider>
+      <View style={styles.container}>
+        <MaterialTopTabs
+          tabBar={() => null}
+          screenOptions={{
+            // 최적화 및 기본 동작 설정
+            lazy: true,
+            lazyPlaceholder: () => (
+              <View style={{ flex: 1, backgroundColor: "#F8F8F8" }} />
+            ),
+            animationEnabled: true, // 슬라이드 애니메이션 유지
+          }}
+        >
+          {/* 탭바 관련 options(icon 등)를 모두 제거하고 name만 남김 */}
+          <MaterialTopTabs.Screen name="settlement_details" />
+          <MaterialTopTabs.Screen name="index" />
+          <MaterialTopTabs.Screen name="support_agent" />
+          <MaterialTopTabs.Screen name="settings" />
+        </MaterialTopTabs>
+        <BottomMenuBar />
+      </View>
+    </SafeAreaProvider>
   );
 }
+
+const styles = StyleSheet.create({
+  container: {
+    flex: 1,
+    backgroundColor: "#F8F8F8",
+  },
+});

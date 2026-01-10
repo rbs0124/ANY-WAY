@@ -70,7 +70,7 @@ export default function CustomerSupportScreen() {
           <SupportItem
             title="이용약관 및 정책"
             SvgComponent={PolicyIcon}
-            onPress={() => console.log("약관 이동")}
+            onPress={() => router.push("/policy_list")}
           />
         </ScrollView>
       </View>

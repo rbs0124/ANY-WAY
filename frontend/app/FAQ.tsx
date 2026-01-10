@@ -91,7 +91,7 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
     paddingTop: "10%",
-    backgroundColor: "#152980", // 상단 브랜드 컬러
+    backgroundColor: "#152980",
   },
   header: {
     height: "7%",

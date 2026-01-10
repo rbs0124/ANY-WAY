@@ -1,5 +1,7 @@
 import React, { useState } from 'react';
 import {
+    Animated,
+    Dimensions,
     KeyboardAvoidingView,
     Modal,
     Platform,
@@ -16,17 +18,60 @@ import { Ionicons } from '@expo/vector-icons';
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+const { width } = Dimensions.get('window');
+
+// [역할 테스트] true: 결제자(방장) / false: 참여자
+const AM_I_PAYER = true;
+
+// ====================================================
+// [Component] 애니메이션
+// ====================================================
+const AnimatedModal = ({ visible, onClose, children }: { visible: boolean; onClose: () => void; children: React.ReactNode }) => {
+    const fadeAnim = useRef(new Animated.Value(0)).current; 
+
+    useEffect(() => {
+        if (visible) {
+            Animated.timing(fadeAnim, { toValue: 1, duration: 200, useNativeDriver: true }).start();
+        } else {
+            fadeAnim.setValue(0);
+        }
+    }, [visible]);
+
+    if (!visible) return null;
+
+    return (
+        <Modal transparent visible={visible} onRequestClose={onClose} animationType="none">
+            <View style={styles.modalOverlay}>
+                <Animated.View
+                    style={[
+                        {
+                            alignItems: 'center', justifyContent: 'center', opacity: fadeAnim,
+                            transform: [{ scale: fadeAnim.interpolate({ inputRange: [0, 1], outputRange: [0.95, 1] }) }],
+                        },
+                    ]}
+                >
+                    {children}
+                </Animated.View>
+            </View>
+        </Modal>
+    );
+};
+
 // ====================================================
 // 1. 타입 정의 (Types)
 // ====================================================
-interface ChatParams {
-    departureTime?: string;
-    remainingTime?: string;
+interface User {
+    id: number;
+    name: string;
+    studentId: string;
+    isPaid: boolean; // 입금 확인 여부
+    time: string;       // 입장 시간
+    status: '참여중' | '대기중'; // 참여 상태
 }
 
 interface Message {
     id: string;
-    type: 'system' | 'user_left' | 'user_right'; // 메시지 종류 구분
+    type: 'system_notice' | 'system_entry' | 'user_left' | 'user_right'; // 메시지 종류 구분
     content: string;        // 메시지 내용 또는 시스템 메시지의 학번
     userId?: string;        // 채팅 메시지 보낸 사람 학번 (시스템 메시지는 제외)
     time?: string;          // 채팅 전송 시간 (시스템 메시지는 제외)

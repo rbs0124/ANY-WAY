@@ -15,7 +15,7 @@ import {
 } from 'react-native';
 
 import { Ionicons } from '@expo/vector-icons';
-import { useLocalSearchParams, useRouter } from "expo-router";
+import { useRouter } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 const { width } = Dimensions.get('window');
@@ -77,53 +77,70 @@ interface Message {
     time?: string;          // 채팅 전송 시간 (시스템 메시지는 제외)
 }
 
+// ====================================================
+// Mock Data (가짜 데이터 정의)
+// ====================================================
+const MOCK_USERS: User[] = [
+    { id: 1, name: '김철수', studentId: '2021E7304', isPaid: true, status: '참여중', time: '11:30' },
+    { id: 2, name: '이영희', studentId: '2022E7156', isPaid: false, status: '참여중', time: '11:32' },
+    { id: 3, name: '박민준', studentId: '2021E7201', isPaid: false, status: '참여중', time: '11:35' },
+    { id: 4, name: '최지은', studentId: '2023E7089', isPaid: false, status: '대기중', time: '11:40' },
+];
+
+const INITIAL_MESSAGES: Message[] = [
+    { id: 'n1', type: 'system_notice', content: '앱사용 안내문구 팝업 메시지입니다.' },
+    { id: 'e1', type: 'system_entry', content: '2020E7215' },
+    { id: 'm1', type: 'user_left', userId: '2020E7215', content: '안녕하세요! 택시 공유 채팅방입니다.', time: '12:05' },
+];
+
 export default function ChatScreen() {
     const insets = useSafeAreaInsets();
     const router = useRouter();
-    
-    const params = useLocalSearchParams() as unknown as ChatParams;
-    const departureTime = params.departureTime || "12:00";
-    const remainingTime = params.remainingTime || "05:23";
+
+    // 스크롤 제어 & 애니메이션 값
+    const scrollViewRef = useRef<ScrollView>(null);
+    const slideAnim = useRef(new Animated.Value(width)).current; // 사이드 메뉴용
 
     // ====================================================
     // 2. 상태 관리 (State Management)
     // ====================================================
+    // [A] 기본 데이터 (Time, Messages, Users)
+    const [currentTime, setCurrentTime] = useState("");
+    const departureTime = setDepartureTime || "12:00";
+    const remainingTime = setRemainingTime || "05:23";
 
-    // [A] 모달 가시성 상태 (UI Visibility)
-    const [isInitialModalVisible, setInitialModalVisible] = useState(false);
-    const [isArrivalModalVisible, setArrivalModalVisible] = useState(false);
-    const [isPaymentInputVisible, setPaymentInputVisible] = useState(false);
-    const [isCheckListVisible, setCheckListVisible] = useState(false);
+    const [messages, setMessages] = useState<Message[]>(INITIAL_MESSAGES);
+    const [users, setUsers] = useState<User[]>(MOCK_USERS);
 
-    // [B] 채팅 데이터 (Chat Data)
-    const [messages, setMessages] = useState<Message[]>([
-        { id: '1', type: 'system', content: '2020E7215' },
-        { id: '2', type: 'system', content: '2021E7304' },
-        { id: '3', type: 'user_left', userId: '2020E7215', content: '안녕하세요! 택시 공유 채팅방입니다.', time: '12:05' },
-        { id: '4', type: 'user_right', userId: '2021E7304', content: '네 안녕하세요~', time: '12:06' },
-        { id: '5', type: 'user_left', userId: '2020E7215', content: '몇 분이나 남으셨나요?', time: '12:07' },
-        { id: '6', type: 'user_right', userId: '2021E7304', content: '저는 5분 정도 남았습니다!', time: '12:08' },
-        // ... 더 많은 데이터 추가됨
-    ]);
+    // [B] 흐름 제어 플래그 (Flow Flags)
+    const [isArrivalConfirmed, setIsArrivalConfirmed] = useState(false);        // 도착 확인 여부
+    const [isPriceSet, setIsPriceSet] = useState(false);                        // 가격 설정 완료 여부
+    const [isDepositRequestReceived, setIsDepositRequestReceived] = useState(false); // 입금 요청 받음 여부
 
-    // [C] 결제 및 멤버 데이터 (Payment Logic)
-    const [peopleCount, setPeopleCount] = useState(3); // 기본 3명 (사진 참고)
+    // [C] 모달 가시성 상태 (UI Visibility)
+    const [isMenuOpen, setIsMenuOpen] = useState(false);                        // 사이드 메뉴
+    const [isInitialNoticeVisible, setInitialNoticeVisible] = useState(true);   // 초기 안내
+    const [isArrivalModalVisible, setArrivalModalVisible] = useState(false);    // 도착 알림
+
+    // [D] 방장(Payer) 전용 모달
+    const [isPaymentInputVisible, setPaymentInputVisible] = useState(false);    // 금액 입력
+    const [isCheckListVisible, setCheckListVisible] = useState(false);          // 입금 확인 체크리스트
+
+    // [E] 참여자(Participant) 전용 모달
+    const [isUploadModalVisible, setUploadModalVisible] = useState(false);          // 업로드
+    const [isWaitingConfirmModalVisible, setWaitingConfirmModalVisible] = useState(false); // 대기
+    const [isCompleteModalVisible, setCompleteModalVisible] = useState(false);      // 완료
+
+    // [F] 로직 데이터 (Input & Error)
+    const [peopleCount, setPeopleCount] = useState<number | null>(null);
     const [price, setPrice] = useState(""); // 입력된 금액
+    const [uploadedImage, setUploadedImage] = useState(false);
 
-    const [members, setMembers] = useState([
-        { id: 1, name: '김철수', studentId: '2021E7304', confirmed: true, time: '11:30', status: '참여중' }, // Chat 4-4처럼 하나는 확인됨
-        { id: 2, name: '이영희', studentId: '2022E7156', confirmed: false, time: '11:32', status: '참여중' },
-        { id: 3, name: '박민준', studentId: '2021E7201', confirmed: false, time: '11:35', status: '참여중' },
-        { id: 4, name: '최지은', studentId: '2023E7089', confirmed: false, time: '11:40', status: '대기중' },
-    ]);
+    const [peopleError, setPeopleError] = useState(""); 
+    const [priceError, setPriceError] = useState("");
+    const [uploadError, setUploadError] = useState("");
+    const [checklistError, setChecklistError] = useState("");
 
-    // 사이드 메뉴(참여자 목록) 스위치
-    const [isMenuVisible, setMenuVisible] = useState(false);
-
-    // [D] Chat 5 상태 (Participant Logic - 입금/대기/완료)
-    const [isUploadModalVisible, setUploadModalVisible] = useState(false);          // 5. 업로드
-    const [isWaitingConfirmModalVisible, setWaitingConfirmModalVisible] = useState(false); // 5-1. 대기
-    const [isCompleteModalVisible, setCompleteModalVisible] = useState(false);      // 5-2. 완료
 
     // ====================================================
     // 3. 핸들러 함수 (Helper Functions)

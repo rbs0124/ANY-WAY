@@ -193,9 +193,39 @@ export default function ChatScreen() {
         setUploadModalVisible(true);
     };
     
-    // 아직 내용 없는 함수들 (에러 방지용)
-    const handleArrivalConfirm = () => { console.log("도착 확인"); setArrivalModalVisible(false); setIsArrivalConfirmed(true); if(AM_I_PAYER) setPaymentInputVisible(true); };
-    const handlePaymentSubmit = () => { console.log("결제 제출"); setPaymentInputVisible(false); setIsPriceSet(true); };
+    const handleArrivalConfirm = () => { 
+           setArrivalModalVisible(false); //도착 팝업 끄기
+           setIsArrivalConfirmed(true);   //도착 상태 확정
+           
+           //방장이라면 바로 결제 금액 입력창 띄우기
+           if(AM_I_PAYER) setPaymentInputVisible(true); 
+        }
+    };
+    const handlePaymentSubmit = () => { 
+        // 1. 유효성 검사 (인원 수, 금액 입력 확인)
+        let hasError = false;
+        if (!peopleCount) { setPeopleError("인원 수를 확인해주세요"); hasError = true; } else { setPeopleError(""); }
+        if (!price) { setPriceError("결제 금액을 확인해주세요"); hasError = true; } 
+        else if (isNaN(Number(price)) || Number(price) <= 0) { setPriceError("올바른 결제 금액을 입력해주세요"); hasError = true; } 
+        else { setPriceError(""); }
+
+        if (hasError) return;
+
+        // 2. 상태 업데이트
+        setPaymentInputVisible(false); 
+        setIsPriceSet(true); // 금액 설정 완료 -> 체크리스트 버튼 활성화
+
+        // 3. 채팅방에 정산 요청 메시지 띄우기 (시스템 메시지)
+        const sysMsg: Message = {
+            id: `sys_pay_${Date.now()}`,
+            type: 'system_notice',
+            content: `김철수님에게 ${price}원을 입금해 주세요!\n계좌번호: 3333-01-1234567, 카카오뱅크, 예금주 김철수`
+        };
+        setMessages(prev => [...prev, sysMsg]);
+        
+        // (테스트용) 내가 참여자라면, 방장이 금액 올리자마자 입금 요청 받은 걸로 처리
+        if (!AM_I_PAYER) setIsDepositRequestReceived(true);
+    };
     const togglePaymentConfirm = (id: number) => { console.log("입금 토글", id); };
     const handleChecklistSubmit = () => { console.log("체크리스트 제출"); setCheckListVisible(false); };
     const handleUploadSubmit = () => { console.log("업로드 제출"); setUploadModalVisible(false); setWaitingConfirmModalVisible(true); };
@@ -397,101 +427,82 @@ export default function ChatScreen() {
             {/* ================================================= */}
 
             {/* 1. 채팅방 이용 안내 팝업 */}
-            <Modal
-                animationType="fade"
-                transparent={true}
-                visible={isInitialModalVisible}
-                onRequestClose={() => setInitialModalVisible(false)}
-            >
-                <View style={styles.modalBackground}>
+            <AnimatedModal 
+                visible={isInitialNoticeVisible} 
+                onClose={() => setInitialNoticeVisible(false)}>
                     <View style={styles.modalContainer}>
                         <Text style={styles.modalTitle}>채팅방 이용 안내</Text>
                         <Text style={styles.modalContent}>
                             출발시간이 지난 이후로는 결제 확인까지 채팅방에서 퇴장하실 수 없습니다. 출발시간까지 도착하지 못하실 경우, 미리 말씀하시고 채팅방에서 퇴장해주세요.
                         </Text>
                         <TouchableOpacity 
-                            style={styles.modalButton}
-                            onPress={() => setInitialModalVisible(false)} // 버튼 누르면 팝업 닫기
+                            style={styles.confirmButton}
+                            onPress={() => setInitialNoticeVisible(false)} // 버튼 누르면 팝업 닫기
                         >
-                            <Text style={styles.modalButtonText}>확인</Text>
+                            <Text style={styles.confirmButtonText}>확인</Text>
                         </TouchableOpacity>
                     </View>
-                </View>
-            </Modal>
+            </AnimatedModal>
 
             {/* 2. 출발시간 도착 팝업 */}
-            <Modal
-                animationType="fade"
-                transparent={true}
+            <AnimatedModal
                 visible={isArrivalModalVisible}
-                onRequestClose={() => setArrivalModalVisible(false)}
-            >
-                <View style={styles.modalBackground}>
+                onClose={() => setArrivalModalVisible(false)}>
                     <View style={styles.modalContainer}>
                         <Text style={styles.modalTitle}>출발시간 도착</Text>
                         <Text style={styles.modalContent}>
                             택시비를 결제하신 분이 결제 버튼을 누르고 최종 결제금을 입력해주세요!
                         </Text>
                         <TouchableOpacity 
-                            style={styles.modalButton}
-                            onPress={() => {
-                                setArrivalModalVisible(false); //도착 알림 끄고
-                                setPaymentInputVisible(true);  //바로 금액 입력창 띄우기
-                            }}
-                        >
-                            <Text style={styles.modalButtonText}>확인</Text>
+                            style={styles.confirmButton}
+                            onPress={handleArrivalConfirm}> // 도착 확인 핸들러
+                            <Text style={styles.confirmButtonText}>확인</Text>
                         </TouchableOpacity>
                     </View>
-                </View>
-            </Modal>
+            </AnimatedModal>
 
-            {/* 3. 최종 결제 금액 입력 모달 */}
-            <Modal
-                animationType="fade"
-                transparent={true}
+            {/* 3. [방장] 최종 결제 금액 입력 */}
+            <AnimatedModal
                 visible={isPaymentInputVisible}
-                onRequestClose={() => setPaymentInputVisible(false)}
-            >
-                <View style={styles.modalOverlay}>
+                onClose={() => setPaymentInputVisible(false)}>
                     <View style={styles.modalContainer}>
                         <Text style={styles.modalTitle}>최종 결제 금액 입력</Text>
                         <Text style={styles.modalSubtitle}>택시 요금을 결제하신 금액을 입력해주세요.</Text>
 
                         {/* 인원 수 선택 */}
-                        <Text style={styles.label}>인원 수</Text>
-                        <View style={styles.segmentContainer}>
-                            {[2, 3, 4].map((num) => (
-                                <TouchableOpacity
-                                    key={num}
-                                    style={[
-                                        styles.segmentButton,
-                                        peopleCount === num && styles.segmentButtonSelected,
-                                        num === 2 && { borderTopLeftRadius: 4, borderBottomLeftRadius: 4 },
-                                        num === 4 && { borderTopRightRadius: 4, borderBottomRightRadius: 4, marginRight: 0 }
-                                    ]}
-                                    onPress={() => setPeopleCount(num)}
-                                >
+                        <View style={styles.section}>
+                            <Text style={styles.label}>인원 수</Text>
+                            <View style={styles.segmentContainer}>
+                                {[2, 3, 4].map((num) => (
+                                    <TouchableOpacity
+                                        key={num}
+                                        style={[
+                                            styles.segmentButton,
+                                            peopleCount === num ? styles.segmentSelected : styles.segmentUnselected]}
+                                        onPress={() => { setPeopleCount(num); setPeopleError(""); }}>
                                     <Text style={[
                                         styles.segmentText,
-                                        peopleCount === num && styles.segmentTextSelected
-                                    ]}>{num}명</Text>
-                                </TouchableOpacity>
+                                        peopleCount === num ? {color:'white'} : {color:'#0A0A0A'}]}>{num}명</Text>
+                                    </TouchableOpacity>
                             ))}
                         </View>
+                        {peopleError ? <Text style={styles.errorText}>{peopleError}</Text> : null}
+                    </View>
 
-                        {/* 결제 금액 입력 */}
+                    {/* 결제 금액 입력 */}
+                    <View style={styles.section}>
                         <Text style={styles.label}>결제 금액</Text>
-                        <View style={styles.modalInputBox}> 
-                            {/* 🚨 수정됨: inputContainer -> modalInputBox (이름 중복 방지) */}
+                        <View style={styles.inputBox}> 
                             <TextInput
                                 style={styles.textInput}
                                 placeholder="예: 12000"
-                                placeholderTextColor="#aaa"
                                 keyboardType="numeric"
                                 value={price}
-                                onChangeText={setPrice}
+                                onChangeText={(t) => { setPrice(t); setPriceError(""); }}
                             />
                         </View>
+                        {priceError ? <Text style={styles.errorText}>{priceError}</Text> : null}
+                    </View>
 
                         {/* 계좌 정보 */}
                         <View style={styles.yellowBox}>
@@ -503,16 +514,11 @@ export default function ChatScreen() {
                         {/* 확인 버튼 */}
                         <TouchableOpacity 
                             style={styles.confirmButton}
-                            onPress={() => {
-                                setPaymentInputVisible(false);
-                                setCheckListVisible(true);
-                            }}
-                        >
+                            onPress={handlePaymentSubmit}>
                             <Text style={styles.confirmButtonText}>확인</Text>
                         </TouchableOpacity>
                     </View>
-                </View>
-            </Modal>
+            </AnimatedModal>
 
             {/* 4. 입금 확인 체크리스트 모달 */}
             <Modal

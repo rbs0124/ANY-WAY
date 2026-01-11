@@ -1,5 +1,6 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
+    Alert,
     Animated,
     Dimensions,
     KeyboardAvoidingView,
@@ -11,7 +12,7 @@ import {
     Text,
     TextInput,
     TouchableOpacity,
-    View
+    View,
 } from 'react-native';
 
 import { Ionicons } from '@expo/vector-icons';
@@ -106,8 +107,8 @@ export default function ChatScreen() {
     // ====================================================
     // [A] 기본 데이터 (Time, Messages, Users)
     const [currentTime, setCurrentTime] = useState("");
-    const departureTime = setDepartureTime || "12:00";
-    const remainingTime = setRemainingTime || "05:23";
+    const [departureTime, setDepartureTime] = useState("12:00");
+    const [remainingTime, setRemainingTime] = useState("05:23");
 
     const [messages, setMessages] = useState<Message[]>(INITIAL_MESSAGES);
     const [users, setUsers] = useState<User[]>(MOCK_USERS);
@@ -147,19 +148,7 @@ export default function ChatScreen() {
     // ====================================================
 
     // 안내 팝업이 떠있는지 확인 (배경 메시지 필터링용)    
-    const isAnyModalVisible = isInitialModalVisible || isArrivalModalVisible;
-
-    // 입금 확인 토글 함수
-    const togglePaymentConfirm = (id: number) => {
-        setMembers(prev => prev.map(member => 
-            member.id === id ? { ...member, confirmed: !member.confirmed } : member
-        ));
-    };
-
-    // 팝업 닫으면 전체 메시지를 보여주는 필터링 로직
-    const displayedMessages = isInitialModalVisible 
-        ? messages.filter(msg => msg.type === 'system') 
-        : messages;
+    const isAnyModalVisible = isInitialNoticeVisible || isArrivalModalVisible;
 
     // 초기화 로직 (시간 설정 및 입장 메시지 생성)
     useEffect(() => {
@@ -199,7 +188,6 @@ export default function ChatScreen() {
            
            //방장이라면 바로 결제 금액 입력창 띄우기
            if(AM_I_PAYER) setPaymentInputVisible(true); 
-        }
     };
     const handlePaymentSubmit = () => { 
         // 1. 유효성 검사 (인원 수, 금액 입력 확인)
@@ -232,7 +220,7 @@ export default function ChatScreen() {
         setChecklistError("");
     };
     // [방장] 체크리스트 최종 완료
-    const handleChecklistSubmit = () => { 
+    const handleCheckListSubmit = () => { 
         // 본인(1번) 제외하고 나머지 인원들이 다 입금했는지 확인
         // (peopleCount가 설정 안 되어 있으면 기본 4명으로 계산)
         const targetUsers = users.slice(1, peopleCount || 4);
@@ -257,7 +245,7 @@ export default function ChatScreen() {
         }
         setUploadError("");
         setUploadModalVisible(false); 
-        setWaitingConfirmModalVisible(true); }; // 대기 모달 띄우기
+        setWaitingConfirmModalVisible(true);
 
         // 채팅방에 이미지 전송 메시지 추가
         const imgMsg: Message = {
@@ -344,7 +332,7 @@ export default function ChatScreen() {
                     // 4. 내 말풍선 (오른쪽)
                     if (msg.type === 'user_right') {
                         return (
-                            <View key={msg.id} style={styles.rightMessageContainer}>
+                            <View key={msg.id} style={styles.rightMessageWrapper}>
                                 <Text style={styles.senderIdRight}>{msg.userId}</Text>
                                 <View style={styles.messageRowRight}>
                                     <Text style={styles.timeText}>{msg.time}</Text>
@@ -516,7 +504,7 @@ export default function ChatScreen() {
                                         key={num}
                                         style={[
                                             styles.segmentButton,
-                                            peopleCount === num ? styles.segmentSelected : styles.segmentUnselected]}
+                                            peopleCount === num ? styles.segmentButtonSelected : styles.segmentUnselected]}
                                         onPress={() => { setPeopleCount(num); setPeopleError(""); }}>
                                     <Text style={[
                                         styles.segmentText,
@@ -544,9 +532,9 @@ export default function ChatScreen() {
 
                         {/* 계좌 정보 */}
                         <View style={styles.yellowBox}>
-                            <Text style={styles.yellowBoxTitle}>입금 받을 계좌</Text>
-                            <Text style={styles.yellowBoxText}>카카오뱅크 3333-01-1234567</Text>
-                            <Text style={styles.yellowBoxText}>홍길동</Text>
+                            <Text style={styles.yellowTitle}>입금 받을 계좌</Text>
+                            <Text style={styles.yellowText}>카카오뱅크 3333-01-1234567</Text>
+                            <Text style={styles.yellowText}>홍길동</Text>
                         </View>
 
                         {/* 확인 버튼 */}
@@ -597,7 +585,7 @@ export default function ChatScreen() {
 
                         <TouchableOpacity 
                             style={styles.confirmButton}
-                            onPress={() => handleCheckListSubmit}
+                            onPress={handleCheckListSubmit}
                         >
                             <Text style={styles.confirmButtonText}>확인</Text>
                         </TouchableOpacity>
@@ -607,7 +595,7 @@ export default function ChatScreen() {
             {/* 5. [참여자] 입금 인증 업로드 모달 */}
             <AnimatedModal
                 visible={isUploadModalVisible}
-                ontClose={() => setUploadModalVisible(false)}
+                onClose={() => setUploadModalVisible(false)}
             >
                     <View style={styles.modalContainer}>
                         <Text style={styles.modalTitle}>최종 결제 금액 입금 확인</Text>
@@ -646,7 +634,7 @@ export default function ChatScreen() {
                     <View style={styles.modalContainer}>
                         <Text style={styles.modalTitle}>최종 결제 금액 입금 확인</Text>
                         <View style={{marginVertical: 20}}>
-                            <Text style={styles.modalContent, {marginBottom: 4}]}>최종 결제자의 확인이 완료될 때까지</Text>
+                            <Text style={[styles.modalContent, {marginBottom: 4}]}>최종 결제자의 확인이 완료될 때까지</Text>
                             <Text style={styles.modalContent}>잠시만 기다려주세요</Text>
                         </View>
 
@@ -731,7 +719,7 @@ export default function ChatScreen() {
 // 5. 스타일 정의 (Styles)
 // ====================================================
 const styles = StyleSheet.create({
-    fullContainer: {
+    container: {
         flex: 1,
         backgroundColor: 'white', 
     },
@@ -741,16 +729,20 @@ const styles = StyleSheet.create({
         flexDirection: 'row',
         alignItems: 'center',
         justifyContent: 'space-between',
-        paddingHorizontal: 16,
-        paddingBottom: 5,
+        paddingHorizontal: 21,
+        elevation: 4,
+        shadowColor: "#000",
+        shadowOffset: { width: 0, height: 2 },
+        shadowOpacity: 0.2,
+        shadowRadius: 2,
     },
     headerTitle: {
         color: 'white',
-        fontSize: 15,
-        fontWeight: '600',
+        fontSize: 14,
+        fontWeight: '400',
     },
     iconButton: {
-        padding: 5,
+        padding: 4,
     },
 
     // --- Chat Area ---
@@ -759,71 +751,71 @@ const styles = StyleSheet.create({
         backgroundColor: 'white',
     },
     scrollContent: {
-        padding: 20,
+        paddingTop: 16, 
+        paddingHorizontal: 24,
         paddingBottom: 40,
     },
     noticeBox: {
-        width: '90%',
-        backgroundColor: '#F1F3F5',
+        width: '100%',
+        backgroundColor: 'rgba(0, 0, 0, 0.05)',
         borderRadius: 12,
         padding: 16,
-        marginBottom: 20,
-        alignSelf: 'center',
+        marginBottom: 12,
     },
     noticeText: {
         color: '#1E2941',
-        fontSize: 13,
-        lineHeight: 20,
-        textAlign: 'center',
+        fontSize: 12,
+        lineHeight: 16.8,
     },
 
     // --- Message Bubbles ---
     systemMessagePill: {
-        backgroundColor: '#EAECEF',
-        borderRadius: 20,
-        paddingVertical: 8,
-        paddingHorizontal: 12,
-        marginBottom: 10,
-        alignSelf: 'center',
+        backgroundColor: 'rgba(0, 0, 0, 0.05)',
+        borderRadius: 12,
+        padding: 16,
+        marginBottom: 12,
+        width: '100%',
     },
     systemMessageText: {
-        color: '#555',
-        fontSize: 13,
+        color: 'rgba(0, 0, 0, 0.60)',
+        fontSize: 12,
     },
-    userId: {
-        color: '#1E2941',
-        fontWeight: '600',
-    },
-    leftMessageContainer: {
-        marginBottom: 15,
+    leftMessageWrapper: {
+        marginBottom: 16,
         alignSelf: 'flex-start', // 왼쪽 정렬
         maxWidth: '75%',
     },
     senderId: {
-        color: '#555',
-        fontSize: 12,
+        color: '#1E2941',
+        fontSize: 11,
         marginBottom: 4,
         marginLeft: 4,
     },
-    messageRowLeft: {
+    messageRow: {
         flexDirection: 'row',
         alignItems: 'flex-end', // 말풍선 밑바닥이랑 시간 정렬
     },
     leftBubble: {
-        backgroundColor: '#F1F3F5', // 회색 말풍선
-        borderRadius: 18,
+        backgroundColor: '#F0F0F0', // 회색 말풍선
+        borderRadius: 12,
         paddingVertical: 10,
-        paddingHorizontal: 15,
+        paddingHorizontal: 16,
+        marginRight: 4
     },
-    rightMessageContainer: {
-        marginBottom: 15,
+    leftMessageText: { 
+        fontSize: 14, 
+        color: 'rgba(0,0,0,0.9)', 
+        lineHeight: 20 
+    },
+    rightMessageWrapper: {
+        marginBottom: 16,
         alignSelf: 'flex-end', // 오른쪽 정렬
         maxWidth: '75%',
         alignItems: 'flex-end',
     },
     senderIdRight: {
-        color: '#555',
-        fontSize: 12,
+        color: '#1E2941',
+        fontSize: 11,
         marginBottom: 4,
         marginRight: 4,
     },
@@ -832,48 +824,47 @@ const styles = StyleSheet.create({
         alignItems: 'flex-end',
     },
     rightBubble: {
-        backgroundColor: '#fff3acff',
-        borderRadius: 18,
+        backgroundColor: '#FFF2CA',
+        borderRadius: 12,
         paddingVertical: 10,
-        paddingHorizontal: 15,
+        paddingHorizontal: 16,
+        marginLeft: 4,
         },
     messageText: {
+        fontSize: 14,
         color: '#1E2941',
+        lineHeight: 20,
+    },
+    rightMessageText: {
+        color: 'rgba(0,0,0,0.9)',
         fontSize: 14,
         lineHeight: 20,
     },
     timeText: {
-        color: '#999',
-        fontSize: 11,
-        marginHorizontal: 4,
+        color: '#828282',
         marginBottom: 0,
     },
 
     // --- Bottom Input Bar (채팅 입력창) ---
     inputWrapper: {
         backgroundColor: 'white',
-        paddingHorizontal: 16,
-        paddingTop: 12,
-        borderTopWidth: 1,
-        borderTopColor: '#F1F3F5',
+        paddingHorizontal: 24,
+        paddingTop: 10,
     },
     inputContainer: {
-        height: 50,
+        height: 48,
         flexDirection: 'row',
         alignItems: 'center',
         borderWidth: 1,
         borderColor: '#1E2941',
         borderRadius: 8,
-        paddingHorizontal: 12,
-    },
-    cardIconBox: {
-        marginRight: 10,
+        paddingHorizontal: 10,
+        backgroundColor: 'white',
     },
     input: {
         flex: 1,
-        height: '100%',
-        color: 'black',
-        fontSize: 15,
+        color: '333',
+        fontSize: 14,
     },
     highlightCircle: {
         position: 'absolute',
@@ -886,6 +877,12 @@ const styles = StyleSheet.create({
         zIndex: 10,
     },
 
+    // Action Buttons (결제 확인, 입금 확인 등)
+    actionButton: { width: '100%', height: 40, backgroundColor: '#2A3F96', borderRadius: 8, justifyContent: 'center', alignItems: 'center' },
+    actionButtonText: { color: 'white', fontSize: 14, fontWeight: '600' },
+    disabledButton: { width: '100%', height: 40, backgroundColor: '#ccc', borderRadius: 8, justifyContent: 'center', alignItems: 'center' },
+    disabledButtonText: { color: '#666', fontSize: 14 },
+
     // --- Common Modal Styles (공통 모달 스타일) ---
     modalOverlay: {
         flex: 1,
@@ -893,297 +890,197 @@ const styles = StyleSheet.create({
         justifyContent: 'center',
         alignItems: 'center',
     },
-    modalBackground: {
-        flex: 1,
-        backgroundColor: 'rgba(0, 0, 0, 0.5)',
-        justifyContent: 'center',
-        alignItems: 'center',
-    },
     modalContainer: {
-        width: '85%',
+        width: 340,
         backgroundColor: 'white',
-        borderRadius: 16,
-        padding: 24,
-        //alignItems: 'center', // 이거 있으면 리스트가 가운데 정렬돼서 레이아웃 깨질 수 있음. 필요하면 개별 적용
+        borderRadius: 12,
+        padding: 25,
+        alignItems: 'center', // 이거 있으면 리스트가 가운데 정렬돼서 레이아웃 깨질 수 있음. 필요하면 개별 적용
         elevation: 5,
-        shadowColor: '#000',
-        shadowOffset: { width: 0, height: 2 },
-        shadowOpacity: 0.25,
-        shadowRadius: 4,
     },
     modalSubtitle: {
         fontSize: 14,
-        color: '#666',
+        color: 'rgba(0,0,0,0.7)',
         textAlign: 'center',
-        marginBottom: 24,
+        marginBottom: 16,
+        lineHeight: 21
     },
     modalTitle: { // 안내 팝업용
         fontSize: 18,
-        fontWeight: 'bold',
+        fontWeight: '500',
         color: '#1E2941',
-        marginBottom: 16,
+        marginBottom: 8,
+        textAlign: 'center',
     },
     modalContent: {
         fontSize: 14,
-        color: '#555',
-        lineHeight: 22,
+        color: 'rgba(0,0,0,0.7)',
         textAlign: 'center',
-        marginBottom: 24,
-    },
-    modalButton: { // 안내 팝업 확인 버튼
-        width: '100%',
-        backgroundColor: '#2A3F96',
-        paddingVertical: 14,
-        borderRadius: 12,
-        alignItems: 'center',
-    },
-    modalButtonText: {
-        color: 'white',
-        fontSize: 16,
-        fontWeight: '600',
-    },
-    modalInputBox: { 
-        backgroundColor: '#f5f5f5',
-        borderRadius: 8,
-        paddingHorizontal: 12,
-        paddingVertical: 10,
-        marginBottom: 20,
-    },
-    confirmButton: { // 결제 모달 확인 버튼
-        backgroundColor: '#2a3f96',
-        borderRadius: 8,
-        paddingVertical: 14,
-        alignItems: 'center',
-        marginTop: 20,
-    },
-    confirmButtonText: {
-        color: 'white',
-        fontSize: 16,
-        fontWeight: '600',
-    },
-    label: {
-        fontSize: 14,
-        fontWeight: 'bold',
-        color: '#333',
-        marginBottom: 8,
-    },
-
-    // --- Payment Input Modal Specific ---
-    segmentContainer: {
-        flexDirection: 'row',
-        marginBottom: 20,
-    },
-    segmentButton: {
-        borderWidth: 1,
-        borderColor: '#ddd',
-        paddingVertical: 8,
-        paddingHorizontal: 16,
-        marginRight: -1,
-    },
-    segmentButtonSelected: {
-        backgroundColor: '#2a3f96',
-        borderColor: '#2a3f96',
-        zIndex: 1,
-    },
-    segmentText: {
-        color: '#333',
-        fontSize: 14,
-    },
-    segmentTextSelected: {
-        color: 'white',
-        fontWeight: 'bold',
-    },
-    textInput: {
-        fontSize: 16,
-        color: '#333',
-    },
-    yellowBox: {
-        backgroundColor: '#FFF8D6',
-        borderRadius: 8,
-        padding: 16,
-    },
-    yellowBoxTitle: {
-        fontSize: 14,
-        fontWeight: 'bold',
-        color: '#555',
-        marginBottom: 4,
-    },
-    yellowBoxText: {
-        fontSize: 14,
-        color: '#333',
-        marginBottom: 2,
-    },
-
-    // --- CheckList Modal Specific ---
-    listContainer: {
-        width: '100%',
-    },
-    listItem: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        justifyContent: 'space-between',
-        backgroundColor: '#fff',
-        paddingVertical: 12,
-        borderBottomWidth: 1,
-        borderBottomColor: '#f0f0f0',
-    },
-    memberName: {
-        fontSize: 16,
-        fontWeight: 'bold',
-        color: '#333',
-        marginRight: 8,
-    },
-    memberId: {
-        fontSize: 14,
-        color: '#333',
-        marginRight: 8,
-    },
-    imageIconPlaceholder: {
-        width: 20,
-        height: 20,
-        borderWidth: 1,
-        borderColor: '#ccc',
-        borderRadius: 4,
-        justifyContent: 'center',
-        alignItems: 'center',
-        marginRight: 10,
-    },
-    checkButton: {
-        paddingVertical: 6,
-        paddingHorizontal: 12,
-        borderRadius: 20,
-        borderWidth: 1,
-    },
-    checkButtonInactive: {
-        borderColor: '#ccc',
-        backgroundColor: 'white',
-    },
-    checkButtonActive: {
-        borderColor: '#2a3f96',
-        backgroundColor: '#2a3f96',
-    },
-    checkButtonText: {
-        fontSize: 12,
-        fontWeight: '600',
-    },
-    checkButtonTextInactive: {
-        color: '#333',
-    },
-    checkButtonTextActive: {
-        color: 'white',
-    },
-
-    // --- Chat 5 Styles (Upload & Status) ---
-    uploadBox: {
-        width: '100%',
-        aspectRatio: 1, // 정사각형 느낌 (가로세로 비율 1:1)
-        backgroundColor: '#F5F6F8', // 아주 연한 회색 (사진 참고)
-        borderRadius: 8,
-        justifyContent: 'center',
-        alignItems: 'center',
         marginBottom: 20,
     },
     modalContentText: {
         fontSize: 16,
         color: '#333',
-        textAlign: 'center', // 가운데 정렬
-        marginBottom: 4,     // 줄 간격 살짝
-    },
-
-    // --- Menu Style (사이드 메뉴) ---
-    menuOverlay: {
-        flex: 1,
-        backgroundColor: 'rgba(0, 0, 0, 0.5)', // 반투명 배경
-        flexDirection: 'row',
-        justifyContent: 'flex-end', // 오른쪽 정렬
-    },
-    menuContainer: {
-        width: '80%', // 화면의 80% 차지
-        height: '100%',
-        backgroundColor: '#F5F6F8', // 연한 회색 배경
-        padding: 20,
-        paddingTop: Platform.OS === 'ios' ? 50 : 20, // 노치 대응
-    },
-    menuHeader: {
-        alignItems: 'flex-end',
-        marginBottom: 20,
-    },
-    menuTitleContainer: {
-        marginBottom: 20,
-    },
-    menuTitle: {
-        fontSize: 18,
-        fontWeight: 'bold',
-        color: '#333',
-    },
-    menuSubtitle: {
-        fontSize: 14,
-        color: '#666',
-    },
-    menuList: {
-        flex: 1,
-    },
-    // 멤버 카드 스타일
-    memberCard: {
-        backgroundColor: 'white',
-        borderRadius: 12,
-        padding: 16,
-        marginBottom: 12,
-        shadowColor: "#000",
-        shadowOffset: { width: 0, height: 1 },
-        shadowOpacity: 0.1,
-        shadowRadius: 2,
-        elevation: 2,
-    },
-    memberInfoTop: {
-        flexDirection: 'row',
-        justifyContent: 'space-between',
-        alignItems: 'center',
+        textAlign: 'center',
         marginBottom: 4,
     },
-    memberCardId: {
-        fontSize: 16,
-        color: '#333',
-        fontWeight: '500',
-    },
-    memberCardName: {
-        fontSize: 14,
-        color: '#333',
-        marginBottom: 8,
-    },
-    memberCardTime: {
-        fontSize: 12,
-        color: '#888',
-    },
-    // 상태 뱃지 (참여중/대기중)
-    statusBadge: {
-        paddingVertical: 4,
-        paddingHorizontal: 10,
+    confirmButton: {
+        width: '100%',
+        backgroundColor: '#2A3F96',
         borderRadius: 8,
+        paddingVertical: 10,
+        alignItems: 'center',
     },
-    statusText: {
-        fontSize: 12,
-        fontWeight: 'bold',
-    },
-    // 하단 안내사항
-    menuFooter: {
-        marginTop: 20,
-        paddingTop: 20,
-        borderTopWidth: 1,
-        borderTopColor: '#ddd',
-    },
-    footerTitle: {
+    confirmButtonText: {
+        color: 'white',
         fontSize: 14,
-        color: '#555',
-        marginBottom: 8,
-        fontWeight: '600',
+        fontWeight: '400',
     },
-    footerText: {
-        fontSize: 13,
-        color: '#666',
-        lineHeight: 20,
+
+    // --- Modal Specifics (Inputs, Segments, CheckLists) ---
+    section: { 
+        width: '100%', 
+        marginBottom: 16 
+    },
+    label: { 
+        fontSize: 14, 
+        fontWeight: '600', 
+        color: '#0A0A0A', 
+        marginBottom: 8 
+    },
+    segmentContainer: {
+        flexDirection: 'row',
+        width: '100%', 
+        height: 36,
+    },
+    segmentButton: {
+        flex: 1,
+        justifyContent: 'center',
+        alignItems: 'center',
+        borderColor: '#CDCDCD',
+        marginLeft: -1,
+    },
+    segmentButtonSelected: {
+        backgroundColor: '#2A3F96',
+        borderColor: '#2A3F96',
+        zIndex: 1,
+    },
+    segmentUnselected: { 
+        backgroundColor: 'white' 
+    },
+    segmentText: {
+        color: '#400',
+        fontSize: 14,
+    },
+    textInput: {
+        fontSize: 16,
+        color: '#717182',
+        height: 36,
+    },
+    errorText: { 
+        color: '#FF2121', 
+        fontSize: 10, 
+        marginTop: 4, 
+        marginLeft: 4, 
+        fontWeight: '400' 
+    },
+    inputBox: { 
+        width: '100%', 
+        backgroundColor: '#F3F3F5', 
+        borderRadius: 8, 
+        paddingHorizontal: 12, 
+        paddingVertical: 4 
+    },
+    yellowBox: {
+        width: '100%',
+        backgroundColor: '#FFF2CA',
+        borderRadius: 8,
+        padding: 16,
+        marginBottom: 20
+    },
+    yellowTitle: {
+        fontSize: 16,
+        fontWeight: '600',
+        color: 'rgba(0,0,0,0.6)',
+        marginBottom: 4,
+    },
+    yellowText: {
+        fontSize: 16,
+        fontWeight: '400',
+        color: '#1E2941',
         marginBottom: 2,
     },
+    checkListItem: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'space-between',
+        backgroundColor: '#F3F3F5',
+        borderRadius: 8,
+        padding: 12,
+        marginBottom: 10,
+        width: '100%',
+    },
+    checkName: {
+        fontSize: 14,
+        fontWeight: '600',
+        color: '#0A0A0A',
+    },
+    checkId: {
+        fontSize: 14,
+        fontWeight: '600',
+        color: '#0A0A0A',
+    },
+    checkButton: {
+        paddingVertical: 6,
+        paddingHorizontal: 12,
+        borderRadius: 8,
+        borderWidth: 1,
+    },
+    checkBtnInactive: {
+        borderColor: '#CDCDCD',
+        backgroundColor: 'transparent',
+    },
+    checkBtnActive: {
+        borderColor: '#2A3F96',
+        backgroundColor: '#2A3F96',
+    },
+    checkBtnText: {
+        fontSize: 11,
+        fontWeight: '400',
+    },
+
+    // --- Chat 5 Styles (Upload & Status) ---
+    uploadBox: {
+        width: 290,
+        height: 282,
+        backgroundColor: '#F3F3F5',
+        borderRadius: 8,
+        justifyContent: 'center',
+        alignItems: 'center',
+        marginBottom: 20,
+    },
+
+    // --- Side Menu (Drawer) ---
+    backdrop: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(0,0,0,0.5)', zIndex: 1 },
+    drawer: { position: 'absolute', right: 0, top: 0, bottom: 0, width: '80%', backgroundColor: '#F5F6F8', zIndex: 2, paddingHorizontal: 16 },
+    drawerHeader: { marginTop: 45, marginBottom: 20 },
+    drawerTitle: { fontSize: 16, fontWeight: 'bold', color: '#1E2941', marginLeft: 8 },
+    drawerSubtitle: { fontSize: 14, color: 'rgba(0,0,0,0.6)', marginTop: 4 },
+    closeButton: { position: 'absolute', right: 0, top: 0 },
+    
+    // User Card inside Drawer
+    userCard: { backgroundColor: 'white', borderRadius: 12, padding: 16, marginBottom: 12, shadowColor: "#000", shadowOpacity: 0.1, shadowOffset: { width: 0, height: 1 }, elevation: 2 },
+    userCardTop: { flexDirection: 'row', justifyContent: 'space-between', marginBottom: 4 },
+    userCardId: { fontSize: 16, fontWeight: '600', color: '#1E2941' },
+    userCardName: { fontSize: 14, color: '#555', marginTop: 4 },
+    statusBadge: { paddingHorizontal: 10, paddingVertical: 4, borderRadius: 8, justifyContent:'center' },
+    statusText: { fontSize: 12, fontWeight: 'bold' },
+    profilePlaceholder: { width: 22, height: 22, backgroundColor: '#ccc', borderRadius: 11, position: 'absolute', left: 65, top: 44 },
+    joinTime: { fontSize: 12, color: '#888', marginTop: 20 },
+    
+    drawerFooter: { marginTop: 20, paddingTop: 20, borderTopWidth: 1, borderTopColor: '#ddd', marginBottom: 40 },
+    footerTitle: { fontSize: 14, color: '#555', marginBottom: 8, fontWeight: '600' },
+    footerText: { fontSize: 13, color: '#666', lineHeight: 20, marginBottom: 2 },
 
     // --- Dev Buttons ---
     devButtonContainer: {
@@ -1201,5 +1098,21 @@ const styles = StyleSheet.create({
     devButtonText: {
         color: 'white',
         fontWeight: 'bold',
+    },
+
+    // 2. Missing 'cardIconBox'
+    cardIconBox: {
+        marginRight: 8,
+        justifyContent: 'center',
+        height: '100%',
+    },
+
+    // 3. Missing 'menuFooter'
+    menuFooter: {
+        marginTop: 20,
+        paddingTop: 20,
+        borderTopWidth: 1,
+        borderTopColor: '#ddd',
+        marginBottom: 40,
     },
 });

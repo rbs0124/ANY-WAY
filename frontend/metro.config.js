@@ -2,17 +2,21 @@
 
 const { getDefaultConfig } = require("expo/metro-config");
 
-const config = getDefaultConfig(__dirname);
+module.exports = (() => {
+  const config = getDefaultConfig(__dirname);
 
-// SVG 설정을 추가합니다.
-config.transformer = {
-  ...config.transformer,
+  const { transformer, resolver } = config;
+
+  // SVG 설정을 추가합니다.
+  config.transformer = {
+  ...transformer,
   babelTransformerPath: require.resolve("react-native-svg-transformer"),
-};
-config.resolver = {
-  ...config.resolver,
-  assetExts: config.resolver.assetExts.filter((ext) => ext !== "svg"),
-  sourceExts: [...config.resolver.sourceExts, "svg"],
-};
+  };
 
-module.exports = config;
+  config.resolver = {
+    ...resolver,
+    assetExts: config.resolver.assetExts.filter((ext) => ext !== "svg"),
+    sourceExts: [...config.resolver.sourceExts, "svg"],
+  };
+  return config;
+})();

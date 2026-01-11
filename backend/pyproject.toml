@@ -1,0 +1,116 @@
+[project]
+name = "backend"
+version = "0.1.0"
+description = "ANY-WAY backend"
+readme = "README.md"
+requires-python = ">=3.13"
+
+
+# 런타임 의존성(핵심)
+
+dependencies = [
+    "django==5.2.7",
+    "djangorestframework==3.15.2",
+    "djangorestframework-simplejwt==5.3.1",
+    "drf-spectacular==0.27.2",
+    "django-cors-headers==4.4.0",
+    "django-cleanup==8.0.0",
+    "pillow==11.0.0",
+    "python-dotenv==1.0.1",
+]
+
+
+
+# 선택 의존성 그룹(uv 사용법: `uv sync --extra group` 또는 `uv pip install .[group]`)
+
+
+[project.optional-dependencies]
+# Local/dev tooling, linters, formatters, coverage
+dev = [
+    "black==24.10.0",
+    "ruff==0.6.9",
+    "pyright==1.1.389",
+    "flake8==7.1.1",
+    "isort==5.13.2",
+    "coverage==7.6.7",
+    "django-debug-toolbar==4.4.6",
+]
+
+
+# PostgreSQL 드라이버(psycopg3)
+
+postgres = [
+    "psycopg[binary]>=3.2.4",
+]
+
+
+# 캐싱(Redis) - 캐시/세션/백엔드용
+
+redis = [
+    "django-redis==5.4.0",
+    "redis==5.2.0",
+]
+
+
+# 작업 큐(Celery) + Redis 브로커/백엔드
+
+celery = [
+    "celery==5.4.0",
+    "redis==5.2.0",
+]
+
+
+# 객체 스토리지(예: S3)
+
+aws = [
+    "django-storages==1.14.4",
+    "boto3==1.35.80",
+]
+
+
+# 이메일 통합
+
+email = [
+    "django-anymail==12.0.0",
+]
+gmail = [
+    "google-auth",
+    "google-api-python-client",
+]
+
+
+# 프로덕션 서버/런타임 도구
+
+prod = [
+    "gunicorn==23.0.0",
+]
+
+
+# 관측/모니터링
+
+sentry = [
+    "sentry-sdk==2.19.2",
+]
+
+
+# 통합에 필요할 때 사용할 범용 HTTP 클라이언트
+
+http = [
+    "requests==2.32.3",
+]
+
+
+[tool.ruff]
+
+# Black 기본 스타일과 맞춤(줄 길이 기준 일치)
+# ruff 실행: `uv run ruff check .` / 포매팅: `uv run ruff format .` · pyright: `uv run pyright` (dev extra 설치 필요)
+line-length = 88
+# 프로젝트에서 사용하는 Python 버전 지정 (ruff 규칙/파서 대상)
+target-version = "py311"
+# 린트에서 제외할 공통 디렉터리
+exclude = ["build", "dist", ".venv", "__pycache__", "env", ".eggs"]
+
+
+[tool.ruff.per-file-ignores]
+# Ignore unused import / re-export errors and some line-length issues in Django migrations
+"**/migrations/*.py" = ["F401", "F403", "E501"]

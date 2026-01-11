@@ -1,9 +1,14 @@
-//import { Redirect } from "expo-router";
-
 import { router } from "expo-router";
 import { useState } from "react";
 import {
-    StyleSheet
+  KeyboardAvoidingView,
+  Platform,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  TouchableOpacity,
+  View
 } from "react-native";
 
 export default function LoginScreen() {
@@ -13,13 +18,103 @@ export default function LoginScreen() {
   const [autoLogin, setAutoLogin] = useState(false);
 
   const handleLogin = () => {
-    router.replace("/(tabs)");
+    // router.replace("/(tabs)");
+    router.push("/chat");// 채팅방 테스트를 위해 이동
   };
   const handleSignup = () => router.push("/register");
   const handleFindPassword = () => console.log("비번 찾기");
 
-// [테스트용] 주석 풀면 로그인 없이 바로 채팅방으로 이동(chat기능 테스트 시 필요해서 만듦)
-// return <Redirect href="/chat" />;
+  return (
+        <View style={styles.container}>
+            {/* 상단 섹션 (로고 영역) */}
+            <View style={styles.topSection}>
+                <View style={styles.logoContainer}>
+                    <View style={styles.logoWrapper}>
+                        {/* 로고 이미지가 들어갈 자리 (빈 박스로 표시) */}
+                        <View style={{ width: '100%', height: '100%', backgroundColor: 'rgba(255,255,255,0.2)', borderRadius: 20 }} />
+                    </View>
+                </View>
+            </View>
+
+            {/* 하단 섹션 (입력 폼 영역) */}
+            <View style={styles.bottomSection}>
+                <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : "height"} style={styles.keyboardAvoidingContainer}>
+                    <ScrollView contentContainerStyle={styles.contentContainer}>
+                        
+                        <View style={styles.loginForm}>
+                            <View style={styles.titleContainer}>
+                                <Text style={styles.title}>로그인</Text>
+                            </View>
+
+                            {/* 이메일 입력창 */}
+                            <View style={styles.inputContainer}>
+                                <TextInput 
+                                    style={styles.input}
+                                    placeholder="이메일"
+                                    value={email}
+                                    onChangeText={setEmail}
+                                    autoCapitalize="none"
+                                />
+                            </View>
+
+                            {/* 비밀번호 입력창 */}
+                            <View style={styles.inputContainer}>
+                                <View style={styles.inputWrapper}>
+                                    <TextInput 
+                                        style={[styles.input, styles.passwordInput]}
+                                        placeholder="비밀번호"
+                                        secureTextEntry={!showPassword}
+                                        value={password}
+                                        onChangeText={setPassword}
+                                    />
+                                    {/* 눈 모양 아이콘 자리 (텍스트로 대체) */}
+                                    <TouchableOpacity style={styles.passwordToggle} onPress={() => setShowPassword(!showPassword)}>
+                                        <Text style={{fontSize: 12, color: '#888'}}>{showPassword ? "숨김" : "보기"}</Text>
+                                    </TouchableOpacity>
+                                </View>
+                            </View>
+
+                            {/* 로그인 버튼 */}
+                            <TouchableOpacity style={styles.loginButton} onPress={handleLogin}>
+                                <Text style={styles.loginButtonText}>로그인</Text>
+                            </TouchableOpacity>
+
+                            {/* 회원가입 버튼 */}
+                            <View style={styles.signupSection}>
+                                <TouchableOpacity onPress={handleSignup}>
+                                    <Text style={styles.signupText}>계정이 없으신가요? <Text style={styles.signupTextBold}>회원가입</Text></Text>
+                                </TouchableOpacity>
+                            </View>
+
+                            {/* [개발자용 임시 버튼]  */}
+                            <View style={{ marginTop: 30, alignItems: 'center', borderTopWidth: 1, borderColor: '#eee', paddingTop: 20, width: '100%' }}>
+                                <Text style={{ fontSize: 12, color: '#FF5722', fontWeight: 'bold', marginBottom: 5 }}>
+                                    ⚠️ 개발자 테스트용 (삭제 예정)
+                                </Text>
+                                <TouchableOpacity 
+                                    onPress={() => router.push("/chat")}
+                                    style={{ 
+                                        backgroundColor: '#FFF3E0', 
+                                        borderColor: '#FF5722', 
+                                        borderWidth: 2, 
+                                        borderStyle: 'dashed',
+                                        paddingHorizontal: 24, 
+                                        paddingVertical: 12, 
+                                        borderRadius: 8,
+                                    }}
+                                >
+                                    <Text style={{ color: '#FF5722', fontWeight: 'bold' }}>
+                                        채팅방 바로가기
+                                    </Text>
+                                </TouchableOpacity>
+                            </View>
+
+                          </View>
+                    </ScrollView>
+                </KeyboardAvoidingView>
+            </View>
+        </View>
+    );
 }
 
 const styles = StyleSheet.create({

@@ -1,5 +1,5 @@
 import { StatusBar } from "expo-status-bar";
-import React, { useRef, useState } from "react";
+import React, { useRef, useState, useEffect } from "react";
 import { Image } from "expo-image";
 import {
   Animated,
@@ -279,6 +279,30 @@ export default function TabIndexScreen() {
   const [minute, setMinute] = useState(getCurrentMinute());
   const [recruitCount, setRecruitCount] = useState(4);
 
+  const animationValue = useRef(new Animated.Value(0)).current;
+
+  useEffect(() => {
+    if (modalVisible) {
+      animationValue.setValue(0);
+      Animated.spring(animationValue, {
+        toValue: 1,
+        friction: 5,
+        tension: 40,
+        useNativeDriver: true,
+      }).start();
+    }
+  }, [modalVisible]);
+
+  const closeModalAnimated = () => {
+    Animated.timing(animationValue, {
+      toValue: 0,
+      duration: 200,
+      useNativeDriver: true,
+    }).start(() => {
+      setModalVisible(false);
+    });
+  };
+
   const handleTimeChange = (text: string, type: "hour" | "minute") => {
     const numericText = text.replace(/[^0-9]/g, "");
 
@@ -415,17 +439,32 @@ export default function TabIndexScreen() {
         </Pressable>
       </View>
       <Modal
-        animationType="fade"
+        animationType="none"
         transparent={true}
         visible={modalVisible}
-        onRequestClose={() => setModalVisible(false)}
+        onRequestClose={closeModalAnimated}
       >
         <View style={styles.modalOverlay}>
-          <View style={styles.popupContainer}>
+          <Animated.View
+            style={[
+              styles.popupContainer,
+              {
+                opacity: animationValue, // 투명도 0 -> 1
+                transform: [
+                  {
+                    scale: animationValue.interpolate({
+                      inputRange: [0, 1],
+                      outputRange: [0.8, 1], // 0.8배 크기에서 1배로 커짐
+                    }),
+                  },
+                ],
+              },
+            ]}
+          >
             <Pressable
               style={styles.closeIconButton}
-              onPress={() => setModalVisible(false)}
-              hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }} // 터치 영역 확장
+              onPress={() => closeModalAnimated()}
+              hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
             >
               <Ionicons name="close" size={24} color="black" />
             </Pressable>
@@ -566,13 +605,13 @@ export default function TabIndexScreen() {
                 onPress={() => {
                   // 여기에 등록 API 호출 로직 추가
                   console.log(`등록: ${recruitCount}명`);
-                  setModalVisible(false);
+                  closeModalAnimated();
                 }}
               >
                 <Text style={styles.submitButtonText}>공고 등록하기</Text>
               </Pressable>
             </View>
-          </View>
+          </Animated.View>
         </View>
       </Modal>
     </SafeAreaView>
@@ -727,15 +766,20 @@ const styles = StyleSheet.create({
   },
   fab: {
     width: "12%",
-    height: "12%",
+    aspectRatio: 1,
+    borderRadius: 100,
     position: "absolute",
     bottom: "16%",
     right: "6%",
-    shadowColor: "rgba(0, 0, 0, 0.25)",
-    shadowOffset: { width: 0, height: 4 },
-    shadowRadius: 4,
-    shadowOpacity: 1,
+    backgroundColor: "#E0E0E0",
     zIndex: 999,
+    shadowColor: "#000",
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.3,
+    shadowRadius: 4,
+    elevation: 5,
+    justifyContent: "center",
+    alignItems: "center",
   },
   textInputContainer: {
     flex: 1,

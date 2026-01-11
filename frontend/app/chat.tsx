@@ -182,32 +182,51 @@ export default function ChatScreen() {
         }).start();
     }, [isMenuOpen]);
 
+    const handleSendTest = () => {
+        // 테스트용: 전송 누르면 1초 뒤 도착 팝업 뜨게
+        setTimeout(() => setArrivalModalVisible(true), 1000);
+    };
+
+    const handleParticipantButton = () => {
+        // 참여자용: 입금 확인/업로드 버튼
+        if(!AM_I_PAYER && !isDepositRequestReceived) setIsDepositRequestReceived(true);
+        setUploadModalVisible(true);
+    };
+    
+    // 아직 내용 없는 함수들 (에러 방지용)
+    const handleArrivalConfirm = () => { console.log("도착 확인"); setArrivalModalVisible(false); setIsArrivalConfirmed(true); if(AM_I_PAYER) setPaymentInputVisible(true); };
+    const handlePaymentSubmit = () => { console.log("결제 제출"); setPaymentInputVisible(false); setIsPriceSet(true); };
+    const togglePaymentConfirm = (id: number) => { console.log("입금 토글", id); };
+    const handleChecklistSubmit = () => { console.log("체크리스트 제출"); setCheckListVisible(false); };
+    const handleUploadSubmit = () => { console.log("업로드 제출"); setUploadModalVisible(false); setWaitingConfirmModalVisible(true); };
+
 
     // ====================================================
     // 4. 화면 렌더링 (Render)
     // ====================================================
     return (
-        <View style={styles.fullContainer}>
+        <View style={styles.container}>
             <StatusBar barStyle="light-content" backgroundColor="transparent" translucent={true} />
             
             {/* [Header] 상단 네비게이션 */}
             <View style={[styles.header, { paddingTop: insets.top }]}>
                 <TouchableOpacity onPress={() => router.back()} style={styles.iconButton}>
-                    <Ionicons name="arrow-back" size={26} color="white" />
+                    <Ionicons name="arrow-back" size={24} color="white" />
                 </TouchableOpacity>
                 <Text style={styles.headerTitle}>
                     출발시간 [{departureTime}] | 남은시간 [{remainingTime}]
                 </Text>
                 <TouchableOpacity 
                     style={styles.iconButton}
-                    onPress={() => setMenuVisible(true)}
+                    onPress={() => setIsMenuOpen(true)}
                 >
-                    <Ionicons name="menu" size={30} color="white" />
+                    <Ionicons name="menu" size={24} color="white" />
                 </TouchableOpacity>
             </View>
 
             {/* [Body] 채팅 메시지 리스트 */}
             <ScrollView 
+                ref={scrollViewRef}
                 style={styles.chatContainer}
                 contentContainerStyle={styles.scrollContent}
             >
@@ -222,22 +241,30 @@ export default function ChatScreen() {
 
                 {/* 메시지 리스트 렌더링 (map 함수로 종류별 분기 처리) */}
                 {messages.map((msg) => {
-                    // 1. 시스템 메시지 (입장 알림)
-                    if (msg.type === 'system') {
+                    // 1. 안내 문구 (회색 박스)
+                    if (msg.type === 'system_notice') {
+                        return (
+                            <View key={msg.id} style={styles.noticeBox}>
+                                <Text style={styles.noticeText}>{msg.content}</Text>
+                            </View>
+                        );
+                    }
+                    // 2. 입장 알림
+                    if (msg.type === 'system_entry') {
                         return (
                             <View key={msg.id} style={styles.systemMessagePill}>
                                 <Text style={styles.systemMessageText}>
-                                    <Text style={styles.userId}>{msg.content}</Text>
-                                    님이 입장하셨습니다
+                                    <Text style={{fontWeight: '600', color: '#1E2941'}}>{msg.content}</Text>님이 입장하셨습니다
                                 </Text>
                             </View>
                         );
                     }
-                    else if (msg.type === 'user_left') {
+                    // 3. 상대방 말풍선 (왼쪽)
+                    if (msg.type === 'user_left') {
                         return (
-                            <View key={msg.id} style={styles.leftMessageContainer}>
+                            <View key={msg.id} style={styles.leftMessageWrapper}>
                                 <Text style={styles.senderId}>{msg.userId}</Text>
-                                <View style={styles.messageRowLeft}>
+                                <View style={styles.messageRow}>
                                     <View style={styles.leftBubble}>
                                         <Text style={styles.messageText}>{msg.content}</Text>
                                     </View>
@@ -245,8 +272,9 @@ export default function ChatScreen() {
                                 </View>
                             </View>
                         );
-                    } 
-                    else if (msg.type === 'user_right') {
+                    }
+                    // 4. 내 말풍선 (오른쪽)
+                    if (msg.type === 'user_right') {
                         return (
                             <View key={msg.id} style={styles.rightMessageContainer}>
                                 <Text style={styles.senderIdRight}>{msg.userId}</Text>
@@ -263,24 +291,48 @@ export default function ChatScreen() {
                 })}
             </ScrollView>
 
-            {/* [Footer] 하단 메시지 입력창 */}
+            {/* [Footer] 하단 메시지 입력창 & 액션 버튼 */}
             <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-                <View style={[styles.inputWrapper, { paddingBottom: insets.bottom + 12 }]}>
+                <View style={[styles.inputWrapper, { paddingBottom: insets.bottom + 10 }]}>
+
+                    {/* (도착 후) 상황별 액션 버튼 영역 */}
+                    {isArrivalConfirmed && (
+                        <View style={{marginBottom: 10}}>
+                            {AM_I_PAYER ? (
+                                // [방장] 결제 금액 설정 후 -> 체크리스트 버튼 표시
+                                isPriceSet ? (
+                                    <TouchableOpacity style={styles.actionButton} onPress={() => setCheckListVisible(true)}>
+                                        <Text style={styles.actionButtonText}>결제 확인 (체크리스트)</Text>
+                                    </TouchableOpacity>
+                                ) : null
+                            ) : (
+                                // [참여자] 방장이 금액 올리면 -> 입금 확인 버튼 활성화
+                                <TouchableOpacity 
+                                    style={[styles.actionButton, !isDepositRequestReceived && {backgroundColor:'#ccc'}]} 
+                                    onPress={handleParticipantButton}
+                                    disabled={!isDepositRequestReceived}
+                                >
+                                    <Text style={styles.actionButtonText}>입금 확인 (캡처 업로드)</Text>
+                                </TouchableOpacity>
+                            )}
+                        </View>
+                    )}
+
+                    {/* 메시지 입력창 */}
                     <View style={styles.inputContainer}>
                         {/* 도착 팝업 활성화 시 강조 효과 */}
-                        {isArrivalModalVisible && <View style={styles.highlightCircle} />}  
+                        {isArrivalModalVisible && <View style={styles.highlightCircle} />}
                         
                         <View style={styles.cardIconBox}>
-                            <Ionicons name="card-outline" size={22} color="#2A3F96" />
+                            <Ionicons name="card-outline" size={24} color="#1E2941" style={{marginRight: 8}} />
                         </View>
                         <TextInput
                             style={styles.input}
                             placeholder="메시지 입력"
                             placeholderTextColor="#828282"
                         />
-                        
-                        <TouchableOpacity>
-                             <Ionicons name="arrow-forward" size={26} color="#1E2941" />
+                        <TouchableOpacity onPress={handleSendTest}>
+                             <Ionicons name="arrow-forward" size={24} color="#1E2941" />
                         </TouchableOpacity>
                     </View>
                 </View>

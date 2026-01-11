@@ -317,8 +317,12 @@ class ResendCodeView(APIView):
 
 class ConfirmPasswordView(APIView):
     def post(self, request):
+        print("\n=== [ConfirmPassword Debug] ===")
+        print(f"Request Data: {request.data}")
+
         serializer = ConfirmPasswordSerializer(data=request.data)
         if not serializer.is_valid():
+            print(f"Serializer Errors: {serializer.errors}")
             return Response(
                 {"detail": "비밀번호 조건을 확인해주세요"},
                 status=status.HTTP_400_BAD_REQUEST,
@@ -327,6 +331,9 @@ class ConfirmPasswordView(APIView):
         data = cast(Dict[str, Any], serializer.validated_data)
         email = data["email"]
         new_password = data["new_password"]
+
+        print(f"Target Email: {email}")
+        print(f"New Password: {new_password}")
 
         if not _is_valid_school_email(email):
             return Response(
@@ -337,6 +344,7 @@ class ConfirmPasswordView(APIView):
         try:
             user = User.objects.get(email__iexact=email)
         except User.DoesNotExist:
+            print("User not found")
             return Response(
                 {"detail": "비밀번호 재설정에 실패했습니다."},
                 status=status.HTTP_400_BAD_REQUEST,
@@ -348,6 +356,14 @@ class ConfirmPasswordView(APIView):
             .first()
         )
         if not prc or prc.is_expired(CODE_EXPIRY_MINUTES):
+            print("Valid PasswordResetCode not found or expired")
+            if prc:
+                print(
+                    f"Found PRC: {prc}, Expired: {prc.is_expired(CODE_EXPIRY_MINUTES)}"
+                )
+            else:
+                print("No verified/unused PRC found.")
+
             return Response(
                 {"detail": "인증코드가 올바르지 않거나 만료되었습니다."},
                 status=status.HTTP_400_BAD_REQUEST,
@@ -355,6 +371,7 @@ class ConfirmPasswordView(APIView):
 
         user.set_password(new_password)
         user.save()
+        print(f"Password updated successfully for {user.email}")
 
         prc.used = True
         prc.verified = False
@@ -385,6 +402,11 @@ class EmailTokenObtainPairSerializer(TokenObtainPairSerializer):
         email = attrs.get("email")
         password = attrs.get("password")
 
+        # [DEBUG] 로그인 디버깅
+        print("\n=== [Login Debug] ===")
+        print(f"Input Email: '{email}'")
+        print(f"Input Password: '{password}'")
+
         if email is None or password is None:
             raise serializers.ValidationError(
                 {"detail": "이메일과 비밀번호를 모두 입력해주세요."}
@@ -392,12 +414,21 @@ class EmailTokenObtainPairSerializer(TokenObtainPairSerializer):
 
         try:
             user = User.objects.get(email__iexact=email)
+            print(f"User Found: {user} (pk={user.pk})")
+            print(f"Is Active: {user.is_active}")
+
+            # 비밀번호 확인 로직 분리 (디버깅용)
+            is_pw_match = user.check_password(password)
+            print(f"Password Match: {is_pw_match}")
+
         except User.DoesNotExist:
+            print("!!! User Not Found !!!")
             raise serializers.ValidationError(
                 {"detail": "No active account found with the given credentials"}
             )
 
-        if not user.check_password(password) or not user.is_active:
+        if not is_pw_match or not user.is_active:
+            print("!!! Authentication Failed (PW mismatch or Inactive) !!!")
             raise serializers.ValidationError(
                 {"detail": "No active account found with the given credentials"}
             )
@@ -436,9 +467,9 @@ class AccountDeleteView(APIView):
         try:
             user.is_active = False
             user.set_unusable_password()
-            user.email = (
-                f"deleted+{user.pk}+{int(timezone.now().timestamp())}@deleted.local"
-            )
+            unique_suffix = f"{user.pk}_{int(timezone.now().timestamp())}"
+            user.email = f"deleted+{unique_suffix}@deleted.local"
+            user.nickname = f"deleted_{unique_suffix}"[:50]  # nickname unique 제약 해결
             try:
                 user.username = user.email
             except Exception:
@@ -456,12 +487,14 @@ class AccountDeleteView(APIView):
 # --- 사용자 설정 관련 뷰 ---------------------------------------------------
 class LogoutView(APIView):
     """로그아웃 API"""
+
     def post(self, request):
         return Response({"message": "로그아웃 되었습니다."}, status=status.HTTP_200_OK)
 
 
 class WithdrawView(APIView):
     """회원 탈퇴 API"""
+
     permission_classes = [IsAuthenticated]
 
     def delete(self, request):
@@ -469,7 +502,8 @@ class WithdrawView(APIView):
 
         if not password:
             return Response(
-                {"error": "비밀번호를 입력해주세요."}, status=status.HTTP_400_BAD_REQUEST
+                {"error": "비밀번호를 입력해주세요."},
+                status=status.HTTP_400_BAD_REQUEST,
             )
 
         user = request.user
@@ -483,9 +517,9 @@ class WithdrawView(APIView):
         try:
             user.is_active = False
             user.set_unusable_password()
-            user.email = (
-                f"deleted+{user.pk}+{int(timezone.now().timestamp())}@deleted.local"
-            )
+            unique_suffix = f"{user.pk}_{int(timezone.now().timestamp())}"
+            user.email = f"deleted+{unique_suffix}@deleted.local"
+            user.nickname = f"deleted_{unique_suffix}"[:50]  # nickname unique 제약 해결
             try:
                 user.username = user.email
             except Exception:
@@ -503,26 +537,32 @@ class WithdrawView(APIView):
 
 class UpdateAccountView(APIView):
     """계좌 정보 변경 API"""
+
     permission_classes = [IsAuthenticated]
 
     def patch(self, request):
         new_account = request.data.get("account_number")
         if not new_account:
             return Response(
-                {"error": "새 계좌번호를 입력해주세요."}, status=status.HTTP_400_BAD_REQUEST
+                {"error": "새 계좌번호를 입력해주세요."},
+                status=status.HTTP_400_BAD_REQUEST,
             )
 
         user = request.user
         user.account_number = new_account
         user.save()
         return Response(
-            {"message": "계좌번호가 변경되었습니다.", "account_number": user.account_number},
+            {
+                "message": "계좌번호가 변경되었습니다.",
+                "account_number": user.account_number,
+            },
             status=status.HTTP_200_OK,
         )
 
 
 class UpdatePushSettingsView(APIView):
     """푸시 알림 설정 변경 API"""
+
     permission_classes = [IsAuthenticated]
 
     def patch(self, request):

@@ -33,6 +33,7 @@ interface PartyItem {
   author: string;
   timestamp: string;
   isUrgent?: boolean;
+  isMyPost?: boolean;
 }
 
 const MOCK_DATA: PartyItem[] = [
@@ -44,6 +45,7 @@ const MOCK_DATA: PartyItem[] = [
     author: "2025학번",
     timestamp: "7분전",
     isUrgent: false,
+    isMyPost: true,
   },
   {
     id: "2",
@@ -53,6 +55,7 @@ const MOCK_DATA: PartyItem[] = [
     author: "2025학번",
     timestamp: "7분전",
     isUrgent: false,
+    isMyPost: false,
   },
   {
     id: "3",
@@ -62,6 +65,7 @@ const MOCK_DATA: PartyItem[] = [
     author: "2025학번",
     timestamp: "7분전",
     isUrgent: false,
+    isMyPost: false,
   },
   {
     id: "4",
@@ -71,6 +75,7 @@ const MOCK_DATA: PartyItem[] = [
     author: "2025학번",
     timestamp: "7분전",
     isUrgent: false,
+    isMyPost: false,
   },
 ];
 
@@ -107,31 +112,46 @@ const PartyCard = () => (
 
 // 2. 상세 리스트용 세로 카드
 const PartyDetailCard = ({ item }: { item: PartyItem }) => (
-  <View style={[styles.detailCard, item.isUrgent && styles.urgentCard]}>
-    <View style={styles.timeContainer}>
-      <Text style={styles.timeText}>{item.time}</Text>
-    </View>
-    <View style={styles.infoContainer}>
-      <View style={styles.recruitmentRow}>
-        <Image
-          source={require("../../assets/images/icon_person.png")}
-          style={styles.smallIcon}
-          cachePolicy="disk"
-        />
-        <Text style={styles.label}>모집 : </Text>
-        <Text style={styles.countText}>
-          {item.currentParticipants}/{item.maxParticipants}
-        </Text>
+  <View style={styles.cardWrapper}>
+    <View
+      style={[
+        styles.detailCard,
+        item.isUrgent && styles.urgentCard,
+        item.isMyPost && styles.myPostCard,
+      ]}
+    >
+      <View style={styles.timeContainer}>
+        <Text style={styles.timeText}>{item.time}</Text>
       </View>
-      <Text style={styles.authorText}>@{item.author}</Text>
-    </View>
-    <View style={styles.timestampContainer}>
-      <Text style={styles.detailTimestampText}>{item.timestamp}</Text>
-    </View>
-    {item.isUrgent && (
-      <View style={styles.urgentBadge}>
-        <View style={styles.redTriangle} />
+      <View style={styles.infoContainer}>
+        <View style={styles.recruitmentRow}>
+          <Image
+            source={require("../../assets/images/icon_person.png")}
+            style={styles.smallIcon}
+            cachePolicy="disk"
+          />
+          <Text style={styles.label}>모집 : </Text>
+          <Text style={styles.countText}>
+            {item.currentParticipants}/{item.maxParticipants}
+          </Text>
+        </View>
+        <Text style={styles.authorText}>@{item.author}</Text>
       </View>
+      <View style={styles.timestampContainer}>
+        <Text style={styles.detailTimestampText}>{item.timestamp}</Text>
+      </View>
+      {item.isUrgent && !item.isMyPost && (
+        <View style={styles.urgentBadge}>
+          <View style={styles.redTriangle} />
+        </View>
+      )}
+    </View>
+    {item.isMyPost && (
+      <Image
+        source={require("../../assets/images/my_post_badge.png")}
+        style={styles.myPostBadge}
+        contentFit="contain"
+      />
     )}
   </View>
 );
@@ -427,8 +447,14 @@ export default function TabIndexScreen() {
           </View>
         )}
 
-        {/* 3. FAB (플러스 버튼) - 조건문 밖으로 꺼내서 항상 표시 */}
-        <Pressable style={styles.fab} onPress={openModalWithCurrentTime}>
+        {/* 3. FAB (플러스 버튼)*/}
+        <Pressable
+          style={[
+            styles.fab, // 공통 스타일 (모양, 그림자 등)
+            viewMode === "home" ? styles.fabHome : styles.fabList, // 위치/크기 분기
+          ]}
+          onPress={openModalWithCurrentTime}
+        >
           <Image
             source={require("../../assets/images/plusbut1.png")}
             style={{ width: "100%", height: "100%" }}
@@ -692,9 +718,11 @@ const styles = StyleSheet.create({
   },
 
   // 리스트 뷰 전용 스타일
-  listHeader: { paddingHorizontal: 22, alignItems: "center", marginBottom: 10 },
-  backButton: { position: "absolute", left: 15, top: 0, zIndex: 10 },
-  listTitle: { fontSize: 20, fontWeight: "700" },
+  listHeader: {
+    paddingHorizontal: 22,
+  },
+  backButton: { position: "absolute", left: "5%", top: "5%", zIndex: 10 },
+  listTitle: { fontSize: 20, fontWeight: "700", paddingLeft: "9%" },
   listDivider: {
     height: 1,
     backgroundColor: "#AEAEB2",
@@ -702,6 +730,12 @@ const styles = StyleSheet.create({
     marginTop: 15,
   },
   listPadding: { paddingHorizontal: 22, paddingBottom: 30 },
+  cardWrapper: {
+    width: "100%",
+    marginTop: 16,
+    position: "relative",
+    zIndex: 1,
+  },
   detailCard: {
     width: "100%",
     height: 57,
@@ -710,21 +744,48 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     paddingHorizontal: 15,
-    marginBottom: 16,
-    elevation: 2,
-    position: "relative",
+    shadowColor: "#000",
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.25,
+    shadowRadius: 2,
+    elevation: 3,
     overflow: "hidden",
+  },
+  myPostCard: {
+    backgroundColor: "#FFE69D",
+    borderWidth: 0.5,
+    borderColor: "rgba(0, 0, 0, 0.30)",
+  },
+  myPostBadge: {
+    position: "absolute",
+    top: -15,
+    right: -8,
+    width: 40,
+    height: 40,
+    zIndex: 10,
+    elevation: 10,
   },
   urgentCard: { backgroundColor: "#FFE69D" },
   timeContainer: { width: 80 },
-  timeText: { fontSize: 23, fontWeight: "700", fontStyle: "italic" },
+  timeText: {
+    fontSize: 25,
+    fontWeight: "700",
+    color: "black",
+    fontFamily: Platform.OS === "android" ? "sans-serif" : undefined,
+    fontStyle: "italic",
+    paddingBottom: "5%",
+  },
   infoContainer: { flex: 1, paddingLeft: 10 },
   recruitmentRow: { flexDirection: "row", alignItems: "center" },
   smallIcon: { width: 12, height: 12, marginRight: 4 },
   label: { fontSize: 10 },
   countText: { fontSize: 10, fontWeight: "600" },
   authorText: { fontSize: 10, color: "rgba(0,0,0,0.45)" },
-  timestampContainer: { height: "100%", justifyContent: "center" },
+  timestampContainer: {
+    height: "100%",
+    justifyContent: "center",
+    paddingTop: "5%",
+  },
   detailTimestampText: { fontSize: 16, color: "#EE7130", fontWeight: "500" },
 
   // 배지 스타일
@@ -765,12 +826,9 @@ const styles = StyleSheet.create({
     position: "absolute",
   },
   fab: {
-    width: "12%",
     aspectRatio: 1,
     borderRadius: 100,
     position: "absolute",
-    bottom: "16%",
-    right: "6%",
     backgroundColor: "#E0E0E0",
     zIndex: 999,
     shadowColor: "#000",
@@ -780,6 +838,16 @@ const styles = StyleSheet.create({
     elevation: 5,
     justifyContent: "center",
     alignItems: "center",
+  },
+  fabHome: {
+    width: "12%",
+    bottom: "16%",
+    right: "6%",
+  },
+  fabList: {
+    width: "8%",
+    top: "4.5%",
+    right: "7%",
   },
   textInputContainer: {
     flex: 1,

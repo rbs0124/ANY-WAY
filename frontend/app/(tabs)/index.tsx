@@ -239,6 +239,8 @@ const PartySection = ({
         snapToInterval={card_total_width}
         decelerationRate="fast"
         showsHorizontalScrollIndicator={false}
+        nestedScrollEnabled={true}
+        overScrollMode="never"
         onScroll={Animated.event(
           [{ nativeEvent: { contentOffset: { x: scrollX } } }],
           { useNativeDriver: false }
@@ -274,9 +276,11 @@ const PartySection = ({
 
 const DESTINATIONS = ["안양대 → 운동장", "안양대 → 수리관"];
 
+const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
+
 // --- 메인 화면 컴포넌트 ---
 export default function TabIndexScreen() {
-  const { height: windowHeight } = useWindowDimensions(); // 2. 화면 높이 가져오기
+  const { height: windowHeight, width: windowWidth } = useWindowDimensions();
   const dynamicCharacterHeight = windowHeight * 0.26;
   const [viewMode, setViewMode] = useState<"home" | "list">("home");
   const [selection, setSelection] = useState({
@@ -301,6 +305,18 @@ export default function TabIndexScreen() {
 
   const animationValue = useRef(new Animated.Value(0)).current;
 
+  const fabOpacity = useRef(new Animated.Value(1)).current;
+
+  const changeViewMode = (mode: "home" | "list") => {
+    Animated.timing(fabOpacity, {
+      toValue: 0,
+      duration: 150,
+      useNativeDriver: true,
+    }).start(() => {
+      setViewMode(mode);
+    });
+  };
+
   useEffect(() => {
     if (modalVisible) {
       animationValue.setValue(0);
@@ -312,6 +328,36 @@ export default function TabIndexScreen() {
       }).start();
     }
   }, [modalVisible]);
+
+  const slideAnim = useRef(new Animated.Value(0)).current;
+  const btnScaleAnim = useRef(new Animated.Value(1)).current;
+
+  useEffect(() => {
+    btnScaleAnim.setValue(0);
+    Animated.timing(slideAnim, {
+      toValue: viewMode === "home" ? 0 : 1,
+      duration: 300,
+      useNativeDriver: true,
+    }).start();
+
+    Animated.timing(slideAnim, {
+      toValue: viewMode === "home" ? 0 : 1,
+      duration: 300,
+      useNativeDriver: true,
+    }).start(() => {
+      Animated.spring(btnScaleAnim, {
+        toValue: 1,
+        friction: 6,
+        tension: 80,
+        useNativeDriver: true,
+      }).start();
+    });
+  }, [viewMode]);
+
+  const slideTranslateX = slideAnim.interpolate({
+    inputRange: [0, 1],
+    outputRange: [0, -windowWidth],
+  });
 
   const closeModalAnimated = () => {
     Animated.timing(animationValue, {
@@ -376,8 +422,6 @@ export default function TabIndexScreen() {
 
   return (
     <SafeAreaView style={styles.safeArea}>
-      <StatusBar style="light" />
-
       {/* 1. 상단 공통 헤더 */}
       <View style={styles.header}>
         <Image
@@ -398,71 +442,101 @@ export default function TabIndexScreen() {
 
       {/* 2. 콘텐츠 영역 (홈/리스트 전환) */}
       <View style={styles.contentContainer}>
-        {viewMode === "home" ? (
-          /* 홈 뷰 */
-          <ScrollView showsVerticalScrollIndicator={false}>
-            <PartySection
-              title="안양역"
-              destination="운동장"
-              destinationColor="#1A85AC"
-              onMorePress={handleMorePress}
-            />
-            <PartySection
-              title="안양역"
-              destination="수리관"
-              destinationColor="#2F61BD"
-              onMorePress={handleMorePress}
-            />
-            <View style={{ height: 100 }} />
-          </ScrollView>
-        ) : (
-          /* 리스트 뷰 */
-          <View style={{ flex: 1 }}>
-            <View style={styles.listHeader}>
-              <Pressable
-                onPress={() => setViewMode("home")}
-                style={styles.backButton}
-              >
-                <Ionicons
-                  name="chevron-back"
-                  size={24}
-                  color="rgba(0,0,0,0.5)"
-                />
-              </Pressable>
-              <Text style={styles.listTitle}>
-                {selection.title} →{" "}
-                <Text style={{ color: selection.color }}>
-                  {selection.destination}
-                </Text>
-              </Text>
-              <View style={styles.listDivider} />
-            </View>
-            <FlatList
-              data={MOCK_DATA}
-              renderItem={({ item }) => <PartyDetailCard item={item} />}
-              keyExtractor={(item) => item.id}
-              contentContainerStyle={styles.listPadding}
-              showsVerticalScrollIndicator={false}
-            />
-          </View>
-        )}
-
-        {/* 3. FAB (플러스 버튼)*/}
-        <Pressable
-          style={[
-            styles.fab, // 공통 스타일 (모양, 그림자 등)
-            viewMode === "home" ? styles.fabHome : styles.fabList, // 위치/크기 분기
-          ]}
-          onPress={openModalWithCurrentTime}
+        <Animated.View
+          style={{
+            flexDirection: "row",
+            width: windowWidth * 2,
+            height: "100%",
+            transform: [{ translateX: slideTranslateX }],
+          }}
         >
-          <Image
-            source={require("../../assets/images/plusbut1.png")}
-            style={{ width: "100%", height: "100%" }}
-            contentFit="contain"
-            transition={500}
-            cachePolicy="disk"
-          />
-        </Pressable>
+          {/* --- [홈 뷰] --- */}
+          <View style={{ width: windowWidth }}>
+            <ScrollView showsVerticalScrollIndicator={false}>
+              <PartySection
+                title="안양역"
+                destination="운동장"
+                destinationColor="#1A85AC"
+                onMorePress={handleMorePress}
+              />
+              <PartySection
+                title="안양역"
+                destination="수리관"
+                destinationColor="#2F61BD"
+                onMorePress={handleMorePress}
+              />
+              <View style={{ height: 100 }} />
+            </ScrollView>
+            <AnimatedPressable
+              style={[
+                styles.fabHome,
+                {
+                  transform: [
+                    { scale: viewMode === "home" ? btnScaleAnim : 0 },
+                  ],
+                },
+              ]}
+              onPress={openModalWithCurrentTime}
+            >
+              <Image
+                source={require("../../assets/images/plusbut1.png")}
+                style={{ width: "100%", height: "100%" }}
+                contentFit="contain"
+                cachePolicy="disk"
+              />
+            </AnimatedPressable>
+          </View>
+
+          {/* --- [리스트 뷰] --- */}
+          <View style={{ width: windowWidth, height: "100%" }}>
+            <View style={{ flex: 1 }}>
+              <View style={styles.listHeader}>
+                <Pressable
+                  onPress={() => changeViewMode("home")}
+                  style={styles.backButton}
+                >
+                  <Ionicons
+                    name="chevron-back"
+                    size={24}
+                    color="rgba(0,0,0,0.5)"
+                  />
+                </Pressable>
+                <Text style={styles.listTitle}>
+                  {selection.title} →{" "}
+                  <Text style={{ color: selection.color }}>
+                    {selection.destination}
+                  </Text>
+                </Text>
+                <AnimatedPressable
+                  style={[
+                    styles.fabList,
+                    {
+                      transform: [
+                        { scale: viewMode === "list" ? btnScaleAnim : 0 },
+                      ],
+                    },
+                  ]}
+                  onPress={openModalWithCurrentTime}
+                >
+                  <Image
+                    source={require("../../assets/images/plusbut1.png")}
+                    style={{ width: "100%", height: "100%" }}
+                    contentFit="contain"
+                    cachePolicy="disk"
+                  />
+                </AnimatedPressable>
+                <View style={styles.listDivider} />
+              </View>
+              <FlatList
+                data={MOCK_DATA}
+                renderItem={({ item }) => <PartyDetailCard item={item} />}
+                keyExtractor={(item) => item.id}
+                contentContainerStyle={styles.listPadding}
+                showsVerticalScrollIndicator={false}
+              />
+            </View>
+          </View>
+        </Animated.View>
       </View>
       <Modal
         animationType="none"
@@ -664,6 +738,7 @@ const styles = StyleSheet.create({
   },
   contentContainer: {
     flex: 1,
+    height: "100%",
     backgroundColor: "#F8F8F8",
     borderTopLeftRadius: 40,
     borderTopRightRadius: 40,
@@ -720,9 +795,18 @@ const styles = StyleSheet.create({
   // 리스트 뷰 전용 스타일
   listHeader: {
     paddingHorizontal: 22,
+    marginBottom: 10,
+    position: "relative",
+    justifyContent: "center",
+    height: 50,
   },
-  backButton: { position: "absolute", left: "5%", top: "5%", zIndex: 10 },
-  listTitle: { fontSize: 20, fontWeight: "700", paddingLeft: "9%" },
+  backButton: { position: "absolute", left: "5%", top: "10%", zIndex: 10 },
+  listTitle: {
+    fontSize: 20,
+    fontWeight: "700",
+    paddingLeft: 35,
+    paddingRight: 50,
+  },
   listDivider: {
     height: 1,
     backgroundColor: "#AEAEB2",
@@ -825,29 +909,47 @@ const styles = StyleSheet.create({
     borderRadius: 4,
     position: "absolute",
   },
-  fab: {
-    aspectRatio: 1,
-    borderRadius: 100,
-    position: "absolute",
-    backgroundColor: "#E0E0E0",
-    zIndex: 999,
+  fabShadow: {
     shadowColor: "#000",
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.3,
     shadowRadius: 4,
     elevation: 5,
+    backgroundColor: "#E0E0E0",
+    borderRadius: 100,
     justifyContent: "center",
     alignItems: "center",
   },
   fabHome: {
-    width: "12%",
+    position: "absolute",
     bottom: "16%",
     right: "6%",
+    width: "14%",
+    aspectRatio: 1,
+    shadowColor: "#000",
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.3,
+    shadowRadius: 4,
+    elevation: 5,
+    backgroundColor: "#E0E0E0",
+    borderRadius: 100,
+    zIndex: 999,
   },
   fabList: {
-    width: "8%",
-    top: "4.5%",
-    right: "7%",
+    position: "absolute",
+    right: "8%",
+    top: 0,
+    width: 35,
+    height: 35,
+    borderRadius: 19,
+    backgroundColor: "#E0E0E0",
+    shadowColor: "#000",
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.2,
+    shadowRadius: 3,
+    elevation: 3,
+    justifyContent: "center",
+    alignItems: "center",
   },
   textInputContainer: {
     flex: 1,

@@ -161,6 +161,27 @@ export default function ChatScreen() {
         ? messages.filter(msg => msg.type === 'system') 
         : messages;
 
+    // 초기화 로직 (시간 설정 및 입장 메시지 생성)
+    useEffect(() => {
+        const now = new Date();
+        setCurrentTime(`${now.getHours()}:${String(now.getMinutes()).padStart(2, '0')}`);
+        
+        // 유저 정보 기반으로 시스템 입장 메시지 생성
+        const logs: Message[] = users.map(u => ({
+            id: `sys_${u.id}`, type: 'system_entry', content: u.studentId
+        }));
+        setMessages(prev => [...prev, ...logs]);
+    }, []);
+
+    // 사이드 메뉴 슬라이드 애니메이션
+    useEffect(() => {
+        Animated.timing(slideAnim, {
+            toValue: isMenuOpen ? width * 0.2 : width, // 20% 남기고 열리기 vs 화면 밖으로 나가기
+            duration: 300, 
+            useNativeDriver: true,
+        }).start();
+    }, [isMenuOpen]);
+
 
     // ====================================================
     // 4. 화면 렌더링 (Render)
@@ -268,65 +289,56 @@ export default function ChatScreen() {
             {/* ================================================= */}
             {/* [Menu] 사이드 메뉴 (참여자 목록) */}
             {/* ================================================= */}
-            <Modal
-                animationType="fade"
-                transparent={true}
-                visible={isMenuVisible}
-                onRequestClose={() => setMenuVisible(false)}
-            >
-                <View style={styles.menuOverlay}>
-                    {/* 오른쪽에서 나오는 메뉴 박스 */}
-                    <View style={styles.menuContainer}>
-                        
-                        {/* 1. 메뉴 헤더 (닫기 버튼) */}
-                        <View style={styles.menuHeader}>
-                            <TouchableOpacity onPress={() => setMenuVisible(false)}>
-                                <Ionicons name="close" size={24} color="#333" />
-                            </TouchableOpacity>
-                        </View>
+            {/* 메뉴 열렸을 때 뒷배경 어둡게 처리 (누르면 닫힘) */}
+            {isMenuOpen && (
+                <TouchableOpacity 
+                    style={styles.backdrop} 
+                    activeOpacity={1} 
+                    onPress={() => setIsMenuOpen(false)} 
+                />
+            )}
 
-                        {/* 2. 타이틀 */}
-                        <View style={styles.menuTitleContainer}>
-                            <View style={{flexDirection:'row', alignItems:'center', marginBottom: 5}}>
-                                <Ionicons name="people-outline" size={20} color="#333" style={{marginRight:5}}/>
-                                <Text style={styles.menuTitle}>채팅방 참여자</Text>
-                            </View>
-                            <Text style={styles.menuSubtitle}>현재 {members.length}명이 참여 중입니다</Text>
-                        </View>
-
-                        {/* 3. 참여자 리스트 */}
-                        <ScrollView style={styles.menuList}>
-                            {members.map((member) => (
-                                <View key={member.id} style={styles.memberCard}>
-                                    <View style={styles.memberInfoTop}>
-                                        <Text style={styles.memberCardId}>{member.studentId}</Text>
-                                        {/* 상태 뱃지 (참여중/대기중) */}
-                                        <View style={[
-                                            styles.statusBadge, 
-                                            member.status === '대기중' ? {backgroundColor: '#E0E0E0'} : {backgroundColor: '#2A3F96'}
-                                        ]}>
-                                            <Text style={[
-                                                styles.statusText,
-                                                member.status === '대기중' ? {color: '#555'} : {color: 'white'}
-                                            ]}>{member.status}</Text>
-                                        </View>
-                                    </View>
-                                    <Text style={styles.memberCardName}>{member.name}</Text>
-                                    <Text style={styles.memberCardTime}>입장 시간: {member.time}</Text>
-                                </View>
-                            ))}
-                        </ScrollView>
-
-                        {/* 4. 하단 안내사항 */}
-                        <View style={styles.menuFooter}>
-                            <Text style={styles.footerTitle}>※안내사항</Text>
-                            <Text style={styles.footerText}>1. 출발시간 이후 퇴장 불가</Text>
-                            <Text style={styles.footerText}>2. 최대 4명까지 참여 가능</Text>
-                            <Text style={styles.footerText}>3. 결제는 1인이 진행합니다</Text>
-                        </View>
+            {/* 오른쪽에서 스르륵 나오는 서랍(Drawer) */}
+            <Animated.View style={[styles.drawer, { transform: [{ translateX: slideAnim }], paddingTop: insets.top + 20 }]}>
+                {/* 1. 메뉴 헤더 */}
+                <View style={styles.drawerHeader}>
+                    <View style={{flexDirection:'row', alignItems:'center'}}>
+                        <Ionicons name="people-outline" size={20} color="#333" style={{marginRight:5}} />
+                        <Text style={styles.drawerTitle}>채팅방 참여자</Text>
                     </View>
+                    <Text style={styles.drawerSubtitle}>현재 {users.length}명이 참여 중입니다</Text>
+                    <TouchableOpacity style={styles.closeButton} onPress={() => setIsMenuOpen(false)}>
+                        <Ionicons name="close" size={24} color="#0A0A0A" />
+                    </TouchableOpacity>
                 </View>
-            </Modal>
+
+                {/* 2. 참여자 리스트 */}
+                <ScrollView style={{flex:1, paddingHorizontal: 7}}>
+                    {users.map(u => (
+                        <View key={u.id} style={styles.userCard}>
+                            <View style={styles.userCardTop}>
+                                <View>
+                                    <Text style={styles.userCardId}>{u.studentId}</Text>
+                                    <Text style={styles.userCardName}>{u.name}</Text>
+                                </View>
+                                <View style={[styles.statusBadge, u.status === '대기중' ? {backgroundColor:'#E0E0E0'} : {backgroundColor:'#2A3F96'}]}>
+                                    <Text style={[styles.statusText, u.status === '대기중' ? {color:'#555'} : {color:'white'}]}>{u.status}</Text>
+                                </View>
+                            </View>
+                            <View style={styles.profilePlaceholder} />
+                            <Text style={styles.joinTime}>입장 시간: {u.time}</Text>
+                        </View>
+                    ))}
+                </ScrollView>
+
+                {/* 3. 하단 안내사항 */}
+                <View style={styles.menuFooter}>
+                    <Text style={styles.footerTitle}>※안내사항</Text>
+                    <Text style={styles.footerText}>1. 출발시간 이후 퇴장 불가</Text>
+                    <Text style={styles.footerText}>2. 최대 4명까지 참여 가능</Text>
+                    <Text style={styles.footerText}>3. 결제는 1인이 진행합니다</Text>
+                </View>
+            </Animated.View>
 
             {/* ================================================= */}
             {/* [Modals] 팝업 모음 */}

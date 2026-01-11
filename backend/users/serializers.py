@@ -1,106 +1,364 @@
 """
-users.serializers
-------------------
-비밀번호 재설정 및 간단한 회원가입에서 사용하는 DRF 직렬화기(Serializers).
+Django REST Framework Serializers
 
-목적:
-- 입력 데이터 유효성 검증을 단순하고 명확하게 수행합니다.
-- 뷰(View)에서 복잡한 파싱/검증 로직을 분리하여 가독성과 재사용성을 높입니다.
-
-주의:
-- 비즈니스 규칙(예: 이메일 도메인 체크, 인증코드 만료)은 뷰 또는 모델 쪽에서 처리합니다.
+API 요청/응답 데이터를 JSON으로 변환하고 검증하는 역할
 """
 
-from django.contrib.auth import get_user_model
 from rest_framework import serializers
-
-User = get_user_model()
-
-
-class EmailSerializer(serializers.Serializer):
-    """
-    이메일 입력 전용 시리얼라이저.
-
-    사용처: 인증코드 요청(request) 및 재발송(resend) 엔드포인트에서 단순 이메일 유효성 검사에 사용.
-    필드:
-    - email: RFC-호환 이메일 형식 검사
-    """
-
-    email = serializers.EmailField()
+from .models import User, Announcement, Participant
+from django.contrib.auth import authenticate
 
 
-class VerifySerializer(serializers.Serializer):
-    """
-    인증 코드 검증 시 사용되는 시리얼라이저.
+# ================================
+# User Serializers
+# ================================
 
-    필드:
-    - email: 이메일 (EmailSerializer와 동일한 형식)
-    - code: 6자리 인증코드 문자열(선행 0 허용)
-    """
-
-    email = serializers.EmailField()
-    code = serializers.CharField(max_length=6)
-
-
-class ConfirmPasswordSerializer(serializers.Serializer):
-    """
-    비밀번호 변경(최종 확정) 요청에서 사용하는 시리얼라이저.
-
-    - new_password는 최소/최대 길이(4~12)를 검증합니다. 추가 정책(대문자/숫자 요구 등)은
-      필요 시 여기서 확장하세요.
-    """
-
-    email = serializers.EmailField()
-    new_password = serializers.CharField(min_length=4, max_length=12)
-
-
-class UserRegistrationSerializer(serializers.Serializer):
-    """
-    간단한 회원가입 입력 검증기.
-
-    - write_only로 비밀번호를 받으며 create()를 통해 실제 User를 생성합니다.
-    - 실제 서비스에서는 이메일 중복 검사, 이메일 소유 확인(확인 메일) 등을 추가 권장.
-    """
-
-    email = serializers.EmailField()
-    password = serializers.CharField(write_only=True, min_length=4, max_length=128)
-
-    def create(self, validated_data):
-        """
-        User 생성 로직.
-
-        입력: validated_data dict
-        출력: 생성된 User 인스턴스
-
-        보안/주의:
-        - 이메일을 username으로 설정합니다(프로젝트 기존 관례에 따름).
-        - 비밀번호는 create_user()를 사용하여 해싱 저장됩니다.
-        """
-        return User.objects.create_user(
-            email=validated_data["email"],
-            username=validated_data["email"],
-            password=validated_data["password"],
-        )
-
-
-class AccountDeleteSerializer(serializers.Serializer):
-    """
-    계정 삭제 요청에서 사용하는 시리얼라이저.
-
-    클라이언트는 현재 비밀번호만 전송하면 됩니다. 서버는 인증된 사용자와
-    전달된 비밀번호를 비교하여 일치하면 탈퇴 처리를 수행합니다.
-    """
-
-    password = serializers.CharField(write_only=True, min_length=4, max_length=128)
-
-
-class UserSettingsSerializer(serializers.ModelSerializer):
-    """
-    유저의 설정 정보(알림 여부, 계좌 번호 등)를 수정할 때 사용
-    """
+class UserSerializer(serializers.ModelSerializer):
+    """사용자 정보 직렬화 (기본)"""
+    
     class Meta:
         model = User
-        fields = ['nickname', 'account_number', 'is_push_enabled', 'auth']
+        fields = [
+            'uid', 'email', 'nickname', 'auth', 
+            'bell_bool', 'bank_account', 'created_at'
+        ]
+        read_only_fields = ['uid', 'created_at']
+
+
+class UserDetailSerializer(serializers.ModelSerializer):
+    """사용자 상세 정보 (프로필용)"""
+    
+    # 참가 중인 공지사항 개수
+    participation_count = serializers.SerializerMethodField()
+    
+    # 호스트로 등록한 공지사항 개수
+    host_count = serializers.SerializerMethodField()
+    
+    class Meta:
+        model = User
+        fields = [
+            'uid', 'email', 'nickname', 'auth', 
+            'bell_bool', 'bank_account', 'created_at',
+            'participation_count', 'host_count'
+        ]
+        read_only_fields = ['uid', 'email', 'created_at']
+    
+    def get_participation_count(self, obj):
+        """참가 중인 공지사항 개수"""
+        return obj.participations.count()
+    
+    def get_host_count(self, obj):
+        """호스트로 등록한 공지사항 개수"""
+        return obj.participations.filter(is_host=True).count()
+
+
+class UserRegistrationSerializer(serializers.ModelSerializer):
+    """회원가입용 Serializer"""
+    
+    password = serializers.CharField(write_only=True, min_length=8)
+    password_confirm = serializers.CharField(write_only=True)
+    
+    class Meta:
+        model = User
+        fields = ['email', 'password', 'password_confirm', 'nickname']
+    
+    def validate_email(self, value):
+        """이메일 도메인 검증"""
+        if not value.endswith('@gs.anyang.ac.kr'):
+            raise serializers.ValidationError(
+                "학교 이메일(@gs.anyang.ac.kr)을 입력해주세요."
+            )
+        return value
+    
+    def validate(self, data):
+        """비밀번호 일치 확인"""
+        if data['password'] != data['password_confirm']:
+            raise serializers.ValidationError({
+                "password": "비밀번호가 일치하지 않습니다."
+            })
+        return data
+    
+    def create(self, validated_data):
+        """유저 생성"""
+        validated_data.pop('password_confirm')
+        user = User.objects.create_user(
+            email=validated_data['email'],
+            password=validated_data['password'],
+            nickname=validated_data.get('nickname', validated_data['email'].split('@')[0])
+        )
+        return user
+
+
+class UserLoginSerializer(serializers.Serializer):
+    """로그인용 Serializer"""
+    
+    email = serializers.EmailField()
+    password = serializers.CharField(write_only=True)
+    
+    def validate(self, data):
+        """인증 확인"""
+        email = data.get('email')
+        password = data.get('password')
         
-        # 닉네임과 인증여부는 임의로 바꾸면 안 되니 읽기 전용으로 설정 (필요시 수정 가능)
-        read_only_fields = ['nickname', 'auth']
+        if not email or not password:
+            raise serializers.ValidationError(
+                "이메일과 비밀번호를 모두 입력해주세요."
+            )
+        
+        # 이메일 도메인 확인
+        if not email.endswith('@gs.anyang.ac.kr'):
+            raise serializers.ValidationError(
+                "학교 이메일(@gs.anyang.ac.kr)을 입력해주세요."
+            )
+        
+        # 인증 확인
+        user = authenticate(username=email, password=password)
+        
+        if not user:
+            raise serializers.ValidationError(
+                "아이디/비밀번호가 올바르지 않습니다."
+            )
+        
+        data['user'] = user
+        return data
+
+
+class UserUpdateSerializer(serializers.ModelSerializer):
+    """사용자 정보 수정용 Serializer"""
+    
+    class Meta:
+        model = User
+        fields = ['nickname', 'bell_bool', 'bank_account']
+    
+    def validate_nickname(self, value):
+        """닉네임 중복 확인"""
+        user = self.instance
+        if User.objects.exclude(uid=user.uid).filter(nickname=value).exists():
+            raise serializers.ValidationError("이미 사용 중인 닉네임입니다.")
+        return value
+
+
+# ================================
+# Announcement Serializers
+# ================================
+
+class AnnouncementSerializer(serializers.ModelSerializer):
+    """공지사항 기본 직렬화"""
+
+    # 작성자 닉네임
+    author_nickname = serializers.CharField(source='author.nickname', read_only=True)
+
+    # 참가자 수
+    participant_count = serializers.SerializerMethodField()
+
+    # 남은 자리
+    available_seats = serializers.SerializerMethodField()
+
+    # 상태 표시
+    status_display = serializers.SerializerMethodField()
+
+    class Meta:
+        model = Announcement
+        fields = [
+            'announcement_id', 'author', 'author_nickname', 'title',
+            'departure', 'destination', 'departure_time',
+            'content', 'status', 'status_display',
+            'current_members', 'max_members', 'created_at',
+            'participant_count', 'available_seats'
+        ]
+        read_only_fields = ['announcement_id', 'author', 'current_members', 'created_at']
+
+    def get_participant_count(self, obj):
+        """현재 참가자 수"""
+        return obj.participants.count()
+
+    def get_available_seats(self, obj):
+        """남은 자리"""
+        return obj.max_members - obj.participants.count()
+
+    def get_status_display(self, obj):
+        """상태 텍스트"""
+        status_map = {0: '마감', 1: '모집중', 2: '인원마감'}
+        return status_map.get(obj.status, '알수없음')
+
+
+class AnnouncementDetailSerializer(serializers.ModelSerializer):
+    """공지사항 상세 정보"""
+
+    # 작성자 닉네임
+    author_nickname = serializers.CharField(source='author.nickname', read_only=True)
+
+    # 참가자 목록
+    participants = serializers.SerializerMethodField()
+
+    # 호스트 정보
+    host = serializers.SerializerMethodField()
+
+    # 통계
+    participant_count = serializers.SerializerMethodField()
+    available_seats = serializers.SerializerMethodField()
+
+    # 상태 표시
+    status_display = serializers.SerializerMethodField()
+
+    class Meta:
+        model = Announcement
+        fields = [
+            'announcement_id', 'author', 'author_nickname', 'title',
+            'departure', 'destination', 'departure_time',
+            'content', 'status', 'status_display',
+            'current_members', 'max_members', 'created_at',
+            'participants', 'host', 'participant_count', 'available_seats'
+        ]
+        read_only_fields = ['announcement_id', 'author', 'current_members', 'created_at']
+
+    def get_participants(self, obj):
+        """참가자 목록"""
+        participants = obj.participants.select_related('user').all()
+        return [{
+            'uid': p.user.uid,
+            'nickname': p.user.nickname,
+            'is_host': p.is_host
+        } for p in participants]
+
+    def get_host(self, obj):
+        """호스트 정보"""
+        host_participant = obj.participants.filter(is_host=True).select_related('user').first()
+        if host_participant:
+            return {
+                'uid': host_participant.user.uid,
+                'nickname': host_participant.user.nickname,
+                'email': host_participant.user.email
+            }
+        return None
+
+    def get_participant_count(self, obj):
+        return obj.participants.count()
+
+    def get_available_seats(self, obj):
+        return obj.max_members - obj.participants.count()
+
+    def get_status_display(self, obj):
+        """상태 텍스트"""
+        status_map = {0: '마감', 1: '모집중', 2: '인원마감'}
+        return status_map.get(obj.status, '알수없음')
+
+
+class AnnouncementCreateSerializer(serializers.ModelSerializer):
+    """공지사항 생성용 Serializer"""
+
+    class Meta:
+        model = Announcement
+        fields = [
+            'title', 'departure', 'destination',
+            'departure_time', 'content', 'max_members'
+        ]
+
+    def validate_max_members(self, value):
+        """정원 검증"""
+        if value < 1:
+            raise serializers.ValidationError("정원은 1명 이상이어야 합니다.")
+        if value > 100:
+            raise serializers.ValidationError("정원은 100명을 초과할 수 없습니다.")
+        return value
+
+    def validate_departure_time(self, value):
+        """출발 시간 검증"""
+        from django.utils import timezone
+        if value < timezone.now():
+            raise serializers.ValidationError("과거 시간으로 공고를 생성할 수 없습니다.")
+        return value
+
+
+# ================================
+# Participant Serializers
+# ================================
+
+class ParticipantSerializer(serializers.ModelSerializer):
+    """참가자 기본 직렬화"""
+    
+    user_nickname = serializers.CharField(source='user.nickname', read_only=True)
+    announcement_destination = serializers.CharField(source='announcement.destination', read_only=True)
+    
+    class Meta:
+        model = Participant
+        fields = [
+            'participant_id', 'user', 'announcement', 
+            'is_host', 'user_nickname', 'announcement_destination'
+        ]
+        read_only_fields = ['participant_id']
+
+
+class ParticipantCreateSerializer(serializers.ModelSerializer):
+    """참가 신청용 Serializer"""
+    
+    class Meta:
+        model = Participant
+        fields = ['announcement']
+    
+    def validate(self, data):
+        """참가 신청 검증"""
+        user = self.context['request'].user
+        announcement = data['announcement']
+
+        # 이미 참가 중인지 확인
+        if Participant.objects.filter(user=user, announcement=announcement).exists():
+            raise serializers.ValidationError("이미 참가 신청한 공지사항입니다.")
+
+        # 정원 확인
+        current_count = announcement.participants.count()
+        if current_count >= announcement.max_members:
+            raise serializers.ValidationError("정원이 마감되었습니다.")
+
+        # 공지사항이 활성 상태인지 확인 (status=1: OPEN)
+        if announcement.status != 1:
+            raise serializers.ValidationError("마감된 공지사항입니다.")
+
+        return data
+    
+    def create(self, validated_data):
+        """참가자 생성"""
+        user = self.context['request'].user
+        participant = Participant.objects.create(
+            user=user,
+            announcement=validated_data['announcement'],
+            is_host=False
+        )
+        return participant
+
+
+# ================================
+# Email Verification Serializer
+# ================================
+
+class EmailVerificationSerializer(serializers.Serializer):
+    """이메일 인증 코드 발송"""
+    
+    email = serializers.EmailField()
+    
+    def validate_email(self, value):
+        """이메일 검증"""
+        # 도메인 확인
+        if not value.endswith('@gs.anyang.ac.kr'):
+            raise serializers.ValidationError(
+                "학교 이메일(@gs.anyang.ac.kr)을 입력해주세요."
+            )
+        
+        # 이미 가입된 이메일인지 확인
+        if User.objects.filter(email=value).exists():
+            raise serializers.ValidationError("이미 가입된 이메일입니다.")
+        
+        return value
+
+
+class EmailVerificationConfirmSerializer(serializers.Serializer):
+    """이메일 인증 코드 확인"""
+    
+    email = serializers.EmailField()
+    auth_code = serializers.CharField(max_length=6, min_length=6)
+    
+    def validate_auth_code(self, value):
+        """인증 코드 형식 확인"""
+        if not value.isdigit():
+            raise serializers.ValidationError("인증 코드는 6자리 숫자입니다.")
+        return value

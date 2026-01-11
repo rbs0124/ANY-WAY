@@ -1,5 +1,4 @@
 from notifications.models import Notification
-from users.models import UserNotificationSettings
 from rest_framework import generics, status
 from rest_framework.permissions import AllowAny # (임시) 로그인용
 from rest_framework.response import Response

@@ -226,10 +226,48 @@ export default function ChatScreen() {
         // (테스트용) 내가 참여자라면, 방장이 금액 올리자마자 입금 요청 받은 걸로 처리
         if (!AM_I_PAYER) setIsDepositRequestReceived(true);
     };
-    const togglePaymentConfirm = (id: number) => { console.log("입금 토글", id); };
-    const handleChecklistSubmit = () => { console.log("체크리스트 제출"); setCheckListVisible(false); };
-    const handleUploadSubmit = () => { console.log("업로드 제출"); setUploadModalVisible(false); setWaitingConfirmModalVisible(true); };
+    // [방장] 체크리스트에서 입금 확인 토글
+    const togglePaymentConfirm = (id: number) => { 
+        setUsers(prev => prev.map(u => u.id === id ? { ...u, isPaid: !u.isPaid } : u));
+        setChecklistError("");
+    };
+    // [방장] 체크리스트 최종 완료
+    const handleChecklistSubmit = () => { 
+        // 본인(1번) 제외하고 나머지 인원들이 다 입금했는지 확인
+        // (peopleCount가 설정 안 되어 있으면 기본 4명으로 계산)
+        const targetUsers = users.slice(1, peopleCount || 4);
+        const allPaid = targetUsers.every(u => u.isPaid);
 
+        if (!allPaid) {
+            setChecklistError("모든 인원의 입금을 확인해주세요");
+            return;
+        } 
+        
+        setCheckListVisible(false);
+        // 정산 완료 알림 및 퇴장
+        Alert.alert("알림", "정산이 완료되어 채팅방이 종료됩니다.", [
+            { text: "확인", onPress: () => router.replace("/") } // 홈으로 이동
+        ]);
+    };
+    // [참여자] 입금 캡처 업로드
+    const handleUploadSubmit = () => { 
+        if (!uploadedImage) {
+            setUploadError("사진을 업로드 해주세요");
+            return;
+        }
+        setUploadError("");
+        setUploadModalVisible(false); 
+        setWaitingConfirmModalVisible(true); }; // 대기 모달 띄우기
+
+        // 채팅방에 이미지 전송 메시지 추가
+        const imgMsg: Message = {
+            id: `img_${Date.now()}`,
+            type: 'user_right',
+            content: '[입금 캡처 이미지 전송됨]',
+            time: currentTime
+        };
+        setMessages(prev => [...prev, imgMsg]);
+    };
 
     // ====================================================
     // 4. 화면 렌더링 (Render)
@@ -520,99 +558,96 @@ export default function ChatScreen() {
                     </View>
             </AnimatedModal>
 
-            {/* 4. 입금 확인 체크리스트 모달 */}
-            <Modal
-                animationType="fade"
-                transparent={true}
+            {/* 4. [방장] 입금 확인 체크리스트 모달 */}
+            <AnimatedModal
                 visible={isCheckListVisible}
-                onRequestClose={() => setCheckListVisible(false)}
+                onClose={() => setCheckListVisible(false)}
             >
-                <View style={styles.modalOverlay}>
                     <View style={styles.modalContainer}>
                         <Text style={styles.modalTitle}>최종 결제 금액 입금 확인</Text>
                         <Text style={styles.modalSubtitle}>입금 내역 확인 후 체크리스트를 표시해 주세요.</Text>
 
-                        <View style={styles.listContainer}>
-                            {members.map((item) => (
-                                <View key={item.id} style={styles.listItem}>
-                                    <View style={{flexDirection: 'row', alignItems: 'center', flex: 1}}>
-                                        <Text style={styles.memberName}>{item.name}</Text>
-                                        <Text style={styles.memberId}>{item.studentId}</Text>
-                                        <View style={styles.imageIconPlaceholder}>
-                                            <Text style={{fontSize: 8, color: '#aaa'}}>IMG</Text>
+                        <ScrollView style={{width: '100%', maxHeight: 200, marginBottom: 20}}>
+                            {/* 방장(index 0)을 제외한 나머지 인원만 표시 */}
+                            {users.slice(1, peopleCount || 4).map((u) => (
+                                <View key={u.id} style={styles.checkListItem}>
+                                    <View style={{flexDirection: 'row', alignItems: 'center'}}>
+                                        <View style={styles.profilePlaceholder} />
+                                        <View style={{marginLeft: 12}}>
+                                            <Text style={styles.checkName}>{u.name}</Text>
+                                            <Text style={styles.checkId}>{u.studentId}</Text>
                                         </View>
                                     </View>
                                     <TouchableOpacity
                                         style={[
                                             styles.checkButton,
-                                            item.confirmed ? styles.checkButtonActive : styles.checkButtonInactive
+                                            u.isPaid ? styles.checkBtnActive : styles.checkBtnInactive
                                         ]}
-                                        onPress={() => togglePaymentConfirm(item.id)}
+                                        onPress={() => togglePaymentConfirm(u.id)}
                                     >
                                         <Text style={[
-                                            styles.checkButtonText,
-                                            item.confirmed ? styles.checkButtonTextActive : styles.checkButtonTextInactive
-                                        ]}>입금 확인</Text>
+                                            styles.checkBtnText,
+                                            u.isPaid ? {color:'white'} : {color:'#0A0A0A'}]}>입금 확인</Text>
                                     </TouchableOpacity>
                                 </View>
                             ))}
-                        </View>
+                        </ScrollView>
+                        
+                        {checklistError ? <Text style={[styles.errorText, {marginBottom: 10, textAlign:'center'}]}>{checklistError}</Text> : null}
 
                         <TouchableOpacity 
                             style={styles.confirmButton}
-                            onPress={() => setCheckListVisible(false)}
+                            onPress={() => handleCheckListSubmit}
                         >
                             <Text style={styles.confirmButtonText}>확인</Text>
                         </TouchableOpacity>
                     </View>
-                </View>
-            </Modal>
+            </AnimatedModal>
 
-            {/* 5. 입금 인증 업로드 모달 */}
-            <Modal
-                animationType="fade"
-                transparent={true}
+            {/* 5. [참여자] 입금 인증 업로드 모달 */}
+            <AnimatedModal
                 visible={isUploadModalVisible}
-                onRequestClose={() => setUploadModalVisible(false)}
+                ontClose={() => setUploadModalVisible(false)}
             >
-                <View style={styles.modalOverlay}>
                     <View style={styles.modalContainer}>
                         <Text style={styles.modalTitle}>최종 결제 금액 입금 확인</Text>
                         <Text style={styles.modalSubtitle}>입금 완료 후 화면을 캡처해 업로드 해주세요.</Text>
 
                         {/* 이미지 업로드 영역 (회색 박스) */}
-                        <TouchableOpacity style={styles.uploadBox}>
-                            <Ionicons name="image-outline" size={40} color="#ccc" />
+                        <TouchableOpacity 
+                            style={styles.uploadBox}
+                            onPress={() => { 
+                                setUploadedImage(!uploadedImage); 
+                                setUploadError(""); }}
+                            >
+                            
+                            {uploadedImage ? 
+                            <Ionicons name="checkmark-circle" size={40} color="#2A3F96" /> : <Ionicons name="image-outline" size={40} color="#ccc" /> }
                             {/* 나중에 실제 이미지가 들어가면 여기에 <Image> 태그 넣으면 됨 */}
                         </TouchableOpacity>
+                        
+                        {uploadError ? <Text style={[styles.errorText, {marginBottom: 10, textAlign:'center'}]}>{uploadError}</Text> : null}
 
                         {/* 업로드 버튼 */}
                         <TouchableOpacity 
                             style={styles.confirmButton}
-                            onPress={() => {
-                                setUploadModalVisible(false); // 업로드 창 끄고
-                                setWaitingConfirmModalVisible(true); // 대기 창 띄우기 (시나리오 연결)
-                            }}
+                            onPress={handleUploadSubmit}
                         >
                             <Text style={styles.confirmButtonText}>업로드</Text>
                         </TouchableOpacity>
                     </View>
-                </View>
-            </Modal>
+            </AnimatedModal>
 
-            {/* 5-1. 정산자 확인 대기 모달 */}
-            <Modal
-                animationType="fade"
-                transparent={true}
+            {/* [참여자] 정산 확인 대기 모달 */}
+            <AnimatedModal
                 visible={isWaitingConfirmModalVisible}
-                onRequestClose={() => setWaitingConfirmModalVisible(false)}
+                onClose={() => setWaitingConfirmModalVisible(false)}
             >
-                <View style={styles.modalOverlay}>
                     <View style={styles.modalContainer}>
                         <Text style={styles.modalTitle}>최종 결제 금액 입금 확인</Text>
                         <View style={{marginVertical: 20}}>
-                            <Text style={styles.modalContentText}>최종 결제자의 확인이 완료될 때까지</Text>
-                            <Text style={styles.modalContentText}>잠시만 기다려주세요</Text>
+                            <Text style={styles.modalContent, {marginBottom: 4}]}>최종 결제자의 확인이 완료될 때까지</Text>
+                            <Text style={styles.modalContent}>잠시만 기다려주세요</Text>
                         </View>
 
                         <TouchableOpacity 
@@ -622,8 +657,7 @@ export default function ChatScreen() {
                             <Text style={styles.confirmButtonText}>확인</Text>
                         </TouchableOpacity>
                     </View>
-                </View>
-            </Modal>
+            </AnimatedModal>
 
             {/* 5-2.정산 완료 및 퇴장 모달 */}
             <Modal

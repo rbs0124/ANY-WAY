@@ -17,6 +17,7 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
+import { useRouter } from "expo-router";
 
 // --- 상수 및 타입 정의 ---
 const card_margin = 20;
@@ -280,6 +281,7 @@ const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
 
 // --- 메인 화면 컴포넌트 ---
 export default function TabIndexScreen() {
+  const router = useRouter();
   const { height: windowHeight, width: windowWidth } = useWindowDimensions();
   const dynamicCharacterHeight = windowHeight * 0.26;
   const [viewMode, setViewMode] = useState<"home" | "list">("home");
@@ -418,6 +420,19 @@ export default function TabIndexScreen() {
       if (newCount > 4) return 4;
       return newCount;
     });
+  };
+
+  const submitPost = () => {
+    const formattedTime = `${hour}:${minute}`;
+    const payload = {
+      destination: destination,
+      departure_time: formattedTime,
+      max_participants: recruitCount,
+    };
+
+    console.log("=== API 전송 데이터 ===", payload);
+    closeModalAnimated();
+    router.push("/chat");
   };
 
   return (
@@ -570,8 +585,8 @@ export default function TabIndexScreen() {
             </Pressable>
             <Text style={styles.popupTitle}>새로운 공고 작성</Text>
             <Text style={styles.popupSubText}>
-              안양역에서 목적지까지 함께 갈 동승자를{"\n"}모집해 주세요! 필요한
-              정보를 입력해 주세요.
+              목적지까지 함께 갈 동승자를 모집합니다.{"\n"}필요한 정보를 입력해
+              주세요!
             </Text>
 
             <View style={[styles.inputRow, { zIndex: 20 }]}>
@@ -702,11 +717,7 @@ export default function TabIndexScreen() {
             <View style={styles.popupActionRow}>
               <Pressable
                 style={styles.submitButton}
-                onPress={() => {
-                  // 여기에 등록 API 호출 로직 추가
-                  console.log(`등록: ${recruitCount}명`);
-                  closeModalAnimated();
-                }}
+                onPress={() => submitPost()}
               >
                 <Text style={styles.submitButtonText}>공고 등록하기</Text>
               </Pressable>

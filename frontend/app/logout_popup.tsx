@@ -6,6 +6,7 @@ import {
   Modal,
   Pressable,
   Animated,
+  TouchableWithoutFeedback,
 } from "react-native";
 
 interface LogoutPopupProps {
@@ -54,47 +55,52 @@ export default function LogoutPopup({
       onRequestClose={() => handleAction(onClose)}
       animationType="none"
     >
-      <View style={styles.modalOverlay}>
-        <Animated.View
-          style={[
-            styles.popupContainer,
-            {
-              opacity: animValue,
-              transform: [
-                {
-                  scale: animValue.interpolate({
-                    inputRange: [0, 1],
-                    outputRange: [0.8, 1], // 0.8배 -> 1배
-                  }),
-                },
-              ],
-            },
-          ]}
-        >
-          <Text style={styles.popupTitle}>로그아웃</Text>
-          <Text style={styles.popupDescription}>
-            정말 로그아웃 하시겠습니까?
-          </Text>
+      <Pressable
+        style={styles.modalOverlay}
+        onPress={() => handleAction(onClose)}
+      >
+        <TouchableWithoutFeedback>
+          <Animated.View
+            style={[
+              styles.popupContainer,
+              {
+                opacity: animValue,
+                transform: [
+                  {
+                    scale: animValue.interpolate({
+                      inputRange: [0, 1],
+                      outputRange: [0.8, 1], // 0.8배 -> 1배
+                    }),
+                  },
+                ],
+              },
+            ]}
+          >
+            <Text style={styles.popupTitle}>로그아웃</Text>
+            <Text style={styles.popupDescription}>
+              정말 로그아웃 하시겠습니까?
+            </Text>
 
-          <View style={styles.buttonRow}>
-            {/* 취소 버튼 */}
-            <Pressable
-              style={styles.cancelButton}
-              onPress={() => handleAction(onClose)}
-            >
-              <Text style={styles.buttonText}>취소</Text>
-            </Pressable>
+            <View style={styles.buttonRow}>
+              {/* 취소 버튼 */}
+              <Pressable
+                style={styles.cancelButton}
+                onPress={() => handleAction(onClose)}
+              >
+                <Text style={styles.buttonText}>취소</Text>
+              </Pressable>
 
-            {/* 확인 버튼 */}
-            <Pressable
-              style={styles.confirmButton}
-              onPress={() => handleAction(onConfirm)}
-            >
-              <Text style={styles.buttonText}>확인</Text>
-            </Pressable>
-          </View>
-        </Animated.View>
-      </View>
+              {/* 확인 버튼 */}
+              <Pressable
+                style={styles.confirmButton}
+                onPress={() => handleAction(onConfirm)}
+              >
+                <Text style={styles.buttonText}>확인</Text>
+              </Pressable>
+            </View>
+          </Animated.View>
+        </TouchableWithoutFeedback>
+      </Pressable>
     </Modal>
   );
 }

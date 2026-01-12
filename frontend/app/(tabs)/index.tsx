@@ -1,4 +1,3 @@
-import { StatusBar } from "expo-status-bar";
 import React, { useRef, useState, useEffect } from "react";
 import { Image } from "expo-image";
 import {
@@ -14,6 +13,7 @@ import {
   Modal,
   useWindowDimensions,
   TextInput,
+  TouchableWithoutFeedback,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
@@ -319,18 +319,6 @@ export default function TabIndexScreen() {
     });
   };
 
-  useEffect(() => {
-    if (modalVisible) {
-      animationValue.setValue(0);
-      Animated.spring(animationValue, {
-        toValue: 1,
-        friction: 5,
-        tension: 40,
-        useNativeDriver: true,
-      }).start();
-    }
-  }, [modalVisible]);
-
   const slideAnim = useRef(new Animated.Value(0)).current;
   const btnScaleAnim = useRef(new Animated.Value(1)).current;
 
@@ -360,6 +348,18 @@ export default function TabIndexScreen() {
     inputRange: [0, 1],
     outputRange: [0, -windowWidth],
   });
+
+  useEffect(() => {
+    if (modalVisible) {
+      animationValue.setValue(0);
+      Animated.spring(animationValue, {
+        toValue: 1,
+        friction: 5,
+        tension: 40,
+        useNativeDriver: true,
+      }).start();
+    }
+  }, [modalVisible]);
 
   const closeModalAnimated = () => {
     Animated.timing(animationValue, {
@@ -559,171 +559,173 @@ export default function TabIndexScreen() {
         visible={modalVisible}
         onRequestClose={closeModalAnimated}
       >
-        <View style={styles.modalOverlay}>
-          <Animated.View
-            style={[
-              styles.popupContainer,
-              {
-                opacity: animationValue, // 투명도 0 -> 1
-                transform: [
-                  {
-                    scale: animationValue.interpolate({
-                      inputRange: [0, 1],
-                      outputRange: [0.8, 1], // 0.8배 크기에서 1배로 커짐
-                    }),
-                  },
-                ],
-              },
-            ]}
-          >
-            <Pressable
-              style={styles.closeIconButton}
-              onPress={() => closeModalAnimated()}
-              hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+        <Pressable style={styles.modalOverlay} onPress={closeModalAnimated}>
+          <TouchableWithoutFeedback>
+            <Animated.View
+              style={[
+                styles.popupContainer,
+                {
+                  opacity: animationValue, // 투명도 0 -> 1
+                  transform: [
+                    {
+                      scale: animationValue.interpolate({
+                        inputRange: [0, 1],
+                        outputRange: [0.8, 1], // 0.8배 크기에서 1배로 커짐
+                      }),
+                    },
+                  ],
+                },
+              ]}
             >
-              <Ionicons name="close" size={24} color="black" />
-            </Pressable>
-            <Text style={styles.popupTitle}>새로운 공고 작성</Text>
-            <Text style={styles.popupSubText}>
-              목적지까지 함께 갈 동승자를 모집합니다.{"\n"}필요한 정보를 입력해
-              주세요!
-            </Text>
+              <Pressable
+                style={styles.closeIconButton}
+                onPress={() => closeModalAnimated()}
+                hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+              >
+                <Ionicons name="close" size={24} color="black" />
+              </Pressable>
+              <Text style={styles.popupTitle}>새로운 공고 작성</Text>
+              <Text style={styles.popupSubText}>
+                목적지까지 함께 갈 동승자를 모집합니다.{"\n"}필요한 정보를
+                입력해 주세요!
+              </Text>
 
-            <View style={[styles.inputRow, { zIndex: 20 }]}>
-              <Text style={styles.inputLabel}>목적지</Text>
+              <View style={[styles.inputRow, { zIndex: 20 }]}>
+                <Text style={styles.inputLabel}>목적지</Text>
 
-              {/* 드롭다운 트리거 및 리스트를 감싸는 컨테이너 */}
-              <View style={{ flex: 1, position: "relative" }}>
-                <Pressable
-                  style={styles.inputValueBox}
-                  onPress={() => setIsDestinationOpen(!isDestinationOpen)}
-                >
-                  <Text
-                    style={[
-                      styles.inputValueText,
-                      {
-                        color: isDestinationOpen
-                          ? "#152980"
-                          : "rgba(0,0,0,0.7)",
-                      }, // 열렸을 때 색상 강조
-                    ]}
+                {/* 드롭다운 트리거 및 리스트를 감싸는 컨테이너 */}
+                <View style={{ flex: 1, position: "relative" }}>
+                  <Pressable
+                    style={styles.inputValueBox}
+                    onPress={() => setIsDestinationOpen(!isDestinationOpen)}
                   >
-                    {destination}
-                  </Text>
-                  <Ionicons
-                    name={isDestinationOpen ? "chevron-up" : "chevron-down"}
-                    size={16}
-                    color="#8E8E93"
-                  />
-                </Pressable>
+                    <Text
+                      style={[
+                        styles.inputValueText,
+                        {
+                          color: isDestinationOpen
+                            ? "#152980"
+                            : "rgba(0,0,0,0.7)",
+                        }, // 열렸을 때 색상 강조
+                      ]}
+                    >
+                      {destination}
+                    </Text>
+                    <Ionicons
+                      name={isDestinationOpen ? "chevron-up" : "chevron-down"}
+                      size={16}
+                      color="#8E8E93"
+                    />
+                  </Pressable>
 
-                {/* 드롭다운 리스트 (조건부 렌더링) */}
-                {isDestinationOpen && (
-                  <View style={styles.destinationDropdown}>
-                    {DESTINATIONS.map((item, index) => (
-                      <Pressable
-                        key={item}
-                        style={[
-                          styles.destinationOption,
-                          destination === item &&
-                            styles.destinationOptionSelected,
-                          // 마지막 항목은 밑줄 제거
-                          index === DESTINATIONS.length - 1 && {
-                            borderBottomWidth: 0,
-                          },
-                        ]}
-                        onPress={() => {
-                          setDestination(item);
-                          setIsDestinationOpen(false);
-                        }}
-                      >
-                        <Text
+                  {/* 드롭다운 리스트 (조건부 렌더링) */}
+                  {isDestinationOpen && (
+                    <View style={styles.destinationDropdown}>
+                      {DESTINATIONS.map((item, index) => (
+                        <Pressable
+                          key={item}
                           style={[
-                            styles.destinationOptionText,
-                            destination === item && {
-                              color: "#152980",
-                              fontWeight: "700",
+                            styles.destinationOption,
+                            destination === item &&
+                              styles.destinationOptionSelected,
+                            // 마지막 항목은 밑줄 제거
+                            index === DESTINATIONS.length - 1 && {
+                              borderBottomWidth: 0,
                             },
                           ]}
+                          onPress={() => {
+                            setDestination(item);
+                            setIsDestinationOpen(false);
+                          }}
                         >
-                          {item}
-                        </Text>
+                          <Text
+                            style={[
+                              styles.destinationOptionText,
+                              destination === item && {
+                                color: "#152980",
+                                fontWeight: "700",
+                              },
+                            ]}
+                          >
+                            {item}
+                          </Text>
 
-                        {/* 선택된 항목 체크 아이콘 표시 */}
-                        {destination === item && (
-                          <Ionicons
-                            name="checkmark"
-                            size={14}
-                            color="#152980"
-                          />
-                        )}
-                      </Pressable>
-                    ))}
-                  </View>
-                )}
-              </View>
-            </View>
-
-            <View style={[styles.inputRow, { zIndex: 10 }]}>
-              {/* zIndex는 드롭다운이 다른 요소를 가리지 않게 하기 위함 */}
-              <Text style={styles.inputLabel}>출발 시간</Text>
-
-              <View style={styles.timePickerRow}>
-                {/* 시 (HH) */}
-                <TextInput
-                  style={styles.timeInput}
-                  value={hour}
-                  onChangeText={(t) => handleTimeChange(t, "hour")}
-                  onBlur={() => onBlurTime("hour")}
-                  keyboardType="number-pad"
-                  maxLength={2}
-                  placeholder="00"
-                  placeholderTextColor="#999"
-                  selectTextOnFocus
-                />
-
-                {/* 분 (MM) */}
-                <TextInput
-                  style={styles.timeInput}
-                  value={minute}
-                  onChangeText={(t) => handleTimeChange(t, "minute")}
-                  onBlur={() => onBlurTime("minute")}
-                  keyboardType="number-pad"
-                  maxLength={2}
-                  placeholder="00"
-                  placeholderTextColor="#999"
-                  selectTextOnFocus
-                />
-              </View>
-            </View>
-
-            <View style={styles.inputRow}>
-              <Text style={styles.inputLabel}>모집 인원</Text>
-              <View style={styles.participantPicker}>
-                <Pressable onPress={() => handleCountChange(-1)} hitSlop={5}>
-                  <Ionicons name="remove" size={14} color="#240D74" />
-                </Pressable>
-
-                <View style={styles.participantCircle}>
-                  <Text style={styles.participantText}>{recruitCount}</Text>
+                          {/* 선택된 항목 체크 아이콘 표시 */}
+                          {destination === item && (
+                            <Ionicons
+                              name="checkmark"
+                              size={14}
+                              color="#152980"
+                            />
+                          )}
+                        </Pressable>
+                      ))}
+                    </View>
+                  )}
                 </View>
+              </View>
 
-                <Pressable onPress={() => handleCountChange(1)} hitSlop={5}>
-                  <Ionicons name="add" size={14} color="#240D74" />
+              <View style={[styles.inputRow, { zIndex: 10 }]}>
+                {/* zIndex는 드롭다운이 다른 요소를 가리지 않게 하기 위함 */}
+                <Text style={styles.inputLabel}>출발 시간</Text>
+
+                <View style={styles.timePickerRow}>
+                  {/* 시 (HH) */}
+                  <TextInput
+                    style={styles.timeInput}
+                    value={hour}
+                    onChangeText={(t) => handleTimeChange(t, "hour")}
+                    onBlur={() => onBlurTime("hour")}
+                    keyboardType="number-pad"
+                    maxLength={2}
+                    placeholder="00"
+                    placeholderTextColor="#999"
+                    selectTextOnFocus
+                  />
+
+                  {/* 분 (MM) */}
+                  <TextInput
+                    style={styles.timeInput}
+                    value={minute}
+                    onChangeText={(t) => handleTimeChange(t, "minute")}
+                    onBlur={() => onBlurTime("minute")}
+                    keyboardType="number-pad"
+                    maxLength={2}
+                    placeholder="00"
+                    placeholderTextColor="#999"
+                    selectTextOnFocus
+                  />
+                </View>
+              </View>
+
+              <View style={styles.inputRow}>
+                <Text style={styles.inputLabel}>모집 인원</Text>
+                <View style={styles.participantPicker}>
+                  <Pressable onPress={() => handleCountChange(-1)} hitSlop={5}>
+                    <Ionicons name="remove" size={14} color="#240D74" />
+                  </Pressable>
+
+                  <View style={styles.participantCircle}>
+                    <Text style={styles.participantText}>{recruitCount}</Text>
+                  </View>
+
+                  <Pressable onPress={() => handleCountChange(1)} hitSlop={5}>
+                    <Ionicons name="add" size={14} color="#240D74" />
+                  </Pressable>
+                </View>
+              </View>
+
+              <View style={styles.popupActionRow}>
+                <Pressable
+                  style={styles.submitButton}
+                  onPress={() => submitPost()}
+                >
+                  <Text style={styles.submitButtonText}>공고 등록하기</Text>
                 </Pressable>
               </View>
-            </View>
-
-            <View style={styles.popupActionRow}>
-              <Pressable
-                style={styles.submitButton}
-                onPress={() => submitPost()}
-              >
-                <Text style={styles.submitButtonText}>공고 등록하기</Text>
-              </Pressable>
-            </View>
-          </Animated.View>
-        </View>
+            </Animated.View>
+          </TouchableWithoutFeedback>
+        </Pressable>
       </Modal>
     </SafeAreaView>
   );
@@ -733,10 +735,10 @@ const styles = StyleSheet.create({
   safeArea: { flex: 1, backgroundColor: "#152980" },
   header: { paddingBottom: "33%", position: "relative" },
   headerImage: {
-    width: 150,
-    height: 70,
+    width: "45%",
+    height: 80,
     position: "absolute",
-    left: "3%",
+    top: "0%",
     marginTop: "2%",
   },
   characterImage: {

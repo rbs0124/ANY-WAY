@@ -54,8 +54,7 @@ const SettingToggleItem = ({
         thumbColor={"#ffffff"}
         ios_backgroundColor="#D0D0D0"
         value={value}
-        // Switch 자체의 터치 이벤트가 Pressable과 충돌하지 않도록 설정
-        pointerEvents="none"
+        onValueChange={onToggle}
       />
     )}
   </Pressable>

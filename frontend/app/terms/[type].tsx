@@ -1,7 +1,13 @@
-import React from "react";
-import { StyleSheet, Text, View, ScrollView, Pressable } from "react-native";
+import React, { useEffect } from "react";
+import {
+  StyleSheet,
+  Text,
+  View,
+  ScrollView,
+  Pressable,
+  BackHandler,
+} from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { StatusBar } from "expo-status-bar";
 import { Ionicons } from "@expo/vector-icons";
 import { useRouter, useLocalSearchParams } from "expo-router";
 import { TERMS_DATA, TermsType } from "@/constants/TermsData";
@@ -14,10 +20,27 @@ export default function DynamicTermsScreen() {
   // 데이터가 없으면 기본값으로 서비스 약관 표시
   const data = TERMS_DATA[type || "service"];
 
+  useEffect(() => {
+    const backAction = () => {
+      router.push("/policy_list");
+      return true;
+    };
+
+    const backHandler = BackHandler.addEventListener(
+      "hardwareBackPress",
+      backAction
+    );
+
+    return () => backHandler.remove();
+  }, []);
+
   return (
     <SafeAreaView style={styles.container}>
       <View style={styles.header}>
-        <Pressable onPress={() => router.back()} style={styles.backButton}>
+        <Pressable
+          onPress={() => router.push("/policy_list")}
+          style={styles.backButton}
+        >
           <Ionicons name="chevron-back" size={24} color="white" />
         </Pressable>
         <Text style={styles.headerTitle}>이용약관</Text>

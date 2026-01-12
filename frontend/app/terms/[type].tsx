@@ -12,6 +12,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { useRouter, useLocalSearchParams } from "expo-router";
 import { TERMS_DATA, TermsType } from "@/constants/TermsData";
 import BottomMenuBar from "@/components/BottomMenuBar";
+import Markdown from "react-native-markdown-display";
 
 export default function DynamicTermsScreen() {
   const router = useRouter();
@@ -50,9 +51,9 @@ export default function DynamicTermsScreen() {
         <Text style={styles.contentTitle}>{data.title}</Text>
         <ScrollView
           showsVerticalScrollIndicator={false}
-          contentContainerStyle={{ paddingBottom: 100 }}
+          contentContainerStyle={styles.scrollContent}
         >
-          <Text style={styles.termsText}>{data.content}</Text>
+          <Markdown style={markdownStyles}>{data.content}</Markdown>
         </ScrollView>
       </View>
 
@@ -93,8 +94,8 @@ const styles = StyleSheet.create({
   },
   scrollContent: {
     paddingHorizontal: 22,
-    paddingTop: 40,
-    paddingBottom: 40,
+    paddingTop: 20,
+    paddingBottom: 100,
   },
   contentTitle: {
     fontSize: 20,
@@ -103,13 +104,34 @@ const styles = StyleSheet.create({
     marginBottom: 16,
     marginTop: "10%",
   },
-  termsText: {
-    width: "88%",
+});
+
+const markdownStyles = StyleSheet.create({
+  body: {
     fontSize: 14,
     color: "black",
-    lineHeight: 22,
-    marginLeft: "6%",
-    marginRight: "6%",
-    textAlign: "justify",
+    lineHeight: 24,
+    textAlign: "justify", // 양쪽 정렬
+  },
+  // heading2 (## 제목)
+  heading2: {
+    fontSize: 16,
+    marginTop: 5,
+    marginBottom: 5,
+    fontWeight: "bold",
+  },
+  // 볼드체 (**텍스트**)
+  strong: {
+    fontWeight: "bold",
+  },
+  // 리스트 아이템 (1. 또는 -)
+  list_item: {
+    marginVertical: 2,
+  },
+  // 인용문 (> 텍스트)
+  blockquote: {
+    backgroundColor: "#EFEFEF",
+    padding: 10,
+    borderRadius: 4,
   },
 });

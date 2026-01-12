@@ -15,6 +15,7 @@ import {
   TextInput,
   TouchableWithoutFeedback,
   BackHandler,
+  DeviceEventEmitter,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
@@ -488,6 +489,18 @@ export default function TabIndexScreen() {
 
     return () => backHandler.remove();
   }, [viewMode, modalVisible, joinModalVisible]);
+
+  useEffect(() => {
+    const subscription = DeviceEventEmitter.addListener(
+      "event.resetHomeView",
+      () => {
+        if (viewMode === "list") {
+          changeViewMode("home");
+        }
+      }
+    );
+    return () => subscription.remove();
+  }, [viewMode]);
 
   const submitPost = () => {
     const formattedTime = `${hour}:${minute}`;

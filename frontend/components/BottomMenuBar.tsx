@@ -5,6 +5,7 @@ import {
   TouchableOpacity,
   Platform,
   useWindowDimensions,
+  DeviceEventEmitter,
 } from "react-native";
 import { useRouter, useSegments } from "expo-router";
 import CreditCardIcon from "@/assets/icons/Credit_card.svg";
@@ -30,6 +31,13 @@ export default function BottomMenuBar() {
   ];
 
   const handlePress = (name: string) => {
+    const isHome = name === "index";
+    const isCurrentlyAtHome = currentTab === "(tabs)";
+
+    if (isHome && isCurrentlyAtHome) {
+      DeviceEventEmitter.emit("event.resetHomeView");
+    }
+
     const path = name === "index" ? "/(tabs)" : `/${name}`;
     router.navigate(path as any);
   };

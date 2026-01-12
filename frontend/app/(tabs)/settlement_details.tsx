@@ -407,7 +407,7 @@ const styles = StyleSheet.create({
   },
   popupContainer: {
     width: "80%",
-    height: "50%",
+    height: 375,
     justifyContent: "center",
     alignItems: "center",
   },

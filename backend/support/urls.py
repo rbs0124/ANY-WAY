@@ -46,6 +46,17 @@ urlpatterns = [
         views.NoticeAdminDetailView.as_view(),
         name="admin_notice_detail",
     ),
+    # Admin FAQ Category (관리자)
+    path(
+        "admin/faq-categories/",
+        views.FAQCategoryAdminListCreateView.as_view(),
+        name="admin_faq_category_list_create",
+    ),
+    path(
+        "admin/faq-categories/<int:pk>/",
+        views.FAQCategoryAdminDetailView.as_view(),
+        name="admin_faq_category_detail",
+    ),
     # Admin FAQ (관리자)
     path(
         "admin/faqs/",

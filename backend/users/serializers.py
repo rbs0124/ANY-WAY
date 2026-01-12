@@ -79,12 +79,19 @@ class UserRegistrationSerializer(serializers.ModelSerializer):
         return data
     
     def create(self, validated_data):
-        """유저 생성"""
-        validated_data.pop('password_confirm')
-        user = User.objects.create_user(
-            email=validated_data['email'],
-            password=validated_data['password'],
-            nickname=validated_data.get('nickname', validated_data['email'].split('@')[0])
+        """
+        User 생성 로직.
+
+        입력: validated_data dict
+        출력: 생성된 User 인스턴스
+
+        보안/주의:
+        - 이메일을 username으로 설정합니다(프로젝트 기존 관례에 따름).
+        - 비밀번호는 create_user()를 사용하여 해싱 저장됩니다.
+        """
+        return User.objects.create_user(
+            email=validated_data["email"],
+            password=validated_data["password"],
         )
         return user
 

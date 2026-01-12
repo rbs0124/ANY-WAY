@@ -5,9 +5,10 @@ from drf_spectacular.utils import OpenApiParameter, extend_schema
 from rest_framework import generics, permissions
 from rest_framework.parsers import FormParser, MultiPartParser
 
-from .models import FAQ, Inquiry, Notice, TermsPolicy
+from .models import FAQ, FAQCategory, Inquiry, Notice, TermsPolicy
 from .serializers import (
     FAQAdminSerializer,
+    FAQCategorySerializer,
     FAQSerializer,
     InquiryAdminUpdateSerializer,
     InquiryCreateSerializer,
@@ -326,6 +327,31 @@ class NoticeAdminDetailView(generics.RetrieveUpdateDestroyAPIView):
     permission_classes = [permissions.IsAdminUser]
     serializer_class = NoticeAdminSerializer
     queryset = Notice.objects.all()
+
+
+# ----------------------------
+# Admin: FAQ Category (관리자 전용 FAQ 카테고리 CRUD)
+# ----------------------------
+@extend_schema(tags=["Admin FAQ Category"])
+class FAQCategoryAdminListCreateView(generics.ListCreateAPIView):
+    """
+    관리자 FAQ 카테고리 목록/생성
+    """
+
+    permission_classes = [permissions.IsAdminUser]
+    serializer_class = FAQCategorySerializer
+    queryset = FAQCategory.objects.all()
+
+
+@extend_schema(tags=["Admin FAQ Category"])
+class FAQCategoryAdminDetailView(generics.RetrieveUpdateDestroyAPIView):
+    """
+    관리자 FAQ 카테고리 상세/수정/삭제
+    """
+
+    permission_classes = [permissions.IsAdminUser]
+    serializer_class = FAQCategorySerializer
+    queryset = FAQCategory.objects.all()
 
 
 # ----------------------------

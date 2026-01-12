@@ -20,7 +20,7 @@ export default function BottomMenuBar() {
   const { width: windowWidth } = useWindowDimensions();
 
   const currentTab = segments[segments.length - 1];
-  const dynamicItemWidth = windowWidth * 0.225;
+  const dynamicItemWidth = windowWidth * 0.215;
 
   const tabs = [
     { name: "settlement_details", Icon: CreditCardIcon },
@@ -38,7 +38,7 @@ export default function BottomMenuBar() {
       style={[
         styles.tabBar,
         {
-          height: Platform.OS === "ios" ? 110 + insets.bottom : 110,
+          height: Platform.OS === "ios" ? 90 + insets.bottom : 90,
           paddingBottom: Platform.OS === "ios" ? insets.bottom : 0,
         },
       ]}
@@ -55,8 +55,8 @@ export default function BottomMenuBar() {
               style={[styles.tabItem, { width: dynamicItemWidth }]}
             >
               <tab.Icon
-                width={26}
-                height={26}
+                width={28}
+                height={28}
                 fill={isFocused ? "#152980" : "#8E8E93"}
               />
             </TouchableOpacity>
@@ -70,14 +70,13 @@ export default function BottomMenuBar() {
 const styles = StyleSheet.create({
   tabBar: {
     backgroundColor: "#FFFFFF",
-    height: "13%",
     borderTopWidth: 0.5,
     borderTopColor: "#E0E0E0",
     position: "absolute",
     bottom: 0,
     left: 0,
     right: 0,
-    zIndex: 1000, // 최상단에 뜨도록 설정
+    zIndex: 1000,
     shadowColor: "#000",
     shadowOffset: { width: 0, height: -2 },
     shadowOpacity: 0.05,
@@ -89,7 +88,7 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     justifyContent: "center",
     alignItems: "center",
-    paddingBottom: "6%",
+    paddingBottom: "3%",
   },
   tabItem: {
     justifyContent: "center",

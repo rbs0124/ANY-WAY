@@ -19,6 +19,8 @@ import BottomMenuBar from "@/components/BottomMenuBar";
 // 1. 데이터 타입 정의 (백엔드와 약속할 데이터 규격)
 interface NotificationSettings {
   request: boolean;
+  start: boolean;
+  end: boolean;
   push: boolean;
 }
 
@@ -63,6 +65,8 @@ export default function NotificationSettingsScreen() {
   const router = useRouter();
   const [settings, setSettings] = useState<NotificationSettings>({
     request: true,
+    start: true,
+    end: true,
     push: true,
   });
 
@@ -118,7 +122,7 @@ export default function NotificationSettingsScreen() {
         >
           <Ionicons name="chevron-back" size={26} color="white" />
         </TouchableOpacity>
-        <Text style={styles.headerTitle}>알림 설정</Text>
+        <Text style={styles.headerTitle}>푸쉬 알림 설정</Text>
       </View>
 
       <View style={styles.contentWrapper}>
@@ -126,8 +130,10 @@ export default function NotificationSettingsScreen() {
           {Object.entries(settings).map(([key, value]) => {
             // 한글 매핑 (실제로는 객체나 라이브러리 사용 권장)
             const labels: Record<string, string> = {
-              request: "공고모집 요청",
-              push: "푸쉬알림",
+              request: "공고모집 요청 알림",
+              start: "결제시작 알림",
+              end: "결제완료 알림",
+              push: "이벤트 푸쉬 알림",
             };
 
             return (

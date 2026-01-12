@@ -1,5 +1,5 @@
 import { StatusBar } from "expo-status-bar";
-import React, { useRef, useState } from "react";
+import React, { useRef, useState, useEffect } from "react";
 import { Image } from "expo-image";
 import {
   Animated,
@@ -13,9 +13,11 @@ import {
   Platform,
   Modal,
   useWindowDimensions,
+  TextInput,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
+import { useRouter } from "expo-router";
 
 // --- 상수 및 타입 정의 ---
 const card_margin = 20;
@@ -32,6 +34,7 @@ interface PartyItem {
   author: string;
   timestamp: string;
   isUrgent?: boolean;
+  isMyPost?: boolean;
 }
 
 const MOCK_DATA: PartyItem[] = [
@@ -43,6 +46,7 @@ const MOCK_DATA: PartyItem[] = [
     author: "2025학번",
     timestamp: "7분전",
     isUrgent: false,
+    isMyPost: true,
   },
   {
     id: "2",
@@ -52,6 +56,7 @@ const MOCK_DATA: PartyItem[] = [
     author: "2025학번",
     timestamp: "7분전",
     isUrgent: false,
+    isMyPost: false,
   },
   {
     id: "3",
@@ -61,6 +66,7 @@ const MOCK_DATA: PartyItem[] = [
     author: "2025학번",
     timestamp: "7분전",
     isUrgent: false,
+    isMyPost: false,
   },
   {
     id: "4",
@@ -70,6 +76,7 @@ const MOCK_DATA: PartyItem[] = [
     author: "2025학번",
     timestamp: "7분전",
     isUrgent: false,
+    isMyPost: false,
   },
 ];
 
@@ -106,31 +113,46 @@ const PartyCard = () => (
 
 // 2. 상세 리스트용 세로 카드
 const PartyDetailCard = ({ item }: { item: PartyItem }) => (
-  <View style={[styles.detailCard, item.isUrgent && styles.urgentCard]}>
-    <View style={styles.timeContainer}>
-      <Text style={styles.timeText}>{item.time}</Text>
-    </View>
-    <View style={styles.infoContainer}>
-      <View style={styles.recruitmentRow}>
-        <Image
-          source={require("../../assets/images/icon_person.png")}
-          style={styles.smallIcon}
-          cachePolicy="disk"
-        />
-        <Text style={styles.label}>모집 : </Text>
-        <Text style={styles.countText}>
-          {item.currentParticipants}/{item.maxParticipants}
-        </Text>
+  <View style={styles.cardWrapper}>
+    <View
+      style={[
+        styles.detailCard,
+        item.isUrgent && styles.urgentCard,
+        item.isMyPost && styles.myPostCard,
+      ]}
+    >
+      <View style={styles.timeContainer}>
+        <Text style={styles.timeText}>{item.time}</Text>
       </View>
-      <Text style={styles.authorText}>@{item.author}</Text>
-    </View>
-    <View style={styles.timestampContainer}>
-      <Text style={styles.detailTimestampText}>{item.timestamp}</Text>
-    </View>
-    {item.isUrgent && (
-      <View style={styles.urgentBadge}>
-        <View style={styles.redTriangle} />
+      <View style={styles.infoContainer}>
+        <View style={styles.recruitmentRow}>
+          <Image
+            source={require("../../assets/images/icon_person.png")}
+            style={styles.smallIcon}
+            cachePolicy="disk"
+          />
+          <Text style={styles.label}>모집 : </Text>
+          <Text style={styles.countText}>
+            {item.currentParticipants}/{item.maxParticipants}
+          </Text>
+        </View>
+        <Text style={styles.authorText}>@{item.author}</Text>
       </View>
+      <View style={styles.timestampContainer}>
+        <Text style={styles.detailTimestampText}>{item.timestamp}</Text>
+      </View>
+      {item.isUrgent && !item.isMyPost && (
+        <View style={styles.urgentBadge}>
+          <View style={styles.redTriangle} />
+        </View>
+      )}
+    </View>
+    {item.isMyPost && (
+      <Image
+        source={require("../../assets/images/my_post_badge.png")}
+        style={styles.myPostBadge}
+        contentFit="contain"
+      />
     )}
   </View>
 );
@@ -218,6 +240,8 @@ const PartySection = ({
         snapToInterval={card_total_width}
         decelerationRate="fast"
         showsHorizontalScrollIndicator={false}
+        nestedScrollEnabled={true}
+        overScrollMode="never"
         onScroll={Animated.event(
           [{ nativeEvent: { contentOffset: { x: scrollX } } }],
           { useNativeDriver: false }
@@ -251,9 +275,14 @@ const PartySection = ({
   );
 };
 
+const DESTINATIONS = ["안양대 → 운동장", "안양대 → 수리관"];
+
+const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
+
 // --- 메인 화면 컴포넌트 ---
 export default function TabIndexScreen() {
-  const { height: windowHeight } = useWindowDimensions(); // 2. 화면 높이 가져오기
+  const router = useRouter();
+  const { height: windowHeight, width: windowWidth } = useWindowDimensions();
   const dynamicCharacterHeight = windowHeight * 0.26;
   const [viewMode, setViewMode] = useState<"home" | "list">("home");
   const [selection, setSelection] = useState({
@@ -262,7 +291,118 @@ export default function TabIndexScreen() {
     color: "",
   });
 
+  const [destination, setDestination] = useState(DESTINATIONS[0]);
+  const [isDestinationOpen, setIsDestinationOpen] = useState(false);
+
   const [modalVisible, setModalVisible] = useState(false);
+
+  const getCurrentHour = () =>
+    new Date().getHours().toString().padStart(2, "0");
+  const getCurrentMinute = () =>
+    new Date().getMinutes().toString().padStart(2, "0");
+
+  const [hour, setHour] = useState(getCurrentHour());
+  const [minute, setMinute] = useState(getCurrentMinute());
+  const [recruitCount, setRecruitCount] = useState(4);
+
+  const animationValue = useRef(new Animated.Value(0)).current;
+
+  const fabOpacity = useRef(new Animated.Value(1)).current;
+
+  const changeViewMode = (mode: "home" | "list") => {
+    Animated.timing(fabOpacity, {
+      toValue: 0,
+      duration: 150,
+      useNativeDriver: true,
+    }).start(() => {
+      setViewMode(mode);
+    });
+  };
+
+  useEffect(() => {
+    if (modalVisible) {
+      animationValue.setValue(0);
+      Animated.spring(animationValue, {
+        toValue: 1,
+        friction: 5,
+        tension: 40,
+        useNativeDriver: true,
+      }).start();
+    }
+  }, [modalVisible]);
+
+  const slideAnim = useRef(new Animated.Value(0)).current;
+  const btnScaleAnim = useRef(new Animated.Value(1)).current;
+
+  useEffect(() => {
+    btnScaleAnim.setValue(0);
+    Animated.timing(slideAnim, {
+      toValue: viewMode === "home" ? 0 : 1,
+      duration: 300,
+      useNativeDriver: true,
+    }).start();
+
+    Animated.timing(slideAnim, {
+      toValue: viewMode === "home" ? 0 : 1,
+      duration: 300,
+      useNativeDriver: true,
+    }).start(() => {
+      Animated.spring(btnScaleAnim, {
+        toValue: 1,
+        friction: 6,
+        tension: 80,
+        useNativeDriver: true,
+      }).start();
+    });
+  }, [viewMode]);
+
+  const slideTranslateX = slideAnim.interpolate({
+    inputRange: [0, 1],
+    outputRange: [0, -windowWidth],
+  });
+
+  const closeModalAnimated = () => {
+    Animated.timing(animationValue, {
+      toValue: 0,
+      duration: 200,
+      useNativeDriver: true,
+    }).start(() => {
+      setModalVisible(false);
+    });
+  };
+
+  const handleTimeChange = (text: string, type: "hour" | "minute") => {
+    const numericText = text.replace(/[^0-9]/g, "");
+
+    if (type === "hour") {
+      if (parseInt(numericText) > 23) return;
+      setHour(numericText);
+    } else {
+      if (parseInt(numericText) > 59) return;
+      setMinute(numericText);
+    }
+  };
+
+  const onBlurTime = (type: "hour" | "minute") => {
+    if (type === "hour") {
+      if (!hour) setHour("12"); // 비어있으면 기본값
+      else setHour(hour.padStart(2, "0"));
+    } else {
+      if (!minute) setMinute("00");
+      else setMinute(minute.padStart(2, "0"));
+    }
+  };
+
+  const openModalWithCurrentTime = () => {
+    const now = new Date();
+    const h = now.getHours().toString().padStart(2, "0");
+    const m = now.getMinutes().toString().padStart(2, "0");
+
+    setHour(h);
+    setMinute(m);
+
+    setModalVisible(true);
+  };
 
   const handleMorePress = (
     title: string,
@@ -273,10 +413,30 @@ export default function TabIndexScreen() {
     setViewMode("list");
   };
 
+  const handleCountChange = (amount: number) => {
+    setRecruitCount((prev) => {
+      const newCount = prev + amount;
+      if (newCount < 2) return 2;
+      if (newCount > 4) return 4;
+      return newCount;
+    });
+  };
+
+  const submitPost = () => {
+    const formattedTime = `${hour}:${minute}`;
+    const payload = {
+      destination: destination,
+      departure_time: formattedTime,
+      max_participants: recruitCount,
+    };
+
+    console.log("=== API 전송 데이터 ===", payload);
+    closeModalAnimated();
+    router.push("/chat");
+  };
+
   return (
     <SafeAreaView style={styles.safeArea}>
-      <StatusBar style="light" />
-
       {/* 1. 상단 공통 헤더 */}
       <View style={styles.header}>
         <Image
@@ -297,129 +457,272 @@ export default function TabIndexScreen() {
 
       {/* 2. 콘텐츠 영역 (홈/리스트 전환) */}
       <View style={styles.contentContainer}>
-        {viewMode === "home" ? (
-          /* 홈 뷰 */
-          <ScrollView showsVerticalScrollIndicator={false}>
-            <PartySection
-              title="안양역"
-              destination="운동장"
-              destinationColor="#1A85AC"
-              onMorePress={handleMorePress}
-            />
-            <PartySection
-              title="안양역"
-              destination="수리관"
-              destinationColor="#2F61BD"
-              onMorePress={handleMorePress}
-            />
-            <View style={{ height: 100 }} />
-          </ScrollView>
-        ) : (
-          /* 리스트 뷰 */
-          <View style={{ flex: 1 }}>
-            <View style={styles.listHeader}>
-              <Pressable
-                onPress={() => setViewMode("home")}
-                style={styles.backButton}
-              >
-                <Ionicons
-                  name="chevron-back"
-                  size={24}
-                  color="rgba(0,0,0,0.5)"
-                />
-              </Pressable>
-              <Text style={styles.listTitle}>
-                {selection.title} →{" "}
-                <Text style={{ color: selection.color }}>
-                  {selection.destination}
-                </Text>
-              </Text>
-              <View style={styles.listDivider} />
-            </View>
-            <FlatList
-              data={MOCK_DATA}
-              renderItem={({ item }) => <PartyDetailCard item={item} />}
-              keyExtractor={(item) => item.id}
-              contentContainerStyle={styles.listPadding}
-              showsVerticalScrollIndicator={false}
-            />
+        <Animated.View
+          style={{
+            flexDirection: "row",
+            width: windowWidth * 2,
+            height: "100%",
+            transform: [{ translateX: slideTranslateX }],
+          }}
+        >
+          {/* --- [홈 뷰] --- */}
+          <View style={{ width: windowWidth }}>
+            <ScrollView showsVerticalScrollIndicator={false}>
+              <PartySection
+                title="안양역"
+                destination="운동장"
+                destinationColor="#1A85AC"
+                onMorePress={handleMorePress}
+              />
+              <PartySection
+                title="안양역"
+                destination="수리관"
+                destinationColor="#2F61BD"
+                onMorePress={handleMorePress}
+              />
+              <View style={{ height: 100 }} />
+            </ScrollView>
+            <AnimatedPressable
+              style={[
+                styles.fabHome,
+                {
+                  transform: [
+                    { scale: viewMode === "home" ? btnScaleAnim : 0 },
+                  ],
+                },
+              ]}
+              onPress={openModalWithCurrentTime}
+            >
+              <Image
+                source={require("../../assets/images/plusbut1.png")}
+                style={{ width: "100%", height: "100%" }}
+                contentFit="contain"
+                cachePolicy="disk"
+              />
+            </AnimatedPressable>
           </View>
-        )}
 
-        {/* 3. FAB (플러스 버튼) - 조건문 밖으로 꺼내서 항상 표시 */}
-        <Pressable style={styles.fab} onPress={() => setModalVisible(true)}>
-          <Image
-            source={require("../../assets/images/plusbut1.png")}
-            style={{ width: "100%", height: "100%" }}
-            contentFit="contain"
-            transition={500}
-            cachePolicy="disk"
-          />
-        </Pressable>
+          {/* --- [리스트 뷰] --- */}
+          <View style={{ width: windowWidth, height: "100%" }}>
+            <View style={{ flex: 1 }}>
+              <View style={styles.listHeader}>
+                <Pressable
+                  onPress={() => changeViewMode("home")}
+                  style={styles.backButton}
+                >
+                  <Ionicons
+                    name="chevron-back"
+                    size={24}
+                    color="rgba(0,0,0,0.5)"
+                  />
+                </Pressable>
+                <Text style={styles.listTitle}>
+                  {selection.title} →{" "}
+                  <Text style={{ color: selection.color }}>
+                    {selection.destination}
+                  </Text>
+                </Text>
+                <AnimatedPressable
+                  style={[
+                    styles.fabList,
+                    {
+                      transform: [
+                        { scale: viewMode === "list" ? btnScaleAnim : 0 },
+                      ],
+                    },
+                  ]}
+                  onPress={openModalWithCurrentTime}
+                >
+                  <Image
+                    source={require("../../assets/images/plusbut1.png")}
+                    style={{ width: "100%", height: "100%" }}
+                    contentFit="contain"
+                    cachePolicy="disk"
+                  />
+                </AnimatedPressable>
+                <View style={styles.listDivider} />
+              </View>
+              <FlatList
+                data={MOCK_DATA}
+                renderItem={({ item }) => <PartyDetailCard item={item} />}
+                keyExtractor={(item) => item.id}
+                contentContainerStyle={styles.listPadding}
+                showsVerticalScrollIndicator={false}
+              />
+            </View>
+          </View>
+        </Animated.View>
       </View>
       <Modal
-        animationType="fade"
+        animationType="none"
         transparent={true}
         visible={modalVisible}
-        onRequestClose={() => setModalVisible(false)}
+        onRequestClose={closeModalAnimated}
       >
         <View style={styles.modalOverlay}>
-          <View style={styles.popupContainer}>
+          <Animated.View
+            style={[
+              styles.popupContainer,
+              {
+                opacity: animationValue, // 투명도 0 -> 1
+                transform: [
+                  {
+                    scale: animationValue.interpolate({
+                      inputRange: [0, 1],
+                      outputRange: [0.8, 1], // 0.8배 크기에서 1배로 커짐
+                    }),
+                  },
+                ],
+              },
+            ]}
+          >
             <Pressable
               style={styles.closeIconButton}
-              onPress={() => setModalVisible(false)}
-              hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }} // 터치 영역 확장
+              onPress={() => closeModalAnimated()}
+              hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
             >
               <Ionicons name="close" size={24} color="black" />
             </Pressable>
-            {/* 제목 및 설명 */}
             <Text style={styles.popupTitle}>새로운 공고 작성</Text>
             <Text style={styles.popupSubText}>
-              안양역에서 목적지까지 함께 갈 동승자를{"\n"}모집해 주세요! 필요한
-              정보를 입력해 주세요.
+              목적지까지 함께 갈 동승자를 모집합니다.{"\n"}필요한 정보를 입력해
+              주세요!
             </Text>
 
-            {/* 목적지 입력란 */}
-            <View style={styles.inputRow}>
+            <View style={[styles.inputRow, { zIndex: 20 }]}>
               <Text style={styles.inputLabel}>목적지</Text>
-              <View style={styles.inputValueBox}>
-                <Text style={styles.inputValueText}>안양대 → 운동장</Text>
-                <Ionicons name="chevron-down" size={16} color="#8E8E93" />
+
+              {/* 드롭다운 트리거 및 리스트를 감싸는 컨테이너 */}
+              <View style={{ flex: 1, position: "relative" }}>
+                <Pressable
+                  style={styles.inputValueBox}
+                  onPress={() => setIsDestinationOpen(!isDestinationOpen)}
+                >
+                  <Text
+                    style={[
+                      styles.inputValueText,
+                      {
+                        color: isDestinationOpen
+                          ? "#152980"
+                          : "rgba(0,0,0,0.7)",
+                      }, // 열렸을 때 색상 강조
+                    ]}
+                  >
+                    {destination}
+                  </Text>
+                  <Ionicons
+                    name={isDestinationOpen ? "chevron-up" : "chevron-down"}
+                    size={16}
+                    color="#8E8E93"
+                  />
+                </Pressable>
+
+                {/* 드롭다운 리스트 (조건부 렌더링) */}
+                {isDestinationOpen && (
+                  <View style={styles.destinationDropdown}>
+                    {DESTINATIONS.map((item, index) => (
+                      <Pressable
+                        key={item}
+                        style={[
+                          styles.destinationOption,
+                          destination === item &&
+                            styles.destinationOptionSelected,
+                          // 마지막 항목은 밑줄 제거
+                          index === DESTINATIONS.length - 1 && {
+                            borderBottomWidth: 0,
+                          },
+                        ]}
+                        onPress={() => {
+                          setDestination(item);
+                          setIsDestinationOpen(false);
+                        }}
+                      >
+                        <Text
+                          style={[
+                            styles.destinationOptionText,
+                            destination === item && {
+                              color: "#152980",
+                              fontWeight: "700",
+                            },
+                          ]}
+                        >
+                          {item}
+                        </Text>
+
+                        {/* 선택된 항목 체크 아이콘 표시 */}
+                        {destination === item && (
+                          <Ionicons
+                            name="checkmark"
+                            size={14}
+                            color="#152980"
+                          />
+                        )}
+                      </Pressable>
+                    ))}
+                  </View>
+                )}
               </View>
             </View>
 
-            {/* 출발 시간 입력란 */}
-            <View style={styles.inputRow}>
+            <View style={[styles.inputRow, { zIndex: 10 }]}>
+              {/* zIndex는 드롭다운이 다른 요소를 가리지 않게 하기 위함 */}
               <Text style={styles.inputLabel}>출발 시간</Text>
+
               <View style={styles.timePickerRow}>
-                <Text style={styles.timeValue}>9</Text>
-                <Text style={styles.timeValue}>00</Text>
-                <Text style={styles.timeValue}>오전</Text>
+                {/* 시 (HH) */}
+                <TextInput
+                  style={styles.timeInput}
+                  value={hour}
+                  onChangeText={(t) => handleTimeChange(t, "hour")}
+                  onBlur={() => onBlurTime("hour")}
+                  keyboardType="number-pad"
+                  maxLength={2}
+                  placeholder="00"
+                  placeholderTextColor="#999"
+                  selectTextOnFocus
+                />
+
+                {/* 분 (MM) */}
+                <TextInput
+                  style={styles.timeInput}
+                  value={minute}
+                  onChangeText={(t) => handleTimeChange(t, "minute")}
+                  onBlur={() => onBlurTime("minute")}
+                  keyboardType="number-pad"
+                  maxLength={2}
+                  placeholder="00"
+                  placeholderTextColor="#999"
+                  selectTextOnFocus
+                />
               </View>
             </View>
 
-            {/* 모집 인원 입력란 */}
             <View style={styles.inputRow}>
               <Text style={styles.inputLabel}>모집 인원</Text>
               <View style={styles.participantPicker}>
-                <Ionicons name="remove" size={14} color="#240D74" />
+                <Pressable onPress={() => handleCountChange(-1)} hitSlop={5}>
+                  <Ionicons name="remove" size={14} color="#240D74" />
+                </Pressable>
+
                 <View style={styles.participantCircle}>
-                  <Text style={styles.participantText}>3</Text>
+                  <Text style={styles.participantText}>{recruitCount}</Text>
                 </View>
-                <Ionicons name="add" size={14} color="#240D74" />
+
+                <Pressable onPress={() => handleCountChange(1)} hitSlop={5}>
+                  <Ionicons name="add" size={14} color="#240D74" />
+                </Pressable>
               </View>
             </View>
 
-            {/* 하단 버튼들 */}
             <View style={styles.popupActionRow}>
               <Pressable
                 style={styles.submitButton}
-                onPress={() => setModalVisible(false)}
+                onPress={() => submitPost()}
               >
                 <Text style={styles.submitButtonText}>공고 등록하기</Text>
               </Pressable>
             </View>
-          </View>
+          </Animated.View>
         </View>
       </Modal>
     </SafeAreaView>
@@ -446,6 +749,7 @@ const styles = StyleSheet.create({
   },
   contentContainer: {
     flex: 1,
+    height: "100%",
     backgroundColor: "#F8F8F8",
     borderTopLeftRadius: 40,
     borderTopRightRadius: 40,
@@ -500,9 +804,20 @@ const styles = StyleSheet.create({
   },
 
   // 리스트 뷰 전용 스타일
-  listHeader: { paddingHorizontal: 22, alignItems: "center", marginBottom: 10 },
-  backButton: { position: "absolute", left: 15, top: 0, zIndex: 10 },
-  listTitle: { fontSize: 20, fontWeight: "700" },
+  listHeader: {
+    paddingHorizontal: 22,
+    marginBottom: 10,
+    position: "relative",
+    justifyContent: "center",
+    height: 50,
+  },
+  backButton: { position: "absolute", left: "5%", top: "10%", zIndex: 10 },
+  listTitle: {
+    fontSize: 20,
+    fontWeight: "700",
+    paddingLeft: 35,
+    paddingRight: 50,
+  },
   listDivider: {
     height: 1,
     backgroundColor: "#AEAEB2",
@@ -510,6 +825,12 @@ const styles = StyleSheet.create({
     marginTop: 15,
   },
   listPadding: { paddingHorizontal: 22, paddingBottom: 30 },
+  cardWrapper: {
+    width: "100%",
+    marginTop: 16,
+    position: "relative",
+    zIndex: 1,
+  },
   detailCard: {
     width: "100%",
     height: 57,
@@ -518,21 +839,48 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     paddingHorizontal: 15,
-    marginBottom: 16,
-    elevation: 2,
-    position: "relative",
+    shadowColor: "#000",
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.25,
+    shadowRadius: 2,
+    elevation: 3,
     overflow: "hidden",
+  },
+  myPostCard: {
+    backgroundColor: "#FFE69D",
+    borderWidth: 0.5,
+    borderColor: "rgba(0, 0, 0, 0.30)",
+  },
+  myPostBadge: {
+    position: "absolute",
+    top: -15,
+    right: -8,
+    width: 40,
+    height: 40,
+    zIndex: 10,
+    elevation: 10,
   },
   urgentCard: { backgroundColor: "#FFE69D" },
   timeContainer: { width: 80 },
-  timeText: { fontSize: 23, fontWeight: "700", fontStyle: "italic" },
+  timeText: {
+    fontSize: 25,
+    fontWeight: "700",
+    color: "black",
+    fontFamily: Platform.OS === "android" ? "sans-serif" : undefined,
+    fontStyle: "italic",
+    paddingBottom: "5%",
+  },
   infoContainer: { flex: 1, paddingLeft: 10 },
   recruitmentRow: { flexDirection: "row", alignItems: "center" },
   smallIcon: { width: 12, height: 12, marginRight: 4 },
   label: { fontSize: 10 },
   countText: { fontSize: 10, fontWeight: "600" },
   authorText: { fontSize: 10, color: "rgba(0,0,0,0.45)" },
-  timestampContainer: { height: "100%", justifyContent: "center" },
+  timestampContainer: {
+    height: "100%",
+    justifyContent: "center",
+    paddingTop: "5%",
+  },
   detailTimestampText: { fontSize: 16, color: "#EE7130", fontWeight: "500" },
 
   // 배지 스타일
@@ -572,17 +920,65 @@ const styles = StyleSheet.create({
     borderRadius: 4,
     position: "absolute",
   },
-  fab: {
-    width: "12%",
-    height: "12%",
+  fabShadow: {
+    shadowColor: "#000",
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.3,
+    shadowRadius: 4,
+    elevation: 5,
+    backgroundColor: "#E0E0E0",
+    borderRadius: 100,
+    justifyContent: "center",
+    alignItems: "center",
+  },
+  fabHome: {
     position: "absolute",
     bottom: "16%",
     right: "6%",
-    shadowColor: "rgba(0, 0, 0, 0.25)",
+    width: "14%",
+    aspectRatio: 1,
+    shadowColor: "#000",
     shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.3,
     shadowRadius: 4,
-    shadowOpacity: 1,
+    elevation: 5,
+    backgroundColor: "#E0E0E0",
+    borderRadius: 100,
     zIndex: 999,
+  },
+  fabList: {
+    position: "absolute",
+    right: "8%",
+    top: 0,
+    width: 35,
+    height: 35,
+    borderRadius: 19,
+    backgroundColor: "#E0E0E0",
+    shadowColor: "#000",
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.2,
+    shadowRadius: 3,
+    elevation: 3,
+    justifyContent: "center",
+    alignItems: "center",
+  },
+  textInputContainer: {
+    flex: 1,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+  },
+  timeTextInput: {
+    flex: 1,
+    fontSize: 14,
+    fontWeight: "500",
+    color: "black",
+    paddingVertical: 5,
+  },
+  inputHelperText: {
+    fontSize: 10,
+    color: "#999",
+    marginLeft: 10,
   },
   modalOverlay: {
     flex: 1,
@@ -651,16 +1047,55 @@ const styles = StyleSheet.create({
     fontSize: 11,
     color: "rgba(0, 0, 0, 0.7)",
   },
+  destinationDropdown: {
+    position: "absolute",
+    top: 35,
+    left: -10,
+    right: 0,
+    width: "110%",
+    backgroundColor: "white",
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: "#E9E9E9",
+    elevation: 5,
+    shadowColor: "#000",
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.15,
+    shadowRadius: 3,
+    zIndex: 1000,
+  },
+  destinationOption: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    paddingVertical: 12,
+    paddingHorizontal: 15,
+    borderBottomWidth: 0.5,
+    borderBottomColor: "#f0f0f0",
+  },
+  destinationOptionSelected: {
+    backgroundColor: "#F0F4FF",
+  },
+  destinationOptionText: {
+    fontSize: 12,
+    color: "#333",
+  },
   timePickerRow: {
     flex: 1,
     flexDirection: "row",
     backgroundColor: "#E9E9E9",
     borderRadius: 10,
-    height: 28,
+    height: 32,
     justifyContent: "flex-end",
     alignItems: "center",
-    gap: 20,
-    paddingRight: 12,
+  },
+  timeInput: {
+    fontSize: 14,
+    fontWeight: "500",
+    color: "black",
+    textAlign: "left",
+    width: "25%",
+    padding: 0,
   },
   timeValue: {
     fontSize: 14,

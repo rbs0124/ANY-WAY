@@ -136,7 +136,7 @@ export default function SettlementScreen() {
 
           <SectionTitle title="앱 설정" />
           <SettingItem
-            title="알림 설정"
+            title="푸쉬 알림 설정"
             onPress={() => router.push("/notification_settings")}
           />
 

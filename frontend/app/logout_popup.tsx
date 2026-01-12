@@ -6,13 +6,12 @@ import {
   Modal,
   Pressable,
   Animated,
-  Easing,
 } from "react-native";
 
 interface LogoutPopupProps {
   visible: boolean;
   onClose: () => void;
-  onConfirm: () => void; // 백엔드 로그아웃 통신용
+  onConfirm: () => void;
 }
 
 export default function LogoutPopup({
@@ -22,24 +21,37 @@ export default function LogoutPopup({
 }: LogoutPopupProps) {
   const animValue = useRef(new Animated.Value(0)).current;
 
+  // [1] 모달 열릴 때: Spring 애니메이션 (띠용~ 효과)
   useEffect(() => {
     if (visible) {
-      Animated.timing(animValue, {
+      animValue.setValue(0);
+      Animated.spring(animValue, {
         toValue: 1,
-        duration: 300,
-        easing: Easing.out(Easing.back(1.5)),
+        friction: 5, // 튕김 정도
+        tension: 40, // 속도
         useNativeDriver: true,
       }).start();
-    } else {
-      animValue.setValue(0);
     }
   }, [visible]);
+
+  // [2] 닫기/확인 버튼 클릭 시: Fade Out 후 함수 실행
+  const handleAction = (callback: () => void) => {
+    Animated.timing(animValue, {
+      toValue: 0,
+      duration: 200,
+      useNativeDriver: true,
+    }).start(() => {
+      // 애니메이션이 끝난 후 실제 부모 함수(닫기/확인) 호출
+      callback();
+    });
+  };
 
   return (
     <Modal
       transparent
       visible={visible}
-      onRequestClose={onClose}
+      // 안드로이드 뒤로가기 버튼 대응
+      onRequestClose={() => handleAction(onClose)}
       animationType="none"
     >
       <View style={styles.modalOverlay}>
@@ -52,7 +64,7 @@ export default function LogoutPopup({
                 {
                   scale: animValue.interpolate({
                     inputRange: [0, 1],
-                    outputRange: [0.8, 1],
+                    outputRange: [0.8, 1], // 0.8배 -> 1배
                   }),
                 },
               ],
@@ -63,11 +75,21 @@ export default function LogoutPopup({
           <Text style={styles.popupDescription}>
             정말 로그아웃 하시겠습니까?
           </Text>
+
           <View style={styles.buttonRow}>
-            <Pressable style={styles.cancelButton} onPress={onClose}>
+            {/* 취소 버튼 */}
+            <Pressable
+              style={styles.cancelButton}
+              onPress={() => handleAction(onClose)}
+            >
               <Text style={styles.buttonText}>취소</Text>
             </Pressable>
-            <Pressable style={styles.confirmButton} onPress={onConfirm}>
+
+            {/* 확인 버튼 */}
+            <Pressable
+              style={styles.confirmButton}
+              onPress={() => handleAction(onConfirm)}
+            >
               <Text style={styles.buttonText}>확인</Text>
             </Pressable>
           </View>
@@ -85,13 +107,12 @@ const styles = StyleSheet.create({
     alignItems: "center",
   },
   popupContainer: {
-    width: "75%", // Figma 기준 비율 반영
+    width: "75%",
     height: "21%",
     backgroundColor: "#F8F8F8",
     borderRadius: 12,
     padding: "4%",
     alignItems: "center",
-    // 그림자
     shadowColor: "#000",
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.25,

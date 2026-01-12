@@ -37,6 +37,7 @@ name = "backend"
 version = "0.1.0"
 source = { virtual = "." }
 dependencies = [
+    { name = "dj-database-url" },
     { name = "django" },
     { name = "django-cleanup" },
     { name = "django-cors-headers" },
@@ -44,6 +45,8 @@ dependencies = [
     { name = "djangorestframework-simplejwt" },
     { name = "drf-spectacular" },
     { name = "pillow" },
+    { name = "psycopg", extra = ["binary"] },
+    { name = "psycopg-binary" },
     { name = "python-dotenv" },
 ]
 
@@ -95,6 +98,7 @@ requires-dist = [
     { name = "boto3", marker = "extra == 'aws'", specifier = "==1.35.80" },
     { name = "celery", marker = "extra == 'celery'", specifier = "==5.4.0" },
     { name = "coverage", marker = "extra == 'dev'", specifier = "==7.6.7" },
+    { name = "dj-database-url", specifier = ">=3.1.0" },
     { name = "django", specifier = "==5.2.7" },
     { name = "django-anymail", marker = "extra == 'email'", specifier = "==12.0.0" },
     { name = "django-cleanup", specifier = "==8.0.0" },
@@ -111,7 +115,9 @@ requires-dist = [
     { name = "gunicorn", marker = "extra == 'prod'", specifier = "==23.0.0" },
     { name = "isort", marker = "extra == 'dev'", specifier = "==5.13.2" },
     { name = "pillow", specifier = "==11.0.0" },
+    { name = "psycopg", extras = ["binary"], specifier = ">=3.2.12" },
     { name = "psycopg", extras = ["binary"], marker = "extra == 'postgres'", specifier = ">=3.2.4" },
+    { name = "psycopg-binary", specifier = ">=3.2.12" },
     { name = "pyright", marker = "extra == 'dev'", specifier = "==1.1.389" },
     { name = "python-dotenv", specifier = "==1.0.1" },
     { name = "redis", marker = "extra == 'celery'", specifier = "==5.2.0" },
@@ -342,6 +348,18 @@ wheels = [
     { url = "https://files.pythonhosted.org/packages/a0/51/62273e1d5c25bb8fbef5fbbadc75b4a3e08c11b80516d0a97c25e5cced5b/coverage-7.6.7-cp313-cp313t-musllinux_1_2_x86_64.whl", hash = "sha256:70a56a2ec1869e6e9fa69ef6b76b1a8a7ef709972b9cc473f9ce9d26b5997ce3", size = 247669, upload-time = "2024-11-15T15:06:46.697Z" },
     { url = "https://files.pythonhosted.org/packages/75/e5/d7772e56a7eace80e98ac39f2756d4b690fc0ce2384418174e02519a26a8/coverage-7.6.7-cp313-cp313t-win32.whl", hash = "sha256:dbba8210f5067398b2c4d96b4e64d8fb943644d5eb70be0d989067c8ca40c0f8", size = 210510, upload-time = "2024-11-15T15:06:49.04Z" },
     { url = "https://files.pythonhosted.org/packages/2d/12/f2666e4e36b43221391ffcd971ab0c50e19439c521c2c87cd7e0b49ddba2/coverage-7.6.7-cp313-cp313t-win_amd64.whl", hash = "sha256:dfd14bcae0c94004baba5184d1c935ae0d1231b8409eb6c103a5fd75e8ecdc56", size = 211660, upload-time = "2024-11-15T15:06:51.476Z" },
+]
+
+[[package]]
+name = "dj-database-url"
+version = "3.1.0"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "django" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/95/c6/88676a7333fb7c668e626b55f8bfc8527dd863973eb1c40412b95d27747d/dj_database_url-3.1.0.tar.gz", hash = "sha256:d80218426b83f9302c8d27d4fccf52de5cf0cab179f0645fb2839f37605d1353", size = 7924, upload-time = "2026-01-04T09:18:32.693Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/68/1b/e84f7472ab0bdacc3fd09556eb4dd40d88246941d465cc103b36a8dabcd8/dj_database_url-3.1.0-py3-none-any.whl", hash = "sha256:155a56fbbecbaaf1348ccd73bf29138b4c9988363ba08261a0f0145e392e638c", size = 8849, upload-time = "2026-01-04T09:18:43.77Z" },
 ]
 
 [[package]]

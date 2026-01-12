@@ -3,6 +3,7 @@ import {
     Alert,
     Animated,
     Dimensions,
+    Image,
     KeyboardAvoidingView,
     Modal,
     Platform,
@@ -407,7 +408,7 @@ export default function ChatScreen() {
             )}
 
             {/* 오른쪽에서 스르륵 나오는 서랍(Drawer) */}
-            <Animated.View style={[styles.drawer, { transform: [{ translateX: slideAnim }], paddingTop: insets.top + 20 }]}>
+            <Animated.View style={[styles.drawer, { transform: [{ translateX: slideAnim }], paddingTop: insets.top + 7 }]}>
                 {/* 1. 메뉴 헤더 */}
                 <View style={styles.drawerHeader}>
                     <View style={{flexDirection:'row', alignItems:'center'}}>
@@ -421,23 +422,40 @@ export default function ChatScreen() {
                 </View>
 
                 {/* 2. 참여자 리스트 */}
-                <ScrollView style={{flex:1, paddingHorizontal: 7}}>
-                    {users.map(u => (
+                <View style={{flex:1, paddingHorizontal: 15, marginTop: 10}}>
+                    {users.map((u, index) => (
                         <View key={u.id} style={styles.userCard}>
-                            <View style={styles.userCardTop}>
+
+                            <View style={{flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start'}}>
+                                
+                                {/* [좌측] 정보 영역 (학번, 이름+아이콘, 시간) */}
                                 <View>
                                     <Text style={styles.userCardId}>{u.studentId}</Text>
-                                    <Text style={styles.userCardName}>{u.name}</Text>
+                                    
+                                    <View style={{flexDirection: 'row', alignItems: 'center', marginTop: 4, marginBottom: 6}}>
+                                        <Text style={styles.userCardName}>{u.name}</Text>
+
+                                        {/* 아이콘: 첫 번째 사람(index 0)이나 isHost가 true면 왕관 */}
+                                        {index === 0 && (
+                                            <Image 
+                                                source={require('../assets/images/crown_icon.png')} 
+                                                style={{width: 18, height: 18, marginLeft: 6}}
+                                                resizeMode='contain'
+                                            />
+                                        )}
+                                    </View>
                                 </View>
-                                <View style={[styles.statusBadge, u.status === '대기중' ? {backgroundColor:'#E0E0E0'} : {backgroundColor:'#2A3F96'}]}>
-                                    <Text style={[styles.statusText, u.status === '대기중' ? {color:'#555'} : {color:'white'}]}>{u.status}</Text>
+
+                                {/* [우측] 상태 뱃지 */}
+                                <View style={[styles.statusBadge, u.status === '대기중' ? {backgroundColor:'#F0F0F0'} : {backgroundColor:'#2A3F96'}]}>
+                                    <Text style={[styles.statusText, u.status === '대기중' ? {color:'#888'} : {color:'white'}]}>{u.status}</Text>
                                 </View>
+
                             </View>
-                            <View style={styles.profilePlaceholder} />
                             <Text style={styles.joinTime}>입장 시간: {u.time}</Text>
                         </View>
                     ))}
-                </ScrollView>
+                </View>
 
                 {/* 3. 하단 안내사항 */}
                 <View style={styles.menuFooter}>
@@ -560,7 +578,6 @@ export default function ChatScreen() {
                             {users.slice(1, peopleCount || 4).map((u) => (
                                 <View key={u.id} style={styles.checkListItem}>
                                     <View style={{flexDirection: 'row', alignItems: 'center'}}>
-                                        <View style={styles.profilePlaceholder} />
                                         <View style={{marginLeft: 12}}>
                                             <Text style={styles.checkName}>{u.name}</Text>
                                             <Text style={styles.checkId}>{u.studentId}</Text>
@@ -1069,13 +1086,12 @@ const styles = StyleSheet.create({
     closeButton: { position: 'absolute', right: 0, top: 0 },
     
     // User Card inside Drawer
-    userCard: { backgroundColor: 'white', borderRadius: 12, padding: 16, marginBottom: 12, shadowColor: "#000", shadowOpacity: 0.1, shadowOffset: { width: 0, height: 1 }, elevation: 2 },
+    userCard: { backgroundColor: 'white', borderRadius: 16, padding: 20, marginBottom: 12, shadowColor: "#000", shadowOpacity: 0.1, shadowRadius:3, elevation: 2, borderWidth:1, borderColor:'#f5f5f5' },
     userCardTop: { flexDirection: 'row', justifyContent: 'space-between', marginBottom: 4 },
     userCardId: { fontSize: 16, fontWeight: '600', color: '#1E2941' },
     userCardName: { fontSize: 14, color: '#555', marginTop: 4 },
     statusBadge: { paddingHorizontal: 10, paddingVertical: 4, borderRadius: 8, justifyContent:'center' },
     statusText: { fontSize: 12, fontWeight: 'bold' },
-    profilePlaceholder: { width: 22, height: 22, backgroundColor: '#ccc', borderRadius: 11, position: 'absolute', left: 65, top: 44 },
     joinTime: { fontSize: 12, color: '#888', marginTop: 20 },
     
     drawerFooter: { marginTop: 20, paddingTop: 20, borderTopWidth: 1, borderTopColor: '#ddd', marginBottom: 40 },

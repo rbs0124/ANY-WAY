@@ -14,6 +14,7 @@ import {
   useWindowDimensions,
   TextInput,
   TouchableWithoutFeedback,
+  BackHandler,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
@@ -83,8 +84,8 @@ const MOCK_DATA: PartyItem[] = [
 // --- 공통 컴포넌트 ---
 
 // 1. 메인 화면용 가로 카드
-const PartyCard = () => (
-  <View style={styles.card}>
+const PartyCard = ({ onPress }: { onPress: () => void }) => (
+  <Pressable style={styles.card} onPress={onPress}>
     <View style={styles.cardHeader}>
       <Image
         style={styles.cardIconSmall}
@@ -108,18 +109,25 @@ const PartyCard = () => (
       운동장 빠르게 가실분!! 아무나 두분 구해요@@@
     </Text>
     <Text style={styles.cardTimestamp}>15분 전</Text>
-  </View>
+  </Pressable>
 );
 
 // 2. 상세 리스트용 세로 카드
-const PartyDetailCard = ({ item }: { item: PartyItem }) => (
+const PartyDetailCard = ({
+  item,
+  onPress,
+}: {
+  item: PartyItem;
+  onPress: (item: PartyItem) => void;
+}) => (
   <View style={styles.cardWrapper}>
-    <View
+    <Pressable
       style={[
         styles.detailCard,
         item.isUrgent && styles.urgentCard,
         item.isMyPost && styles.myPostCard,
       ]}
+      onPress={() => onPress(item)}
     >
       <View style={styles.timeContainer}>
         <Text style={styles.timeText}>{item.time}</Text>
@@ -146,7 +154,7 @@ const PartyDetailCard = ({ item }: { item: PartyItem }) => (
           <View style={styles.redTriangle} />
         </View>
       )}
-    </View>
+    </Pressable>
     {item.isMyPost && (
       <Image
         source={require("../../assets/images/my_post_badge.png")}
@@ -163,6 +171,7 @@ const PartySection = ({
   destination,
   destinationColor,
   onMorePress,
+  onCardPress,
 }: any) => {
   const scrollX = useRef(new Animated.Value(0)).current;
   const scrollViewRef = useRef<ScrollView>(null);
@@ -218,16 +227,16 @@ const PartySection = ({
   return (
     <View style={styles.section}>
       <View style={styles.sectionHeader}>
-        <Text style={styles.sectionTitle}>
-          {title} →{" "}
-          <Text style={{ color: destinationColor }}>{destination}</Text>
-        </Text>
         <Pressable
           onPress={() => onMorePress(title, destination, destinationColor)}
         >
+          <Text style={styles.sectionTitle}>
+            {title} →{" "}
+            <Text style={{ color: destinationColor }}>{destination}</Text>
+          </Text>
           <Image
             source={require("../../assets/images/icon_more.png")}
-            style={{ width: 24, height: 24, borderRadius: 20 }}
+            style={styles.sectionMoreButton}
             contentFit="contain"
             cachePolicy="disk"
           />
@@ -252,7 +261,18 @@ const PartySection = ({
         contentContainerStyle={{ paddingLeft: 12 }}
       >
         {[1, 2, 3, 4, 5].map((i) => (
-          <PartyCard key={i} />
+          // 가로 카드는 데이터가 없으므로 임시 데이터 생성하여 전달
+          <PartyCard
+            key={i}
+            onPress={() =>
+              onCardPress({
+                id: `h-${i}`,
+                time: "10:35",
+                author: "홍길동",
+                destination: destination, // 섹션의 목적지 전달
+              })
+            }
+          />
         ))}
       </ScrollView>
       <View
@@ -349,18 +369,6 @@ export default function TabIndexScreen() {
     outputRange: [0, -windowWidth],
   });
 
-  useEffect(() => {
-    if (modalVisible) {
-      animationValue.setValue(0);
-      Animated.spring(animationValue, {
-        toValue: 1,
-        friction: 5,
-        tension: 40,
-        useNativeDriver: true,
-      }).start();
-    }
-  }, [modalVisible]);
-
   const closeModalAnimated = () => {
     Animated.timing(animationValue, {
       toValue: 0,
@@ -422,6 +430,65 @@ export default function TabIndexScreen() {
     });
   };
 
+  const [joinModalVisible, setJoinModalVisible] = useState(false);
+  const [selectedParty, setSelectedParty] = useState<any>(null); // 선택된 파티 정보
+
+  const handleCardPress = (item: any) => {
+    setSelectedParty(item);
+    setJoinModalVisible(true);
+  };
+
+  const closeJoinModalAnimated = () => {
+    Animated.timing(animationValue, {
+      toValue: 0,
+      duration: 200,
+      useNativeDriver: true,
+    }).start(() => {
+      setJoinModalVisible(false);
+      setSelectedParty(null);
+    });
+  };
+
+  const confirmJoin = () => {
+    console.log("=== 파티 참여: ", selectedParty);
+    closeJoinModalAnimated();
+    router.push("/chat");
+  };
+
+  useEffect(() => {
+    if (modalVisible || joinModalVisible) {
+      animationValue.setValue(0);
+      Animated.spring(animationValue, {
+        toValue: 1,
+        friction: 5,
+        tension: 40,
+        useNativeDriver: true,
+      }).start();
+    }
+  }, [modalVisible, joinModalVisible]);
+
+  useEffect(() => {
+    const backAction = () => {
+      if (modalVisible || joinModalVisible) {
+        return false;
+      }
+
+      if (viewMode === "list") {
+        changeViewMode("home");
+        return true;
+      }
+
+      return false;
+    };
+
+    const backHandler = BackHandler.addEventListener(
+      "hardwareBackPress",
+      backAction
+    );
+
+    return () => backHandler.remove();
+  }, [viewMode, modalVisible, joinModalVisible]);
+
   const submitPost = () => {
     const formattedTime = `${hour}:${minute}`;
     const payload = {
@@ -473,12 +540,14 @@ export default function TabIndexScreen() {
                 destination="운동장"
                 destinationColor="#1A85AC"
                 onMorePress={handleMorePress}
+                onCardPress={handleCardPress}
               />
               <PartySection
                 title="안양역"
                 destination="수리관"
                 destinationColor="#2F61BD"
                 onMorePress={handleMorePress}
+                onCardPress={handleCardPress}
               />
               <View style={{ height: 100 }} />
             </ScrollView>
@@ -544,7 +613,17 @@ export default function TabIndexScreen() {
               </View>
               <FlatList
                 data={MOCK_DATA}
-                renderItem={({ item }) => <PartyDetailCard item={item} />}
+                renderItem={({ item }) => (
+                  <PartyDetailCard
+                    item={item}
+                    onPress={(partyItem) => {
+                      handleCardPress({
+                        ...partyItem,
+                        destination: selection.destination,
+                      });
+                    }}
+                  />
+                )}
                 keyExtractor={(item) => item.id}
                 contentContainerStyle={styles.listPadding}
                 showsVerticalScrollIndicator={false}
@@ -553,6 +632,7 @@ export default function TabIndexScreen() {
           </View>
         </Animated.View>
       </View>
+
       <Modal
         animationType="none"
         transparent={true}
@@ -727,6 +807,89 @@ export default function TabIndexScreen() {
           </TouchableWithoutFeedback>
         </Pressable>
       </Modal>
+
+      <Modal
+        animationType="none"
+        transparent={true}
+        visible={joinModalVisible}
+        onRequestClose={closeJoinModalAnimated}
+      >
+        <Pressable style={styles.modalOverlay} onPress={closeJoinModalAnimated}>
+          <TouchableWithoutFeedback>
+            <Animated.View
+              style={[
+                styles.popupContainer,
+                {
+                  opacity: animationValue,
+                  transform: [
+                    {
+                      scale: animationValue.interpolate({
+                        inputRange: [0, 1],
+                        outputRange: [0.8, 1],
+                      }),
+                    },
+                  ],
+                },
+              ]}
+            >
+              <Pressable
+                style={styles.closeIconButton}
+                onPress={() => closeJoinModalAnimated()}
+                hitSlop={10}
+              >
+                <Ionicons name="close" size={24} color="black" />
+              </Pressable>
+
+              <Text style={styles.popupTitle}>파티 참여하기</Text>
+              <Text style={styles.popupSubText}>
+                선택하신 공고의 정보를 확인해주세요.{"\n"}
+                참여하시겠습니까?
+              </Text>
+
+              {/* 요약 정보 표시 박스 */}
+              <View
+                style={[
+                  styles.inputRow,
+                  { marginTop: 10, justifyContent: "space-between" },
+                ]}
+              >
+                <Text style={styles.inputLabel}>목적지</Text>
+                <Text
+                  style={[
+                    styles.inputValueText,
+                    { color: "#152980", fontWeight: "700" },
+                  ]}
+                >
+                  {selectedParty?.destination || "운동장"}
+                </Text>
+              </View>
+
+              <View
+                style={[
+                  styles.inputRow,
+                  { marginTop: 8, justifyContent: "space-between" },
+                ]}
+              >
+                <Text style={styles.inputLabel}>출발 시간</Text>
+                <Text
+                  style={[
+                    styles.inputValueText,
+                    { color: "black", fontSize: 14, fontWeight: "600" },
+                  ]}
+                >
+                  {selectedParty?.time}
+                </Text>
+              </View>
+
+              <View style={styles.popupActionRow}>
+                <Pressable style={styles.submitButton} onPress={confirmJoin}>
+                  <Text style={styles.submitButtonText}>참여하기</Text>
+                </Pressable>
+              </View>
+            </Animated.View>
+          </TouchableWithoutFeedback>
+        </Pressable>
+      </Modal>
     </SafeAreaView>
   );
 }
@@ -761,16 +924,30 @@ const styles = StyleSheet.create({
   // 섹션 & 카드 스타일
   section: { width: "100%", height: "44%", marginBottom: "6%" },
   sectionHeader: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    paddingHorizontal: "7%",
+    width: "100%",
   },
-  sectionTitle: { fontSize: 20, fontWeight: "700", color: "rgba(0,0,0,0.85)" },
+  sectionTitle: {
+    width: "100%",
+    position: "absolute",
+    top: 0,
+    left: 25,
+    fontSize: 20,
+    fontWeight: "700",
+    color: "rgba(0,0,0,0.85)",
+  },
+  sectionMoreButton: {
+    position: "absolute",
+    right: 25,
+    top: 0,
+    width: 27,
+    height: 27,
+    borderRadius: 50,
+  },
   divider: {
     height: 1,
     backgroundColor: "#AEAEB2",
     marginHorizontal: 25,
-    marginTop: 10,
+    marginTop: 40,
     marginBottom: 15,
   },
   card: {

@@ -46,18 +46,26 @@ const AnimatedModal = ({ visible, onClose, children }: { visible: boolean; onClo
 
     return (
         <Modal transparent visible={visible} onRequestClose={onClose} animationType="none">
-            <View style={styles.modalOverlay}>
-                <Animated.View
-                    style={[
-                        {
-                            alignItems: 'center', justifyContent: 'center', opacity: fadeAnim,
-                            transform: [{ scale: fadeAnim.interpolate({ inputRange: [0, 1], outputRange: [0.95, 1] }) }],
-                        },
-                    ]}
-                >
-                    {children}
-                </Animated.View>
-            </View>
+            {/* [수정] 배경을 터치하면 onClose가 실행되도록 TouchableOpacity로 변경 */}
+            <TouchableOpacity 
+                style={styles.modalOverlay} 
+                activeOpacity={1} // 눌렀을 때 깜빡임 방지
+                onPress={onClose} // 바깥 누르면 닫힘
+            >
+                {/* [수정] 팝업창(흰 박스)을 누를 땐 닫히지 않도록 이벤트 전파 차단 */}
+                <TouchableWithoutFeedback onPress={() => {}}>
+                    <Animated.View
+                        style={[
+                            {
+                                alignItems: 'center', justifyContent: 'center', opacity: fadeAnim,
+                                transform: [{ scale: fadeAnim.interpolate({ inputRange: [0, 1], outputRange: [0.95, 1] }) }],
+                            },
+                        ]}
+                    >
+                        {children}
+                    </Animated.View>
+                </TouchableWithoutFeedback>
+            </TouchableOpacity>
         </Modal>
     );
 };
@@ -149,6 +157,7 @@ export default function ChatScreen() {
     const [priceError, setPriceError] = useState("");
     const [uploadError, setUploadError] = useState("");
     const [checklistError, setChecklistError] = useState("");
+    const [inputText, setInputText] = useState(""); // 채팅 입력창에 쓴 글씨 저장하는 변수
 
     // [G] 키보드 감지 센서 (useEffect)
     const [isKeyboardVisible, setKeyboardVisible] = useState(false);
@@ -202,9 +211,20 @@ export default function ChatScreen() {
         }).start();
     }, [isMenuOpen]);
 
-    const handleSendTest = () => {
-        // 테스트용: 전송 누르면 1초 뒤 도착 팝업 뜨게
-        setTimeout(() => setArrivalModalVisible(true), 1000);
+    const handleSendMessage = () => {
+        // 빈 내용이면 안 보냄
+        if (!inputText.trim()) return;
+
+        const newMsg: Message = {
+            id: Date.now().toString(), // 유니크한 ID 생성
+            type: 'user_right',        // 내 말풍선 (오른쪽)
+            userId: '2024E7209',       // 내 학번 (나중에 실제 로그인 정보로 대체)
+            content: inputText,
+            time: currentTime
+        };
+
+        setMessages(prev => [...prev, newMsg]); // 메시지 목록에 추가
+        setInputText(""); // 입력창 비우기
     };
 
     const handleParticipantButton = () => {
@@ -223,7 +243,18 @@ export default function ChatScreen() {
     const handlePaymentSubmit = () => { 
         // 1. 유효성 검사 (인원 수, 금액 입력 확인)
         let hasError = false;
-        if (!peopleCount) { setPeopleError("인원 수를 확인해주세요"); hasError = true; } else { setPeopleError(""); }
+
+        // 인원수 검증 강화: 선택 안 함 OR 실제 인원수와 다름 체크
+        if (!peopleCount) { 
+            setPeopleError("인원 수를 확인해주세요"); 
+            hasError = true; 
+        } else if (peopleCount !== users.length) {
+            // ★ 선택한 인원수와 현재 방 인원(users.length)이 다르면 에러
+            setPeopleError(`현재 참여 인원(${users.length}명)과 똑같이 설정해주세요`);
+            hasError = true;
+        } else { 
+            setPeopleError(""); 
+        }
         if (!price) { setPriceError("결제 금액을 확인해주세요"); hasError = true; } 
         else if (isNaN(Number(price)) || Number(price) <= 0) { setPriceError("올바른 결제 금액을 입력해주세요"); hasError = true; } 
         else { setPriceError(""); }
@@ -234,11 +265,15 @@ export default function ChatScreen() {
         setPaymentInputVisible(false); 
         setIsPriceSet(true); // 금액 설정 완료 -> 체크리스트 버튼 활성화
 
+        // ★ 1인당 금액 계산 (소수점 버림)
+        // 총 금액(price) ÷ 인원수(peopleCount)
+        const pricePerPerson = Math.floor(Number(price) / (peopleCount || 1));
+
         // 3. 채팅방에 정산 요청 메시지 띄우기 (시스템 메시지)
         const sysMsg: Message = {
             id: `sys_pay_${Date.now()}`,
             type: 'system_notice',
-            content: `김철수님에게 ${price}원을 입금해 주세요!\n계좌번호: 3333-01-1234567, 카카오뱅크, 예금주 김철수`
+            content: `김철수님에게 ${pricePerPerson}원을 입금해 주세요!\n계좌번호: 3333-01-1234567, 카카오뱅크, 예금주 김철수`
         };
         setMessages(prev => [...prev, sysMsg]);
         
@@ -431,15 +466,29 @@ export default function ChatScreen() {
                         {/* 도착 팝업 활성화 시 강조 효과 */}
                         {isArrivalModalVisible && <View style={styles.highlightCircle} />}
                         
-                        <View style={styles.cardIconBox}>
+                        <TouchableOpacity
+                            style={styles.cardIconBox}
+                            onPress={() => {
+                                // 방장(결제자)만 결제 금액 입력창을 열 수 있음
+                                if (AM_I_PAYER) {
+                                    setPaymentInputVisible(true);
+                                } else {
+                                    Alert.alert("알림", "결제 금액 입력은 방장만 가능합니다.");
+                                }
+                            }}
+                        >
                             <CardIcon size={24} color="#1E2941" />
-                        </View>
+                        </TouchableOpacity>
+
                         <TextInput
                             style={styles.input}
                             placeholder="메시지 입력"
                             placeholderTextColor="#828282"
+                            //입력 상태 연결
+                            value={inputText}
+                            onChangeText={setInputText}
                         />
-                        <TouchableOpacity onPress={handleSendTest}>
+                        <TouchableOpacity onPress={handleSendMessage}>
                              <Ionicons name="arrow-forward" size={24} color="#1E2941" />
                         </TouchableOpacity>
                     </View>
@@ -587,8 +636,18 @@ export default function ChatScreen() {
                                             style={[
                                                 styles.segmentButton,
                                                 index === 2 && { borderRightWidth: 0 }, 
-                                                peopleCount === num ? styles.segmentButtonSelected : styles.segmentUnselected]}
-                                            onPress={() => { setPeopleCount(num); setPeopleError(""); }}>
+                                                peopleCount === num ? styles.segmentButtonSelected : styles.segmentUnselected
+                                            ]}
+                                            onPress={() => { 
+                                                setPeopleCount(num); // 1. 일단 선택 값 저장
+
+                                                // ★ 누르자마자 즉시 검증 로직 실행
+                                                if (num !== users.length) {
+                                                    setPeopleError(`현재 참여 인원(${users.length}명)과 똑같이 설정해주세요`);
+                                                } else {                     
+                                                    setPeopleError(""); // 맞으면 에러 메시지 즉시 삭제
+                                                }
+                                            }}>
                                         <Text style={[
                                             styles.segmentText,
                                             peopleCount === num ? {color:'white'} : {color:'#0A0A0A'}]}>{num}명</Text>

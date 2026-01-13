@@ -3,9 +3,10 @@ import {
     Alert,
     Animated,
     Dimensions,
+    FlatList,
     Image,
     Keyboard,
-    KeyboardAvoidingView,
+    LayoutAnimation,
     Modal,
     Platform,
     ScrollView,
@@ -15,13 +16,18 @@ import {
     TextInput,
     TouchableOpacity,
     TouchableWithoutFeedback,
-    View,
+    UIManager,
+    View
 } from 'react-native';
 
 import CardIcon from '@/components/Credit_card';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+
+if (Platform.OS === 'android' && UIManager.setLayoutAnimationEnabledExperimental) {
+    UIManager.setLayoutAnimationEnabledExperimental(true);
+}
 
 const { width } = Dimensions.get('window');
 
@@ -117,9 +123,15 @@ export default function ChatScreen() {
     // 스크롤 제어 & 애니메이션 값
     const scrollViewRef = useRef<ScrollView>(null);
     const slideAnim = useRef(new Animated.Value(width)).current; // 사이드 메뉴용
-    //카드 아이콘 파동 애니메이션 값
+    // 카드 아이콘 파동 애니메이션 값
     const rippleScale = useRef(new Animated.Value(1)).current;   // 크기 조절용
     const rippleOpacity = useRef(new Animated.Value(0.8)).current; // 투명도 조절용
+
+    // 리스트 제어용 ref
+    const flatListRef = useRef<FlatList>(null);
+
+    // 키보드 높이만큼 밀어올릴 애니메이션 값
+    const [keyboardHeight, setKeyboardHeight] = useState(0);
 
     // ====================================================
     // 2. 상태 관리 (State Management)
@@ -256,13 +268,6 @@ export default function ChatScreen() {
         setUploadModalVisible(true);
     };
     
-    const handleArrivalConfirm = () => { 
-           setArrivalModalVisible(false); //도착 팝업 끄기
-           setIsArrivalConfirmed(true);   //도착 상태 확정
-           
-           //방장이라면 바로 결제 금액 입력창 띄우기
-           if(AM_I_PAYER) setPaymentInputVisible(true); 
-    };
     const handlePaymentSubmit = () => { 
         // 1. 유효성 검사 (인원 수, 금액 입력 확인)
         let hasError = false;
@@ -356,6 +361,95 @@ export default function ChatScreen() {
     };
 
     // ====================================================
+    // FlatList 렌더링 함수
+    // ====================================================
+    const renderMessageItem = ({ item }: { item: Message }) => {
+        const msg = item;
+
+        // 1. 안내 문구 (회색 박스)
+        if (msg.type === 'system_notice') {
+            return (
+                <View style={styles.noticeBox}>
+                    <Text style={styles.noticeText}>{msg.content}</Text>
+                </View>
+            );
+        }
+        // 2. 입장 알림
+        if (msg.type === 'system_entry') {
+            return (
+                <View style={styles.systemMessagePill}>
+                    <Text style={styles.systemMessageText}>
+                        <Text style={{fontWeight: '600', color: '#1E2941'}}>{msg.content}</Text>님이 입장하셨습니다
+                    </Text>
+                </View>
+            );
+        }
+        // 3. 상대방 말풍선 (왼쪽)
+        if (msg.type === 'user_left') {
+            return (
+                <View style={styles.leftMessageWrapper}>
+                    <Text style={styles.senderId}>{msg.userId}</Text>
+                    <View style={styles.messageRow}>
+                        <View style={styles.leftBubble}>
+                            <Text style={styles.messageText}>{msg.content}</Text>
+                        </View>
+                        <Text style={styles.timeText}>{msg.time}</Text>
+                    </View>
+                </View>
+            );
+        }
+        // 4. 내 말풍선 (오른쪽)
+        if (msg.type === 'user_right') {
+            return (
+                <View style={styles.rightMessageWrapper}>
+                    <Text style={styles.senderIdRight}>{msg.userId}</Text>
+                    <View style={styles.messageRowRight}>
+                        <Text style={styles.timeText}>{msg.time}</Text>
+                        <View style={styles.rightBubble}>
+                            <Text style={styles.messageText}>{msg.content}</Text>
+                        </View>
+                    </View>
+                </View>
+            );
+        }
+        return null;
+    };
+
+    useEffect(() => {
+        const showEvent = Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow';
+        const hideEvent = Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide';
+
+        const onShow = Keyboard.addListener(showEvent, (e) => {
+            LayoutAnimation.configureNext({
+                duration: e.duration || 250,
+                update: {
+                    duration: e.duration || 250,
+                    // iOS 전용: 키보드 움직임 곡선과 100% 일치시키는 옵션
+                    type: LayoutAnimation.Types.keyboard || LayoutAnimation.Types.easeInEaseOut, 
+                }
+            });
+            // 높이값 즉시 변경 (애니메이션은 위 코드가 알아서 처리함)
+            setKeyboardHeight(e.endCoordinates.height - insets.bottom);
+        });
+
+        const onHide = Keyboard.addListener(hideEvent, (e) => {
+            LayoutAnimation.configureNext({
+                duration: e.duration || 250,
+                update: {
+                    duration: e.duration || 250,
+                    type: LayoutAnimation.Types.keyboard || LayoutAnimation.Types.easeInEaseOut,
+                }
+            });
+            setKeyboardHeight(0);
+        });
+
+        return () => {
+            onShow.remove();
+            onHide.remove();
+        };
+    }, [insets.bottom]);
+
+    // ====================================================
     // 4. 화면 렌더링 (Render)
     // ====================================================
     return (
@@ -393,85 +487,39 @@ export default function ChatScreen() {
                 </TouchableOpacity>
             </View>
 
-            {/* [Body] 채팅 메시지 리스트 */}
-            <ScrollView 
-                ref={scrollViewRef}
+            {/* [Body] 채팅 메시지 리스트 (ScrollView -> FlatList로 변경) */}
+            <FlatList
+                ref={flatListRef} // 아까 만든 리모컨 연결
+                data={messages}   // 데이터 연결
+                renderItem={renderMessageItem} // 1번에서 만든 그리기 함수 연결
+                keyExtractor={item => item.id} // 고유 키 설정
                 style={styles.chatContainer}
                 contentContainerStyle={styles.scrollContent}
-            >
-                {/* 팝업 활성화 시 안내 문구 */}
-                {isAnyModalVisible && (
-                <View style={styles.noticeBox}>
-                    <Text style={styles.noticeText}>
-                        앱사용 안내문구 팝업메시지입니다.
-                    </Text>
-                </View>
-                )}
+                
+                // 내용이 추가되거나(onContentSizeChange) 키보드가 올라오면(onLayout) -> 바닥으로 스크롤
+                onContentSizeChange={() => flatListRef.current?.scrollToEnd({ animated: false })}
+                onLayout={() => flatListRef.current?.scrollToEnd({ animated: false })}
 
-                {/* 메시지 리스트 렌더링 (map 함수로 종류별 분기 처리) */}
-                {messages.map((msg) => {
-                    // 1. 안내 문구 (회색 박스)
-                    if (msg.type === 'system_notice') {
-                        return (
-                            <View key={msg.id} style={styles.noticeBox}>
-                                <Text style={styles.noticeText}>{msg.content}</Text>
-                            </View>
-                        );
-                    }
-                    // 2. 입장 알림
-                    if (msg.type === 'system_entry') {
-                        return (
-                            <View key={msg.id} style={styles.systemMessagePill}>
-                                <Text style={styles.systemMessageText}>
-                                    <Text style={{fontWeight: '600', color: '#1E2941'}}>{msg.content}</Text>님이 입장하셨습니다
-                                </Text>
-                            </View>
-                        );
-                    }
-                    // 3. 상대방 말풍선 (왼쪽)
-                    if (msg.type === 'user_left') {
-                        return (
-                            <View key={msg.id} style={styles.leftMessageWrapper}>
-                                <Text style={styles.senderId}>{msg.userId}</Text>
-                                <View style={styles.messageRow}>
-                                    <View style={styles.leftBubble}>
-                                        <Text style={styles.messageText}>{msg.content}</Text>
-                                    </View>
-                                    <Text style={styles.timeText}>{msg.time}</Text>
-                                </View>
-                            </View>
-                        );
-                    }
-                    // 4. 내 말풍선 (오른쪽)
-                    if (msg.type === 'user_right') {
-                        return (
-                            <View key={msg.id} style={styles.rightMessageWrapper}>
-                                <Text style={styles.senderIdRight}>{msg.userId}</Text>
-                                <View style={styles.messageRowRight}>
-                                    <Text style={styles.timeText}>{msg.time}</Text>
-                                    <View style={styles.rightBubble}>
-                                        <Text style={styles.messageText}>{msg.content}</Text>
-                                    </View>
-                                </View>
-                            </View>
-                        );
-                    }
-                    return null; 
-                })}
-            </ScrollView>
+                // 안내 문구는 헤더 컴포넌트로 처리 (스크롤 뷰 안에 있던 로직 이동)
+                ListHeaderComponent={
+                    isAnyModalVisible ? (
+                        <View style={styles.noticeBox}>
+                            <Text style={styles.noticeText}>
+                                앱사용 안내문구 팝업메시지입니다.
+                            </Text>
+                        </View>
+                    ) : null
+                }
+            />
 
             {/* [Footer] 하단 메시지 입력창 & 액션 버튼 */}
-            {/* behavior: ios일 때만 padding, keyboardVerticalOffset으로 미세 위치 조정 가능 */}
-            <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-                keyboardVerticalOffset={Platform.OS === 'ios' ? 0 : 0} // 필요시 숫자 조절
+            <View 
+                style={{ 
+                    backgroundColor: 'white',
+                    paddingBottom: keyboardHeight + insets.bottom + 10
+                }}
             >
-                <View style={[
-                    styles.inputWrapper, 
-                    { 
-                        // 수정: 키보드가 열리면(padding 0), 닫히면(홈바 여백 + 10)
-                        paddingBottom: isKeyboardVisible ? 3 : (insets.bottom + 10)
-                    }
-                ]}>
+                <View style={[styles.inputWrapper, { paddingBottom: 0 }]}>
 
                     {/* (도착 후) 상황별 액션 버튼 영역 */}
                     {isArrivalConfirmed && (
@@ -573,7 +621,7 @@ export default function ChatScreen() {
                         </TouchableOpacity>
                     </View>
                 </View>
-            </KeyboardAvoidingView>
+            </View>
 
             {/* ================================================= */}
             {/* [Menu] 사이드 메뉴 (참여자 목록) */}

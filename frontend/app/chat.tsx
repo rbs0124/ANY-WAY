@@ -157,16 +157,18 @@ export default function ChatScreen() {
         setCurrentTime(`${now.getHours()}:${String(now.getMinutes()).padStart(2, '0')}`);
         
         // 유저 정보 기반으로 시스템 입장 메시지 생성
+        /*
         const logs: Message[] = users.map(u => ({
             id: `sys_${u.id}`, type: 'system_entry', content: u.studentId
         }));
         setMessages(prev => [...prev, ...logs]);
+        */
     }, []);
 
     // 사이드 메뉴 슬라이드 애니메이션
     useEffect(() => {
         Animated.timing(slideAnim, {
-            toValue: isMenuOpen ? width * 0.2 : width, // 20% 남기고 열리기 vs 화면 밖으로 나가기
+            toValue: isMenuOpen ? width * 0 : width, // 20% 남기고 열리기 vs 화면 밖으로 나가기
             duration: 300, 
             useNativeDriver: true,
         }).start();
@@ -408,11 +410,15 @@ export default function ChatScreen() {
             )}
 
             {/* 오른쪽에서 스르륵 나오는 서랍(Drawer) */}
-            <Animated.View style={[styles.drawer, { transform: [{ translateX: slideAnim }], paddingTop: insets.top + 7 }]}>
+            <Animated.View style={[styles.drawer, { transform: [{ translateX: slideAnim }], paddingTop: insets.top + 10 }]}>
                 {/* 1. 메뉴 헤더 */}
                 <View style={styles.drawerHeader}>
                     <View style={{flexDirection:'row', alignItems:'center'}}>
-                        <Ionicons name="people-outline" size={20} color="#333" style={{marginRight:5}} />
+                        <Image 
+                            source={require('../assets/images/chatuser_icon.png')} 
+                            style={{width: 20, height: 20, marginRight: 5}}
+                            resizeMode='contain'
+                        />
                         <Text style={styles.drawerTitle}>채팅방 참여자</Text>
                     </View>
                     <Text style={styles.drawerSubtitle}>현재 {users.length}명이 참여 중입니다</Text>
@@ -422,8 +428,11 @@ export default function ChatScreen() {
                 </View>
 
                 {/* 2. 참여자 리스트 */}
-                <View style={{flex:1, paddingHorizontal: 15, marginTop: 10}}>
-                    {users.map((u, index) => (
+                <View style={{flex:1, paddingHorizontal: 1, marginTop: 8}}>
+                    {users.
+                    // 방장(isHost=true)을 맨 위로 올리는 정렬 (옵션)
+                    // .sort((a, b) => (a.isHost === b.isHost ? 0 : a.isHost ? -1 : 1))
+                    map((u, index) => (
                         <View key={u.id} style={styles.userCard}>
 
                             <View style={{flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start'}}>
@@ -432,14 +441,14 @@ export default function ChatScreen() {
                                 <View>
                                     <Text style={styles.userCardId}>{u.studentId}</Text>
                                     
-                                    <View style={{flexDirection: 'row', alignItems: 'center', marginTop: 4, marginBottom: 6}}>
+                                    <View style={{flexDirection: 'row', alignItems: 'center', marginTop: 2}}>
                                         <Text style={styles.userCardName}>{u.name}</Text>
 
                                         {/* 아이콘: 첫 번째 사람(index 0)이나 isHost가 true면 왕관 */}
                                         {index === 0 && (
                                             <Image 
                                                 source={require('../assets/images/crown_icon.png')} 
-                                                style={{width: 18, height: 18, marginLeft: 6}}
+                                                style={{width: 20, height: 20, marginLeft: 6}}
                                                 resizeMode='contain'
                                             />
                                         )}
@@ -747,6 +756,7 @@ const styles = StyleSheet.create({
         alignItems: 'center',
         justifyContent: 'space-between',
         paddingHorizontal: 21,
+        paddingBottom: 10,
         elevation: 4,
         shadowColor: "#000",
         shadowOffset: { width: 0, height: 2 },
@@ -755,8 +765,8 @@ const styles = StyleSheet.create({
     },
     headerTitle: {
         color: 'white',
-        fontSize: 14,
-        fontWeight: '400',
+        fontSize: 15,
+        fontWeight: '500',
     },
     iconButton: {
         padding: 4,
@@ -773,29 +783,35 @@ const styles = StyleSheet.create({
         paddingBottom: 40,
     },
     noticeBox: {
-        width: '100%',
         backgroundColor: 'rgba(0, 0, 0, 0.05)',
-        borderRadius: 12,
-        padding: 16,
-        marginBottom: 12,
+        borderRadius: 18,
+        paddingVertical: 10,
+        paddingHorizontal: 16,
+        marginBottom: 16,
+        alignSelf: 'center',
+        maxWidth: '90%',
     },
     noticeText: {
         color: '#1E2941',
         fontSize: 12,
-        lineHeight: 16.8,
+        lineHeight: 18,
+        textAlign: 'center',
     },
 
     // --- Message Bubbles ---
     systemMessagePill: {
         backgroundColor: 'rgba(0, 0, 0, 0.05)',
-        borderRadius: 12,
-        padding: 16,
+        borderRadius: 20,
+        paddingVertical: 8,
+        paddingHorizontal: 16,
         marginBottom: 12,
-        width: '100%',
+        alignSelf: 'center', 
+        width: '58%',
     },
     systemMessageText: {
         color: 'rgba(0, 0, 0, 0.60)',
         fontSize: 12,
+        textAlign: 'center',
     },
     leftMessageWrapper: {
         marginBottom: 16,
@@ -804,7 +820,7 @@ const styles = StyleSheet.create({
     },
     senderId: {
         color: '#1E2941',
-        fontSize: 11,
+        fontSize: 12,
         marginBottom: 4,
         marginLeft: 4,
     },
@@ -832,7 +848,7 @@ const styles = StyleSheet.create({
     },
     senderIdRight: {
         color: '#1E2941',
-        fontSize: 11,
+        fontSize: 12,
         marginBottom: 4,
         marginRight: 4,
     },
@@ -860,6 +876,7 @@ const styles = StyleSheet.create({
     timeText: {
         color: '#828282',
         marginBottom: 0,
+        fontSize: 12,
     },
 
     // --- Bottom Input Bar (채팅 입력창) ---
@@ -924,14 +941,14 @@ const styles = StyleSheet.create({
     },
     modalTitle: { // 안내 팝업용
         fontSize: 18,
-        fontWeight: '500',
+        fontWeight: '700',
         color: '#1E2941',
         marginBottom: 8,
         textAlign: 'center',
     },
     modalContent: {
-        fontSize: 14,
-        color: 'rgba(0,0,0,0.7)',
+        fontSize: 15,
+        color: '#666',
         textAlign: 'center',
         marginBottom: 20,
     },
@@ -996,7 +1013,7 @@ const styles = StyleSheet.create({
     },
     errorText: { 
         color: '#FF2121', 
-        fontSize: 10, 
+        fontSize: 11, 
         marginTop: 4, 
         marginLeft: 4, 
         fontWeight: '400' 
@@ -1079,42 +1096,26 @@ const styles = StyleSheet.create({
 
     // --- Side Menu (Drawer) ---
     backdrop: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(0,0,0,0.5)', zIndex: 1 },
-    drawer: { position: 'absolute', right: 0, top: 0, bottom: 0, width: '80%', backgroundColor: '#F5F6F8', zIndex: 2, paddingHorizontal: 16 },
-    drawerHeader: { marginTop: 45, marginBottom: 20 },
-    drawerTitle: { fontSize: 16, fontWeight: 'bold', color: '#1E2941', marginLeft: 8 },
-    drawerSubtitle: { fontSize: 14, color: 'rgba(0,0,0,0.6)', marginTop: 4 },
+    drawer: { position: 'absolute', right: 0, top: 0, bottom: 0, width: '80%', backgroundColor: '#F5F6F8', zIndex: 2, paddingHorizontal: 17 },
+    drawerHeader: { marginTop: 30, marginBottom: 15 },
+    drawerTitle: { fontSize: 17, fontWeight: 'bold', color: '#1E2941', marginLeft: 8 },
+    drawerSubtitle: { fontSize: 15, color: 'rgba(0,0,0,0.6)', marginTop: 4 },
     closeButton: { position: 'absolute', right: 0, top: 0 },
     
     // User Card inside Drawer
-    userCard: { backgroundColor: 'white', borderRadius: 16, padding: 20, marginBottom: 12, shadowColor: "#000", shadowOpacity: 0.1, shadowRadius:3, elevation: 2, borderWidth:1, borderColor:'#f5f5f5' },
-    userCardTop: { flexDirection: 'row', justifyContent: 'space-between', marginBottom: 4 },
+    userCard: { backgroundColor: 'white', borderRadius: 15, padding: 15, marginBottom: 10, 
+        shadowColor: "#000", shadowOffset: {width:0, height:2}, 
+        shadowOpacity: 0.08, shadowRadius: 4, elevation: 3, borderWidth:1, borderColor:'#f5f5f5' },
+    userCardTop: { flexDirection: 'row', justifyContent: 'space-between', marginBottom: 8 },
     userCardId: { fontSize: 16, fontWeight: '600', color: '#1E2941' },
-    userCardName: { fontSize: 14, color: '#555', marginTop: 4 },
-    statusBadge: { paddingHorizontal: 10, paddingVertical: 4, borderRadius: 8, justifyContent:'center' },
-    statusText: { fontSize: 12, fontWeight: 'bold' },
-    joinTime: { fontSize: 12, color: '#888', marginTop: 20 },
+    userCardName: { fontSize: 16, color: '#555', marginTop: 4 },
+    statusBadge: { paddingHorizontal: 12, paddingVertical: 8, borderRadius: 8, justifyContent:'center', alignItems:'center' },
+    statusText: { fontSize: 15, fontWeight: '600' },
+    joinTime: { fontSize: 14, color: '#888', marginTop: 12, fontWeight: '400' },
     
     drawerFooter: { marginTop: 20, paddingTop: 20, borderTopWidth: 1, borderTopColor: '#ddd', marginBottom: 40 },
-    footerTitle: { fontSize: 14, color: '#555', marginBottom: 8, fontWeight: '600' },
-    footerText: { fontSize: 13, color: '#666', lineHeight: 20, marginBottom: 2 },
-
-    // --- Dev Buttons ---
-    devButtonContainer: {
-        position: 'absolute',
-        top: 60,
-        right: 20,
-        zIndex: 99,
-        alignItems: 'flex-end',
-    },
-    devButton: {
-        padding: 8,
-        borderRadius: 5,
-        marginBottom: 5,
-    },
-    devButtonText: {
-        color: 'white',
-        fontWeight: 'bold',
-    },
+    footerTitle: { fontSize: 15, color: '#555', marginBottom: 8, fontWeight: '700' },
+    footerText: { fontSize: 15, color: '#666', lineHeight: 22, marginBottom: 2 },
 
     // 2. Missing 'cardIconBox'
     cardIconBox: {

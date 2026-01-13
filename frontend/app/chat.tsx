@@ -117,6 +117,9 @@ export default function ChatScreen() {
     // 스크롤 제어 & 애니메이션 값
     const scrollViewRef = useRef<ScrollView>(null);
     const slideAnim = useRef(new Animated.Value(width)).current; // 사이드 메뉴용
+    //카드 아이콘 파동 애니메이션 값
+    const rippleScale = useRef(new Animated.Value(1)).current;   // 크기 조절용
+    const rippleOpacity = useRef(new Animated.Value(0.8)).current; // 투명도 조절용
 
     // ====================================================
     // 2. 상태 관리 (State Management)
@@ -210,6 +213,26 @@ export default function ChatScreen() {
             useNativeDriver: true,
         }).start();
     }, [isMenuOpen]);
+
+    // 파동 애니메이션 루프 실행
+    useEffect(() => {
+        // 1. 크기가 커지면서 투명해지는 애니메이션 정의
+        const ripple = Animated.parallel([
+            Animated.timing(rippleScale, {
+                toValue: 2.0, // 1.5배로 커짐
+                duration: 1500,
+                useNativeDriver: true,
+            }),
+            Animated.timing(rippleOpacity, {
+                toValue: 0,   // 완전히 투명해짐
+                duration: 1500,
+                useNativeDriver: true,
+            })
+        ]);
+
+        // 2. 무한 반복 설정 및 실행
+        Animated.loop(ripple).start();
+    }, []);
 
     const handleSendMessage = () => {
         // 빈 내용이면 안 보냄
@@ -341,17 +364,29 @@ export default function ChatScreen() {
             
             {/* [Header] 상단 네비게이션 */}
             <View style={[styles.header, { paddingTop: insets.top }]}>
+                {/* 1. 뒤로가기 버튼  */}
                 <TouchableOpacity onPress={() => router.back()} style={styles.iconButton}>
                     <Ionicons name="arrow-back" size={24} color="white" />
                 </TouchableOpacity>
-                <Text style={styles.headerTitle}>
-                    출발시간 [{departureTime}] | 남은시간 [{remainingTime}]
-                </Text>
+
+                {/* 여기(Text)를 버튼으로 감싸서, 누르면 도착 팝업이 뜨게 함 - 복구 시 텍스트 출발/남은 부분만 남기기 */}
+                <TouchableOpacity 
+                    onPress={() => {
+                        // 테스트용: 이걸 누르면 강제로 도착 시간이 된 것처럼 팝업을 띄움
+                        setArrivalModalVisible(true);
+                    }}
+                >
+                    <Text style={styles.headerTitle}>
+                        출발시간 [{departureTime}] | 남은시간 [{remainingTime}]
+                    </Text>
+                </TouchableOpacity>
+
+                {/* 3. 메뉴 버튼 */}
                 <TouchableOpacity 
                     style={styles.iconButton}
                     onPress={() => {
-                        Keyboard.dismiss(); // 키보드부터 강제로 내림
-                        setIsMenuOpen(true) // 그 다음 메뉴 오픈
+                        Keyboard.dismiss(); 
+                        setIsMenuOpen(true) 
                     }}
                 >
                     <Ionicons name="menu" size={24} color="white" />
@@ -463,20 +498,65 @@ export default function ChatScreen() {
 
                     {/* 메시지 입력창 */}
                     <View style={styles.inputContainer}>
-                        {/* 도착 팝업 활성화 시 강조 효과 */}
-                        {isArrivalModalVisible && <View style={styles.highlightCircle} />}
-                        
                         <TouchableOpacity
                             style={styles.cardIconBox}
                             onPress={() => {
-                                // 방장(결제자)만 결제 금액 입력창을 열 수 있음
                                 if (AM_I_PAYER) {
-                                    setPaymentInputVisible(true);
+                                    // [방장 로직]
+                                    if (isPriceSet) {
+                                        // 이미 금액을 설정했다면 -> 입금 확인 체크리스트 열기
+                                        setCheckListVisible(true);
+                                    } else {
+                                        // 아직 금액 설정 안 했으면 -> 금액 입력 팝업 열기
+                                        setPaymentInputVisible(true);
+                                    }
                                 } else {
-                                    Alert.alert("알림", "결제 금액 입력은 방장만 가능합니다.");
+                                    // [참여자 로직]
+                                    if (isDepositRequestReceived) {
+                                        // 방장이 금액을 올렸다면 -> 업로드 팝업 열기
+                                        setUploadModalVisible(true);
+                                    } else {
+                                        // 아직 안 올렸다면 -> 대기 알림
+                                        Alert.alert("알림", "방장이 결제 금액을 입력 중입니다.\n잠시만 기다려주세요.");
+                                    }
                                 }
                             }}
                         >
+                            {/* 방장용 알림: 출발은 했는데(팝업 확인 함) 아직 돈 입력 안 했으면 파동 효과 */}
+                            {(AM_I_PAYER && isArrivalConfirmed && !isPriceSet) && (
+                                <Animated.View
+                                    style={{
+                                        position: 'absolute',
+                                        width: 36, 
+                                        height: 36, 
+                                        borderRadius: 18,
+                                        backgroundColor: 'transparent',
+                                        borderWidth: 3,
+                                        borderColor: '#2A3F96',
+                                        zIndex: -1,
+                                        marginLeft: -6,
+                                        transform: [{ scale: rippleScale }],
+                                        opacity: rippleOpacity,
+                                    }}
+                                />
+                            )}
+
+                            {/* 참여자용 알림: 정산 요청 받았을 때 */}
+                            {(!AM_I_PAYER && isDepositRequestReceived) && (
+                                <Animated.View
+                                    style={{
+                                        position: 'absolute',
+                                        width: 36,  // 아이콘(24)보다 약간 크게
+                                        height: 36,
+                                        borderRadius: 18, // 완전 동그라미
+                                        backgroundColor: 'rgba(42, 63, 150, 0.4)', // 반투명 파란색(#2A3F96 기반)
+                                        zIndex: -1, // 아이콘 뒤쪽으로 보냄
+                                        transform: [{ scale: rippleScale }], // 크기 애니메이션 연결
+                                        opacity: rippleOpacity, // 투명도 애니메이션 연결
+                                    }}
+                                />
+                            )}
+
                             <CardIcon size={24} color="#1E2941" />
                         </TouchableOpacity>
 
@@ -605,12 +685,20 @@ export default function ChatScreen() {
                     <View style={styles.modalContainer}>
                         <Text style={styles.modalTitle}>출발시간 도착</Text>
                         <Text style={styles.modalContent}>
-                            <Text style={[styles.modalContent, {marginBottom: 4}]}>택시비를 결제하신 분이 결제 버튼을 누르고{'\n'}</Text>
-                            <Text style={styles.modalContent}>최종 결제금을 입력해주세요!</Text>
+                            <Text style={[styles.modalContent, {marginBottom: 4}]}>택시 탑승이 시작되었습니다.{'\n'}</Text>
+                            <Text style={styles.modalContent}>목적지에 도착하여 결제가 완료되면,{'\n'}방장님은 </Text>
+                            <Text style={{fontWeight:'bold', color:'#2A3F96'}}>하단의 카드 버튼</Text>
+                            <Text style={styles.modalContent}>을 눌러{'\n'}최종 결제 금액을 입력해주세요!</Text>
                         </Text>
                         <TouchableOpacity 
                             style={styles.confirmButton}
-                            onPress={handleArrivalConfirm}> // 도착 확인 핸들러
+                            onPress={() => {
+                                // ★ [수정] 확인 누르면 그냥 닫힘 (입력창으로 이동 X)
+                                // 실제 입력은 방장이 원할 때 카드 버튼을 눌러서 함
+                                setArrivalModalVisible(false);
+                                setIsArrivalConfirmed(true);   // ★ [추가] 도착 상태를 true로 확정지어야 애니메이션이 나옴
+                            }}
+                        >
                             <Text style={styles.confirmButtonText}>확인</Text>
                         </TouchableOpacity>
                     </View>

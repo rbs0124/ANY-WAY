@@ -4,6 +4,7 @@ import {
     Animated,
     Dimensions,
     Image,
+    Keyboard,
     KeyboardAvoidingView,
     Modal,
     Platform,
@@ -16,6 +17,7 @@ import {
     View,
 } from 'react-native';
 
+import CardIcon from '@/components/Credit_card';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -93,6 +95,7 @@ const INITIAL_MESSAGES: Message[] = [
     { id: 'n1', type: 'system_notice', content: '앱사용 안내문구 팝업 메시지입니다.' },
     { id: 'e1', type: 'system_entry', content: '2020E7215' },
     { id: 'm1', type: 'user_left', userId: '2020E7215', content: '안녕하세요! 택시 공유 채팅방입니다.', time: '12:05' },
+    { id: 'm2', type: 'user_right', userId: '2024E7209', content: '안녕하세여', time: '12:06' },
 ];
 
 export default function ChatScreen() {
@@ -143,6 +146,24 @@ export default function ChatScreen() {
     const [uploadError, setUploadError] = useState("");
     const [checklistError, setChecklistError] = useState("");
 
+    // [G] 키보드 감지 센서 (useEffect)
+    const [isKeyboardVisible, setKeyboardVisible] = useState(false);
+
+    useEffect(() => {
+        // 1. OS별 이벤트 이름 정하기
+        const keyboardShowEvent = Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow';
+        const keyboardHideEvent = Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide';
+
+        // 2. 센서 켜기 (이벤트 등록)
+        const showSubscription = Keyboard.addListener(keyboardShowEvent, () => setKeyboardVisible(true));
+        const hideSubscription = Keyboard.addListener(keyboardHideEvent, () => setKeyboardVisible(false));
+
+        // 3. 청소하기 (이벤트 해제 - 필수)
+        return () => {
+            showSubscription.remove();
+            hideSubscription.remove();
+        };
+    }, []);
 
     // ====================================================
     // 3. 핸들러 함수 (Helper Functions)
@@ -156,7 +177,7 @@ export default function ChatScreen() {
         const now = new Date();
         setCurrentTime(`${now.getHours()}:${String(now.getMinutes()).padStart(2, '0')}`);
         
-        // 유저 정보 기반으로 시스템 입장 메시지 생성
+        // 유저 정보 기반으로 시스템 입장 메시지 생성 (테스트용으로 주석처리함)
         /*
         const logs: Message[] = users.map(u => ({
             id: `sys_${u.id}`, type: 'system_entry', content: u.studentId
@@ -168,7 +189,7 @@ export default function ChatScreen() {
     // 사이드 메뉴 슬라이드 애니메이션
     useEffect(() => {
         Animated.timing(slideAnim, {
-            toValue: isMenuOpen ? width * 0 : width, // 20% 남기고 열리기 vs 화면 밖으로 나가기
+            toValue: isMenuOpen ? width * 0 : width,
             duration: 300, 
             useNativeDriver: true,
         }).start();
@@ -277,7 +298,10 @@ export default function ChatScreen() {
                 </Text>
                 <TouchableOpacity 
                     style={styles.iconButton}
-                    onPress={() => setIsMenuOpen(true)}
+                    onPress={() => {
+                        Keyboard.dismiss(); // 키보드부터 강제로 내림
+                        setIsMenuOpen(true) // 그 다음 메뉴 오픈
+                    }}
                 >
                     <Ionicons name="menu" size={24} color="white" />
                 </TouchableOpacity>
@@ -293,7 +317,7 @@ export default function ChatScreen() {
                 {isAnyModalVisible && (
                 <View style={styles.noticeBox}>
                     <Text style={styles.noticeText}>
-                        앱사용 안내문구 팝업 메시지.앱사용 안내문구 팝업 메시지.앱사용 안내문구 팝업 메시지.
+                        앱사용 안내문구 팝업메시지입니다.
                     </Text>
                 </View>
                 )}
@@ -351,8 +375,17 @@ export default function ChatScreen() {
             </ScrollView>
 
             {/* [Footer] 하단 메시지 입력창 & 액션 버튼 */}
-            <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-                <View style={[styles.inputWrapper, { paddingBottom: insets.bottom + 10 }]}>
+            {/* behavior: ios일 때만 padding, keyboardVerticalOffset으로 미세 위치 조정 가능 */}
+            <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+                keyboardVerticalOffset={Platform.OS === 'ios' ? 0 : 0} // 필요시 숫자 조절
+            >
+                <View style={[
+                    styles.inputWrapper, 
+                    { 
+                        // 수정: 키보드가 열리면(padding 0), 닫히면(홈바 여백 + 10)
+                        paddingBottom: isKeyboardVisible ? 3 : (insets.bottom + 10)
+                    }
+                ]}>
 
                     {/* (도착 후) 상황별 액션 버튼 영역 */}
                     {isArrivalConfirmed && (
@@ -383,7 +416,7 @@ export default function ChatScreen() {
                         {isArrivalModalVisible && <View style={styles.highlightCircle} />}
                         
                         <View style={styles.cardIconBox}>
-                            <Ionicons name="card-outline" size={24} color="#1E2941" style={{marginRight: 8}} />
+                            <CardIcon size={24} color="#1E2941" />
                         </View>
                         <TextInput
                             style={styles.input}
@@ -486,7 +519,10 @@ export default function ChatScreen() {
                     <View style={styles.modalContainer}>
                         <Text style={styles.modalTitle}>채팅방 이용 안내</Text>
                         <Text style={styles.modalContent}>
-                            출발시간이 지난 이후로는 결제 확인까지 채팅방에서 퇴장하실 수 없습니다. 출발시간까지 도착하지 못하실 경우, 미리 말씀하시고 채팅방에서 퇴장해주세요.
+                            출발시간이 지난 이후로는 결제 확인까지{'\n'}
+                            채팅방에서 퇴장하실 수 없습니다.{'\n'}
+                            출발시간까지 도착하지 못하실 경우, {'\n'}
+                            미리 말씀하시고 채팅방에서 퇴장해주세요.
                         </Text>
                         <TouchableOpacity 
                             style={styles.confirmButton}
@@ -783,7 +819,7 @@ const styles = StyleSheet.create({
         paddingBottom: 40,
     },
     noticeBox: {
-        backgroundColor: 'rgba(0, 0, 0, 0.05)',
+        backgroundColor: '#E5E5E5',
         borderRadius: 18,
         paddingVertical: 10,
         paddingHorizontal: 16,
@@ -800,13 +836,13 @@ const styles = StyleSheet.create({
 
     // --- Message Bubbles ---
     systemMessagePill: {
-        backgroundColor: 'rgba(0, 0, 0, 0.05)',
+        backgroundColor: '#E5E5E5',
         borderRadius: 20,
         paddingVertical: 8,
-        paddingHorizontal: 16,
+        paddingHorizontal: 10,
         marginBottom: 12,
         alignSelf: 'center', 
-        width: '58%',
+        width: '55%',
     },
     systemMessageText: {
         color: 'rgba(0, 0, 0, 0.60)',
@@ -830,10 +866,10 @@ const styles = StyleSheet.create({
     },
     leftBubble: {
         backgroundColor: '#F0F0F0', // 회색 말풍선
-        borderRadius: 12,
-        paddingVertical: 10,
-        paddingHorizontal: 16,
-        marginRight: 4
+        borderRadius: 11,
+        paddingVertical: 9,
+        paddingHorizontal: 14,
+        marginRight: 5
     },
     leftMessageText: { 
         fontSize: 14, 
@@ -858,10 +894,10 @@ const styles = StyleSheet.create({
     },
     rightBubble: {
         backgroundColor: '#FFF2CA',
-        borderRadius: 12,
-        paddingVertical: 10,
-        paddingHorizontal: 16,
-        marginLeft: 4,
+        borderRadius: 11,
+        paddingVertical: 9,
+        paddingHorizontal: 14,
+        marginLeft: 5,
         },
     messageText: {
         fontSize: 14,
@@ -882,7 +918,7 @@ const styles = StyleSheet.create({
     // --- Bottom Input Bar (채팅 입력창) ---
     inputWrapper: {
         backgroundColor: 'white',
-        paddingHorizontal: 24,
+        paddingHorizontal: 18,
         paddingTop: 10,
     },
     inputContainer: {
@@ -940,14 +976,14 @@ const styles = StyleSheet.create({
         lineHeight: 21
     },
     modalTitle: { // 안내 팝업용
-        fontSize: 18,
+        fontSize: 19,
         fontWeight: '700',
         color: '#1E2941',
         marginBottom: 8,
         textAlign: 'center',
     },
     modalContent: {
-        fontSize: 15,
+        fontSize: 16,
         color: '#666',
         textAlign: 'center',
         marginBottom: 20,

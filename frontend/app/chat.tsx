@@ -22,6 +22,7 @@ import {
 
 // 3rd Party & Icons
 import { Ionicons } from '@expo/vector-icons';
+import * as ImagePicker from 'expo-image-picker';
 import { useRouter } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
@@ -39,7 +40,7 @@ if (Platform.OS === 'android' && UIManager.setLayoutAnimationEnabledExperimental
 const { width } = Dimensions.get('window');
 
 // [역할 테스트] true: 결제자(방장) / false: 참여자
-const AM_I_PAYER = true;
+const AM_I_PAYER = false;
 
 // ====================================================
 // 1. 타입 정의 (Types)
@@ -82,7 +83,17 @@ const INITIAL_MESSAGES: Message[] = [
 // ====================================================
 // 3. Helper Component (애니메이션 모달)
 // ====================================================
-const AnimatedModal = ({ visible, onClose, children }: { visible: boolean; onClose: () => void; children: React.ReactNode }) => {
+const AnimatedModal = ({
+    visible, 
+    onClose, 
+    children, 
+    closeOnBackdrop = true 
+}: { 
+    visible: boolean; 
+    onClose: () => void; 
+    children: React.ReactNode;
+    closeOnBackdrop?: boolean; //선택적 drop
+}) => {
     const fadeAnim = useRef(new Animated.Value(0)).current; 
 
     useEffect(() => {
@@ -99,8 +110,9 @@ const AnimatedModal = ({ visible, onClose, children }: { visible: boolean; onClo
         <Modal transparent visible={visible} onRequestClose={onClose} animationType="none">
             <TouchableOpacity 
                 style={styles.modalOverlay} 
-                activeOpacity={1} 
-                onPress={onClose} 
+                activeOpacity={1}
+                // ★ closeOnBackdrop이 true일 때만 닫기 실행, 아니면 무시 
+                onPress={closeOnBackdrop ? onClose : undefined} 
             >
                 <TouchableWithoutFeedback onPress={() => {}}>
                     <Animated.View
@@ -162,7 +174,7 @@ export default function ChatScreen() {
     const [peopleCount, setPeopleCount] = useState<number | null>(null);
     const [price, setPrice] = useState(""); 
     const [inputText, setInputText] = useState(""); 
-    const [uploadedImage, setUploadedImage] = useState(false);
+    const [uploadedImage, setUploadedImage] = useState<string | null>(null);
     
     const [peopleError, setPeopleError] = useState(""); 
     const [priceError, setPriceError] = useState("");
@@ -319,7 +331,7 @@ export default function ChatScreen() {
         const myId = 2; 
         setUsers(prev => prev.map(u => u.id === myId ? { 
             ...u, 
-            paydoneImage: require('../assets/images/receipt_sample.png') 
+            paydoneImage: { uri: uploadedImage }
         } : u));
 
         setUploadError("");
@@ -333,6 +345,23 @@ export default function ChatScreen() {
             time: currentTime
         };
         setMessages(prev => [...prev, imgMsg]);
+    };
+
+    // 갤러리 열기 핸들러
+    const pickImage = async () => {
+        // 1. 갤러리 권한 요청 및 열기
+        let result = await ImagePicker.launchImageLibraryAsync({
+            mediaTypes: ImagePicker.MediaTypeOptions.Images, // 이미지만 (동영상 X)
+            allowsEditing: true, // 편집(크롭) 허용 여부
+            aspect: [4, 3],      // 비율
+            quality: 1,          // 화질 (0~1)
+        });
+
+        // 2. 선택을 취소하지 않았다면 -> 상태에 저장
+        if (!result.canceled) {
+            setUploadedImage(result.assets[0].uri);
+            setUploadError(""); // 에러 메시지 초기화
+        }
     };
 
     // ------------------------------------------------
@@ -405,8 +434,49 @@ export default function ChatScreen() {
                     <Ionicons name="arrow-back" size={24} color="white" />
                 </TouchableOpacity>
 
-                {/* 테스트용: 출발 시간 클릭 시 도착 팝업 트리거 */}
-                <TouchableOpacity onPress={() => setArrivalModalVisible(true)}>
+                {/* 테스트용: 방장 역할 버튼(헤더 타이틀) */}
+                <TouchableOpacity 
+                    onPress={() => {
+                        // 1. 아직 도착 안 했으면 -> 도착 팝업부터 띄움
+                        if (!isArrivalConfirmed) {
+                            setArrivalModalVisible(true);
+                            return;
+                        }
+
+                        // 2. 도착은 했는데, 내가 참여자라면? -> 방장이 결제 완료한 척 데이터 주입
+                        if (!AM_I_PAYER) {
+
+                            // Step 2(완료)를 먼저 체크해야 함!
+                            // 이미 입금 요청을 받은 상태(버튼이 파란색)라면? -> 정산 종료 시뮬레이션
+                            if (isDepositRequestReceived) {
+                                setWaitingConfirmModalVisible(false); 
+                                setCompleteModalVisible(true);        
+                                setUsers(prev => prev.map(u => ({...u, isPaid: true})));
+                                return; // ★ 여기서 함수를 끝내야 밑에 코드가 실행 안 됨
+                            }
+
+                            // 아직 입금 요청 안 받았다면? -> (Step 1) 금액 설정 시뮬레이션
+                            const mockPrice = 12000;
+                            const mockPeople = 4;
+                            
+                            setPrice(String(mockPrice));
+                            setPeopleCount(mockPeople);
+                            setIsPriceSet(true); 
+
+                            const pricePerPerson = Math.floor(mockPrice / mockPeople);
+                            const sysMsg: Message = {
+                                id: `sys_pay_test_${Date.now()}`,
+                                type: 'system_notice',
+                                content: `김철수님에게 ${pricePerPerson}원을 입금해 주세요!\n계좌번호: 3333-01-1234567, 카카오뱅크, 예금주 김철수`
+                            };
+                            setMessages(prev => [...prev, sysMsg]);
+
+                            setIsDepositRequestReceived(true);
+
+                            Alert.alert("테스트 모드", "방장이 결제(12,000원)를 완료한 상황을 강제로 적용했습니다.\n이제 카드 위로 애니메이션이 적용됩니다.");
+                        }
+                    }}
+                >
                     <Text style={styles.headerTitle}>
                         출발시간 [{departureTime}] | 남은시간 [{remainingTime}]
                     </Text>
@@ -445,23 +515,11 @@ export default function ChatScreen() {
                 <View style={[styles.inputWrapper, { paddingBottom: 0 }]}>
 
                     {/* 도착 후 상황별 액션 버튼 */}
-                    {isArrivalConfirmed && (
+                    {isArrivalConfirmed && AM_I_PAYER && ( isPriceSet) && (
                         <View style={{marginBottom: 10}}>
-                            {AM_I_PAYER ? (
-                                isPriceSet ? (
-                                    <TouchableOpacity style={styles.actionButton} onPress={() => setCheckListVisible(true)}>
-                                        <Text style={styles.actionButtonText}>결제 확인 (체크리스트)</Text>
-                                    </TouchableOpacity>
-                                ) : null
-                            ) : (
-                                <TouchableOpacity 
-                                    style={[styles.actionButton, !isDepositRequestReceived && {backgroundColor:'#ccc'}]} 
-                                    onPress={handleParticipantButton}
-                                    disabled={!isDepositRequestReceived}
-                                >
-                                    <Text style={styles.actionButtonText}>입금 확인 (캡처 업로드)</Text>
-                                </TouchableOpacity>
-                            )}
+                            <TouchableOpacity style={styles.actionButton} onPress={() => setCheckListVisible(true)}>
+                                <Text style={styles.actionButtonText}>결제 확인 (체크리스트)</Text>
+                            </TouchableOpacity>
                         </View>
                     )}
 
@@ -491,12 +549,12 @@ export default function ChatScreen() {
                                 />
                             )}
                             {/* 참여자용 알림 (파동 효과) */}
-                            {(!AM_I_PAYER && isDepositRequestReceived) && (
+                            {(!AM_I_PAYER && isDepositRequestReceived) && (!users.find(u => u.id === 2)?.isPaid) && (
                                 <Animated.View
                                     style={{
                                         position: 'absolute', width: 36, height: 36, borderRadius: 18,
-                                        backgroundColor: 'rgba(42, 63, 150, 0.4)',
-                                        zIndex: -1, 
+                                        backgroundColor: 'transparent', borderWidth: 3, borderColor: '#2A3F96',
+                                        zIndex: -1, marginLeft: -6,
                                         transform: [{ scale: rippleScale }], opacity: rippleOpacity,
                                     }}
                                 />
@@ -565,7 +623,7 @@ export default function ChatScreen() {
             </Animated.View>
 
             {/* 1. 안내 팝업 */}
-            <AnimatedModal visible={isInitialNoticeVisible} onClose={() => setInitialNoticeVisible(false)}>
+            <AnimatedModal visible={isInitialNoticeVisible} onClose={() => setInitialNoticeVisible(false)} closeOnBackdrop={false}>
                 <View style={styles.modalContainer}>
                     <Text style={styles.modalTitle}>채팅방 이용 안내</Text>
                     <Text style={styles.modalContent}>
@@ -578,8 +636,12 @@ export default function ChatScreen() {
                 </View>
             </AnimatedModal>
 
-            {/* 2. 도착 팝업 */}
-            <AnimatedModal visible={isArrivalModalVisible} onClose={() => setArrivalModalVisible(false)}>
+            {/* 2. 출발시간 도착 팝업 */}
+            <AnimatedModal 
+                visible={isArrivalModalVisible} 
+                onClose={() => setArrivalModalVisible(false)}
+                closeOnBackdrop={false}
+            >
                 <View style={styles.modalContainer}>
                     <Text style={styles.modalTitle}>출발시간 도착</Text>
                     <Text style={styles.modalContent}>
@@ -697,8 +759,19 @@ export default function ChatScreen() {
                 <View style={styles.modalContainer}>
                     <Text style={styles.modalTitle}>최종 결제 금액 입금 확인</Text>
                     <Text style={styles.modalSubtitle}>입금 완료 후 화면을 캡처해 업로드 해주세요.</Text>
-                    <TouchableOpacity style={styles.uploadBox} onPress={() => { setUploadedImage(!uploadedImage); setUploadError(""); }}>
-                        {uploadedImage ? <Ionicons name="checkmark-circle" size={40} color="#2A3F96" /> : <Ionicons name="image-outline" size={40} color="#ccc" /> }
+                    <TouchableOpacity style={styles.uploadBox} onPress={pickImage}>
+                        {uploadedImage ? (
+                            <Image 
+                                source={{ uri: uploadedImage }} 
+                                style={{ width: '100%', height: '100%', borderRadius: 8 }} 
+                                resizeMode="cover"
+                            />
+                        ) : (
+                            <>
+                                <Ionicons name="image-outline" size={40} color="#ccc" />
+                                <Text style={{fontSize: 12, color:'#aaa', marginTop:8}}>터치하여 갤러리 열기</Text>
+                            </>
+                        )}
                     </TouchableOpacity>
                     {uploadError ? <Text style={[styles.errorText, {marginBottom: 10, textAlign:'center'}]}>{uploadError}</Text> : null}
                     <TouchableOpacity style={styles.confirmButton} onPress={handleUploadSubmit}>
@@ -722,7 +795,6 @@ export default function ChatScreen() {
             </AnimatedModal>
 
             <AnimatedModal visible={isCompleteModalVisible} onClose={() => setCompleteModalVisible(false)}>
-                <View style={styles.modalOverlay}>
                     <View style={styles.modalContainer}>
                         <Text style={styles.modalTitle}>최종 결제 금액 입금 확인</Text>
                         <View style={{marginVertical: 20}}>
@@ -733,7 +805,6 @@ export default function ChatScreen() {
                             <Text style={styles.confirmButtonText}>확인</Text>
                         </TouchableOpacity>
                     </View>
-                </View>
             </AnimatedModal>
 
             {/* 7. [공통] 이미지 확대 모달 */}

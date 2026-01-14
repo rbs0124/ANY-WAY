@@ -133,7 +133,10 @@ export default function SettlementScreen() {
             title="비밀번호 변경"
             onPress={() => router.push("/password?mode=change")}
           />
-          <SettingItem title="계좌 정보 변경" onPress={() => {}} />
+          <SettingItem
+            title="계좌 정보 변경"
+            onPress={() => router.push("/account")}
+          />
 
           <View style={styles.divider} />
 

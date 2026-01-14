@@ -82,6 +82,13 @@ const InitialLayout = () => {
               presentation: "card",
             }}
           />
+          <Stack.Screen
+            name="account"
+            options={{
+              headerShown: false,
+              presentation: "card",
+            }}
+          />
           <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
           <Stack.Screen name="chat" />
           <Stack.Screen

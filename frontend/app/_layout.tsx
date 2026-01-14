@@ -75,6 +75,13 @@ const InitialLayout = () => {
           <Stack.Screen name="login" />
           <Stack.Screen name="register" />
           <Stack.Screen name="registerSuccess" />
+          <Stack.Screen
+            name="password"
+            options={{
+              headerShown: false,
+              presentation: "card",
+            }}
+          />
           <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
           <Stack.Screen name="chat" />
           <Stack.Screen

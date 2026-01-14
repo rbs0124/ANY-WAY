@@ -57,7 +57,7 @@ export default function LoginScreen() {
   };
 
   const handleSignup = () => router.push("/register");
-  const handleFindPassword = () => console.log("비번 찾기");
+  const handleFindPassword = () => router.push("/password?mode=find");
 
   return (
     <View style={styles.container}>

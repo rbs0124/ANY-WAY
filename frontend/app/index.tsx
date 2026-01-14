@@ -6,7 +6,7 @@ export default function Index() {
   // [개발자 스위치]
   // true  -> 채팅방 바로가기 버튼 보임 (채팅방 테스트 용도)
   // false -> 바로 로그인 화면으로 이동 (평소/팀원들용)
-  const IS_TEST_MODE = false; 
+  const IS_TEST_MODE = false;
   // ============================================================
 
   // [1] 평소 상태 (로그인 화면으로 리다이렉트)
@@ -18,8 +18,8 @@ export default function Index() {
   return (
     <View style={styles.container}>
       <Text style={styles.warningText}>⚠️ DEV TEST MODE</Text>
-      
-      <TouchableOpacity 
+
+      <TouchableOpacity
         style={styles.button}
         onPress={() => router.push("/chat")}
       >
@@ -52,5 +52,5 @@ const styles = StyleSheet.create({
     color: "white",
     fontSize: 16,
     fontWeight: "bold",
-  }
+  },
 });

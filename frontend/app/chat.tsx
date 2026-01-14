@@ -187,6 +187,10 @@ export default function ChatScreen() {
 
     const isAnyModalVisible = isInitialNoticeVisible || isArrivalModalVisible;
 
+    // I. 예외 처리용 모달 상태
+    const [isForceExitVisible, setForceExitVisible] = useState(false); // 2시간 경과 강제 종료
+    const [unpaidUsers, setUnpaidUsers] = useState<User[]>([]);      // 미입금자 리스트
+
     // ------------------------------------------------
     // [Effects] 생명주기 및 리스너
     // ------------------------------------------------
@@ -269,6 +273,8 @@ export default function ChatScreen() {
     // [참여자] 버튼 핸들러 (입금 확인/업로드)
     const handleParticipantButton = () => {
         if(!AM_I_PAYER && !isDepositRequestReceived) setIsDepositRequestReceived(true);
+
+        setUploadedImage(null); // 모달 열 때마다 '새로 고른 이미지'는 리셋
         setUploadModalVisible(true);
     };
     
@@ -328,7 +334,10 @@ export default function ChatScreen() {
             setUploadError("사진을 업로드 해주세요");
             return;
         }
-        const myId = 2; 
+        const myId = 3; 
+        const isReUpload = users.find(u => u.id === myId)?.paydoneImage; // 이미 업로드한 기록이 있는지 확인 (재업로드 여부 판단)
+        
+        // 1. 유저 데이터 업데이트 (이미지 덮어쓰기)
         setUsers(prev => prev.map(u => u.id === myId ? { 
             ...u, 
             paydoneImage: { uri: uploadedImage }
@@ -336,15 +345,24 @@ export default function ChatScreen() {
 
         setUploadError("");
         setUploadModalVisible(false); 
-        setWaitingConfirmModalVisible(true);
 
-        const imgMsg: Message = {
-            id: `img_${Date.now()}`,
-            type: 'user_right',
-            content: '[입금 캡처 이미지 전송됨]',
-            time: currentTime
-        };
-        setMessages(prev => [...prev, imgMsg]);
+        // 2. 분기 처리
+        if (isReUpload) {
+            // [Case A] 재업로드(수정)인 경우 -> 메시지 전송 X, 알림만 띄움
+            Alert.alert("수정 완료", "입금 내역 이미지가 수정되었습니다.");
+            // 대기 모달은 굳이 또 안 띄워도 됨 (이미 대기 중일 테니)
+        } else {
+            // [Case B] 최초 업로드인 경우 -> 메시지 전송 O, 대기 모달 O
+            setWaitingConfirmModalVisible(true);
+
+            // 시스템 알림 메시지 전송 (딱 한 번만)
+            const sysNoticeMsg: Message = {
+                id: `sys_req_${Date.now()}`,
+                type: 'system_notice',
+                content: '이영희(나)님이 입금 내역을 등록했습니다.\n방장님은 확인 후 정산을 완료해주세요.'
+            };
+            setMessages(prev => [...prev, sysNoticeMsg]);
+        }
     };
 
     // 갤러리 열기 핸들러
@@ -443,26 +461,40 @@ export default function ChatScreen() {
                             return;
                         }
 
-                        // 2. 도착은 했는데, 내가 참여자라면? -> 방장이 결제 완료한 척 데이터 주입
+                        // 2. 참여자 시뮬레이션
                         if (!AM_I_PAYER) {
-
-                            // Step 2(완료)를 먼저 체크해야 함!
-                            // 이미 입금 요청을 받은 상태(버튼이 파란색)라면? -> 정산 종료 시뮬레이션
                             if (isDepositRequestReceived) {
-                                setWaitingConfirmModalVisible(false); 
-                                setCompleteModalVisible(true);        
-                                setUsers(prev => prev.map(u => ({...u, isPaid: true})));
-                                return; // ★ 여기서 함수를 끝내야 밑에 코드가 실행 안 됨
+                                // 여기서 "정상 종료"와 "강제 종료(미정산)"를 선택해서 테스트 가능하게 분기
+                                Alert.alert("종료 시나리오 선택", "어떤 상황을 테스트하시겠습니까?", [
+                                    {
+                                        text: "정상 종료 (모두 입금)",
+                                        onPress: () => {
+                                            setWaitingConfirmModalVisible(false); 
+                                            setCompleteModalVisible(true);        
+                                            setUsers(prev => prev.map(u => ({...u, isPaid: true})));
+                                        }
+                                    },
+                                    {
+                                        text: "강제 종료 (2시간 경과)",
+                                        style: "destructive",
+                                        onPress: () => {
+                                            setWaitingConfirmModalVisible(false);
+                                            // 미입금자 데이터 생성 (나 빼고 다 안 냄)
+                                            const notPaid = users.filter(u => u.id !== 2); // 예시 로직
+                                            setUnpaidUsers(notPaid);
+                                            setForceExitVisible(true); // 강제 종료 모달 ON
+                                        }
+                                    }
+                                ]);
+                                return;
                             }
 
-                            // 아직 입금 요청 안 받았다면? -> (Step 1) 금액 설정 시뮬레이션
+                            // (Step 1) 결제 금액 설정 시뮬레이션
                             const mockPrice = 12000;
                             const mockPeople = 4;
-                            
                             setPrice(String(mockPrice));
                             setPeopleCount(mockPeople);
                             setIsPriceSet(true); 
-
                             const pricePerPerson = Math.floor(mockPrice / mockPeople);
                             const sysMsg: Message = {
                                 id: `sys_pay_test_${Date.now()}`,
@@ -470,10 +502,8 @@ export default function ChatScreen() {
                                 content: `김철수님에게 ${pricePerPerson}원을 입금해 주세요!\n계좌번호: 3333-01-1234567, 카카오뱅크, 예금주 김철수`
                             };
                             setMessages(prev => [...prev, sysMsg]);
-
                             setIsDepositRequestReceived(true);
-
-                            Alert.alert("테스트 모드", "방장이 결제(12,000원)를 완료한 상황을 강제로 적용했습니다.\n이제 카드 위로 애니메이션이 적용됩니다.");
+                            Alert.alert("테스트 모드", "방장이 결제(12,000원)를 완료했습니다.");
                         }
                     }}
                 >
@@ -548,8 +578,8 @@ export default function ChatScreen() {
                                     }}
                                 />
                             )}
-                            {/* 참여자용 알림 (파동 효과) */}
-                            {(!AM_I_PAYER && isDepositRequestReceived) && (!users.find(u => u.id === 2)?.isPaid) && (
+                            {/* 참여자용 알림: 정산 요청 받음 + 아직 사진을 안 올렸을 때만 깜빡임 */}
+                            {(!AM_I_PAYER && isDepositRequestReceived) && (!users.find(u => u.id === 2)?.paydoneImage) && (
                                 <Animated.View
                                     style={{
                                         position: 'absolute', width: 36, height: 36, borderRadius: 18,
@@ -620,6 +650,38 @@ export default function ChatScreen() {
                     <Text style={styles.footerText}>2. 최대 4명까지 참여 가능</Text>
                     <Text style={styles.footerText}>3. 결제는 1인이 진행합니다</Text>
                 </View>
+
+                {/* 4. 채팅방 나가기 버튼 (사이드 메뉴 맨 밑) */}
+                <TouchableOpacity 
+                    style={{
+                        flexDirection: 'row', 
+                        alignItems: 'center', 
+                        justifyContent: 'center',
+                        paddingVertical: 15,
+                        borderTopWidth: 1,
+                        borderTopColor: '#ddd',
+                        backgroundColor: '#fff', // 하단 고정 느낌
+                        marginBottom: 20 // safe area 고려
+                    }}
+                    onPress={() => {
+                        // 정산 중일 때만 막고, 그 외엔 자유롭게 나가기 가능
+                        if (isArrivalConfirmed && !isCompleteModalVisible) {
+                            Alert.alert("퇴장 불가", "현재 정산이 진행 중입니다.\n정산 완료 후 퇴장 가능합니다.");
+                        } else {
+                            Alert.alert("나가기", "채팅방을 나가시겠습니까?", [
+                                { text: "취소", style: "cancel" },
+                                { 
+                                    text: "나가기", 
+                                    style: "destructive", 
+                                    onPress: () => router.back() // 홈으로 이동
+                                }
+                            ]);
+                        }
+                    }}
+                >
+                    <Ionicons name="log-out-outline" size={24} color="#FF2121" style={{marginRight: 8}} />
+                    <Text style={{fontSize: 16, color: '#FF2121', fontWeight: '600'}}>채팅방 나가기</Text>
+                </TouchableOpacity>
             </Animated.View>
 
             {/* 1. 안내 팝업 */}
@@ -759,24 +821,60 @@ export default function ChatScreen() {
                 <View style={styles.modalContainer}>
                     <Text style={styles.modalTitle}>최종 결제 금액 입금 확인</Text>
                     <Text style={styles.modalSubtitle}>입금 완료 후 화면을 캡처해 업로드 해주세요.</Text>
-                    <TouchableOpacity style={styles.uploadBox} onPress={pickImage}>
-                        {uploadedImage ? (
-                            <Image 
-                                source={{ uri: uploadedImage }} 
-                                style={{ width: '100%', height: '100%', borderRadius: 8 }} 
-                                resizeMode="cover"
-                            />
-                        ) : (
+                    {/* --- 로직 변수 계산 --- */}
+                    {(() => {
+                        const myUser = users.find(u => u.id === 2);
+                        const hasExisting = !!myUser?.paydoneImage;     // 기존에 올린 게 있나?
+                        const isNewSelected = !!uploadedImage;          // 방금 새로 골랐나?
+
+                        // 화면에 보여줄 이미지 결정 (새거 우선, 없으면 기존거)
+                        const displayImage = isNewSelected ? { uri: uploadedImage } : myUser?.paydoneImage;
+
+                        // 버튼 텍스트 & 기능 결정
+                        let btnText = "업로드";
+                        let btnAction = handleUploadSubmit;
+
+                        if (isNewSelected) {
+                            // 1. 새 사진을 골랐으면 -> "완료" 버튼 (저장)
+                            btnText = hasExisting ? "수정 완료" : "업로드";
+                            btnAction = handleUploadSubmit;
+                        } else if (hasExisting) {
+                            // 2. 기존 사진만 있고, 새거 안 골랐으면 -> "수정하기" 버튼 (갤러리 오픈)
+                            btnText = "이미지 수정하기";
+                            btnAction = pickImage; // ★ 핵심: 버튼 누르면 갤러리 열림
+                        }
+                        // 3. 아무것도 없으면 -> "업로드" 버튼 (누르면 에러 메시지)
+
+                        return (
                             <>
-                                <Ionicons name="image-outline" size={40} color="#ccc" />
-                                <Text style={{fontSize: 12, color:'#aaa', marginTop:8}}>터치하여 갤러리 열기</Text>
+                                {/* 이미지 업로드 영역 */}
+                                <TouchableOpacity 
+                                    style={styles.uploadBox} 
+                                    onPress={pickImage} // 박스 눌러도 갤러리 열림
+                                >
+                                    {displayImage ? (
+                                        <Image 
+                                            source={displayImage} 
+                                            style={{ width: '100%', height: '100%', borderRadius: 8 }} 
+                                            resizeMode="cover"
+                                        />
+                                    ) : (
+                                        <>
+                                            <Ionicons name="image-outline" size={40} color="#ccc" />
+                                            <Text style={{fontSize: 12, color:'#aaa', marginTop:8}}>터치하여 갤러리 열기</Text>
+                                        </>
+                                    )}
+                                </TouchableOpacity>
+                                
+                                {uploadError ? <Text style={[styles.errorText, {marginBottom: 10, textAlign:'center'}]}>{uploadError}</Text> : null}
+
+                                {/* 액션 버튼 (상황에 따라 기능 변신) */}
+                                <TouchableOpacity style={styles.confirmButton} onPress={btnAction}>
+                                    <Text style={styles.confirmButtonText}>{btnText}</Text>
+                                </TouchableOpacity>
                             </>
-                        )}
-                    </TouchableOpacity>
-                    {uploadError ? <Text style={[styles.errorText, {marginBottom: 10, textAlign:'center'}]}>{uploadError}</Text> : null}
-                    <TouchableOpacity style={styles.confirmButton} onPress={handleUploadSubmit}>
-                        <Text style={styles.confirmButtonText}>업로드</Text>
-                    </TouchableOpacity>
+                        );
+                    })()}
                 </View>
             </AnimatedModal>
 
@@ -816,6 +914,33 @@ export default function ChatScreen() {
                     {selectedImage && <Image source={selectedImage} style={{width: '100%', height: '80%'}} resizeMode="contain" />}
                 </View>
             </Modal>
+
+            {/* 8. [예외] 2시간 경과 강제 종료 및 미입금자 리스트 */}
+            <AnimatedModal visible={isForceExitVisible} onClose={() => {}} closeOnBackdrop={false}>
+                <View style={styles.modalContainer}>
+                    <Ionicons name="alert-circle" size={48} color="#FF2121" style={{marginBottom:10}} />
+                    <Text style={[styles.modalTitle, {color:'#FF2121'}]}>정산 시간 초과 (2시간)</Text>
+                    <Text style={styles.modalSubtitle}>
+                        정산 시간이 초과되어 채팅방이 종료됩니다.{'\n'}
+                        <Text style={{fontWeight:'bold'}}>미정산 인원</Text>에게는 푸시 알림이 발송되었습니다.
+                    </Text>
+
+                    {/* 미입금자 리스트 표시 */}
+                    <View style={{width:'100%', backgroundColor:'#FFF2F2', padding:15, borderRadius:8, marginBottom:20}}>
+                        <Text style={{fontSize:14, fontWeight:'bold', color:'#FF2121', marginBottom:8}}>🚨 미입금자 명단</Text>
+                        {unpaidUsers.length > 0 ? unpaidUsers.map(u => (
+                            <Text key={u.id} style={{fontSize:14, color:'#333'}}>• {u.name} ({u.studentId})</Text>
+                        )) : <Text style={{fontSize:14, color:'#333'}}>없음 (오류)</Text>}
+                    </View>
+
+                    <TouchableOpacity 
+                        style={[styles.confirmButton, {backgroundColor:'#FF2121'}]} 
+                        onPress={() => router.replace("/")} // 홈으로 강제 이동
+                    >
+                        <Text style={styles.confirmButtonText}>확인 및 홈으로</Text>
+                    </TouchableOpacity>
+                </View>
+            </AnimatedModal>
         </View>
     );
 }

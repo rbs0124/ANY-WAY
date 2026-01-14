@@ -470,15 +470,19 @@ export default function TabIndexScreen() {
 
   useEffect(() => {
     const backAction = () => {
+      // 1. 작성/참여 모달 처리 (기존 유지)
       if (modalVisible || joinModalVisible) {
         return false;
       }
 
+      // 2. 리스트 모드면 -> 홈으로 이동 (기존 유지)
       if (viewMode === "list") {
         changeViewMode("home");
-        return true;
+        return true; // 여기서 true를 반환하면 _layout의 핸들러는 실행되지 않음 (앱 종료 안 함)
       }
 
+      // 3. 홈 모드면 -> false 반환
+      // 여기서 false를 반환하면, 이벤트가 상위(_layout.tsx)로 넘어가서 "앱 종료 팝업"이 뜸
       return false;
     };
 

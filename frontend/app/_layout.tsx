@@ -8,8 +8,10 @@ import {
   DefaultTheme,
   ThemeProvider,
 } from "@react-navigation/native";
-import { StatusBar } from "expo-status-bar";
 import { SafeAreaProvider } from "react-native-safe-area-context";
+import * as SplashScreen from "expo-splash-screen";
+
+SplashScreen.preventAutoHideAsync();
 
 // 1. 실제 로직을 담당하는 컴포넌트
 const InitialLayout = () => {
@@ -17,6 +19,25 @@ const InitialLayout = () => {
   const segments = useSegments();
   const router = useRouter();
   const colorScheme = useColorScheme();
+
+  useEffect(() => {
+    async function prepare() {
+      try {
+        // 여기에 폰트 로딩, API 호출 등이 들어갑니다.
+
+        // 2. 테스트를 위해 강제로 3초(3000ms) 대기합니다.
+        // 이 시간 동안 app.json에 설정된 splash.png가 보입니다.
+        await new Promise((resolve) => setTimeout(resolve, 500));
+      } catch (e) {
+        console.warn(e);
+      } finally {
+        // 3. 3초가 지나면 스플래시 화면을 숨깁니다.
+        await SplashScreen.hideAsync();
+      }
+    }
+
+    prepare();
+  }, []);
 
   useEffect(() => {
     if (isLoading) return;
@@ -71,13 +92,11 @@ const InitialLayout = () => {
           <Stack.Screen name="write_question" />
           <Stack.Screen name="logout_popup" />
         </Stack>
-        <StatusBar style="auto" />
       </ThemeProvider>
     </SafeAreaProvider>
   );
 };
 
-// 2. 최상위에서 Provider를 주입하는 RootLayout (반드시 export default)
 export default function RootLayout() {
   return (
     <AuthProvider>

@@ -4,7 +4,6 @@ import {
   Text,
   StyleSheet,
   FlatList,
-  Platform,
   Pressable,
   Animated,
   Modal,

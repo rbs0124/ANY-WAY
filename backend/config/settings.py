@@ -70,6 +70,10 @@ MIDDLEWARE = [
 
 ROOT_URLCONF = "config.urls"
 
+
+# --- 6. 템플릿 설정 ---
+
+# TEMPLATES: Django 템플릿(HTML 파일) 엔진에 대한 설정입니다.
 TEMPLATES = [
     {
         "BACKEND": "django.template.backends.django.DjangoTemplates",
@@ -123,8 +127,12 @@ LANGUAGE_CODE = "en-us"
 
 TIME_ZONE = "UTC"
 
+# USE_I18N: 국제화(다국어 번역) 기능을 사용할지 여부
 USE_I18N = True
 
+# USE_TZ: 시간대 인식(Timezone-aware) 날짜/시간을 사용할지 여부
+# True로 설정하면 Django가 DB에 시간을 UTC로 저장하고,
+# 화면에 표시할 때는 TIME_ZONE에 맞춰 변환해 줍니다. (권장)
 USE_TZ = True
 
 

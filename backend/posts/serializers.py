@@ -1,24 +1,36 @@
+from django.utils import timezone
 from rest_framework import serializers
-from .models import Post, ChatRoom
-from django.contrib.auth import get_user_model
+
+from .models import ChatRoom, Post
+
+# 예외 처리용: 부적절한 단어 리스트
+BAD_WORDS = ["바보", "멍청이", "X발", "개X끼"]
+
 
 # (1/3) '공고 목록' 번역기 (흐름 2)
 class PostListSerializer(serializers.ModelSerializer):
-    author_username = serializers.ReadOnlyField(source='author.username')
-    current_participants = serializers.SerializerMethodField() # '현재 인원' 계산
+    author_username = serializers.ReadOnlyField(source="author.username")
+    current_participants = serializers.SerializerMethodField()  # '현재 인원' 계산
+    formatted_departure_time = serializers.DateTimeField(
+        source="departure_time", format="%H:%M", read_only=True
+    )
 
     class Meta:
         model = Post
         fields = [
-            'id', 
-            'title', 
-            'author_username', 
-            'created_at',
-            'departure_time',
-            'max_participants',
-            'current_participants', 
+            "id",
+            "title",
+            "author_username",
+            "created_at",
+            "departure_time",
+            "formatted_departure_time",
+            "max_participants",
+            "current_participants",
+            "departure",
+            "destination",
+            "status",
         ]
-    
+
     def get_current_participants(self, obj):
         # obj == Post 1개
         return obj.participants.count()
@@ -26,29 +38,54 @@ class PostListSerializer(serializers.ModelSerializer):
 
 # (2/3) '공고 등록' 번역기 (흐름 4)
 class PostCreateSerializer(serializers.ModelSerializer):
-    chatroom_name = serializers.CharField(write_only=True) # '채팅방 이름'도 '같이' 받기
+    chatroom_name = serializers.CharField(
+        write_only=True
+    )  # '채팅방 이름'도 '같이' 받기
 
     class Meta:
         model = Post
         fields = [
-            'title', 
-            'content', 
-            'departure_time',
-            'max_participants', 
-            'chatroom_name',
+            "title",
+            "content",
+            "departure_time",
+            "max_participants",
+            "chatroom_name",
+            "departure",
+            "destination",
         ]
-        
+
+    # 예외 처리 (수정/등록): 부적절한 글 (제목)
+    def validate_title(self, value):
+        for word in BAD_WORDS:
+            if word in value.lower():
+                raise serializers.ValidationError("부적절한 단어가 포함되어있습니다.")
+        return value
+
+    # 예외 처리 (등록): 현 시간보다 이전 시간 설정
+    def validate_departure_time(self, value):
+        if self.instance and self.instance.departure_time == value:
+            return value
+
+        if value < timezone.now():
+            raise serializers.ValidationError(
+                "유효한 시간을 설정해주세요. (현재 시간보다 이전입니다.)"
+            )
+        return value
+
+    def validate_departure(self, value):
+        if self.instance and self.instance.departure != value:
+            raise serializers.ValidationError("출발지는 수정할 수 없습니다.")
+        return value
+
     def create(self, validated_data):
-        chatroom_name = validated_data.pop('chatroom_name') # '채팅방 이름' 분리
-        chatroom = ChatRoom.objects.create(name=chatroom_name) # '채팅방' 먼저 만들기
-        
+        chatroom_name = validated_data.pop("chatroom_name")  # '채팅방 이름' 분리
+        chatroom = ChatRoom.objects.create(name=chatroom_name)  # '채팅방' 먼저 만들기
+
         # '공고' 만들 때, '방금 만든' 채팅방 '연결'
-        post = Post.objects.create(
-            chatroom=chatroom, 
-            **validated_data
-        )
+        post = Post.objects.create(chatroom=chatroom, **validated_data)
         return post
-    
+
+
 # (3/3) '공고 참여' 번역기 (흐름 5)
 class ParticipantSerializer(serializers.Serializer):
     # '참여' 버튼만 누르면 되니까 '빈' 번역기

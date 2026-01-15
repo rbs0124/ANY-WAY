@@ -28,12 +28,18 @@ class Migration(migrations.Migration):
                 ('id', models.BigAutoField(auto_created=True, primary_key=True, serialize=False, verbose_name='ID')),
                 ('title', models.CharField(max_length=100)),
                 ('content', models.TextField()),
+                ('departure', models.CharField(default='', max_length=50)),
+                ('destination', models.CharField(default='', max_length=50)),
                 ('departure_time', models.DateTimeField()),
+                ('status', models.CharField(choices=[('OPEN', '모집 중'), ('FULL', '모집 완료'), ('CLOSED', '탑승 완료')], default='OPEN', max_length=10)),
                 ('created_at', models.DateTimeField(auto_now_add=True)),
                 ('max_participants', models.PositiveIntegerField(default=4)),
                 ('author', models.ForeignKey(on_delete=django.db.models.deletion.CASCADE, related_name='my_posts', to=settings.AUTH_USER_MODEL)),
                 ('chatroom', models.OneToOneField(blank=True, null=True, on_delete=django.db.models.deletion.SET_NULL, to='posts.chatroom')),
             ],
+            options={
+                'ordering': ['departure_time'],
+            },
         ),
         migrations.CreateModel(
             name='Participant',

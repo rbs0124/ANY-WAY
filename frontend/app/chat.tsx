@@ -40,7 +40,7 @@ if (Platform.OS === 'android' && UIManager.setLayoutAnimationEnabledExperimental
 const { width } = Dimensions.get('window');
 
 // [역할 테스트] true: 결제자(방장) / false: 참여자
-const AM_I_PAYER = false;
+const AM_I_PAYER = true;
 
 // ====================================================
 // 1. 타입 정의 (Types)
@@ -68,16 +68,15 @@ interface Message {
 // ====================================================
 const MOCK_USERS: User[] = [
     { id: 1, name: '김철수', studentId: '2021E7304', isPaid: true, status: '참여중', time: '11:30' },
-    { id: 2, name: '이영희', studentId: '2022E7156', isPaid: false, status: '참여중', time: '11:32', paydoneImage: require('../assets/images/receipt_sample.png') },
+    { id: 2, name: '이영희', studentId: '2027E7209', isPaid: false, status: '참여중', time: '11:32', 
+        paydoneImage: null },
     { id: 3, name: '박민준', studentId: '2021E7201', isPaid: false, status: '참여중', time: '11:35' },
     { id: 4, name: '최지은', studentId: '2023E7089', isPaid: false, status: '대기중', time: '11:40' },
 ];
 
 const INITIAL_MESSAGES: Message[] = [
-    { id: 'n1', type: 'system_notice', content: '앱사용 안내문구 팝업 메시지입니다.' },
-    { id: 'e1', type: 'system_entry', content: '2020E7215' },
-    { id: 'm1', type: 'user_left', userId: '2020E7215', content: '안녕하세요! 택시 공유 채팅방입니다.', time: '12:05' },
-    { id: 'm2', type: 'user_right', userId: '2024E7209', content: '안녕하세여', time: '12:06' },
+    { id: 'm1', type: 'user_left', userId: '2021E7304', content: '어디신가요??', time: '12:05' },
+    { id: 'm2', type: 'user_right', userId: '2027E7209', content: '안녕하세여', time: '12:06' },
 ];
 
 // ====================================================
@@ -147,10 +146,9 @@ export default function ChatScreen() {
     const rippleOpacity = useRef(new Animated.Value(0.8)).current; // 카드 파동 투명도
 
     // A. 기본 데이터
-    const [currentTime, setCurrentTime] = useState("");
     const [departureTime, setDepartureTime] = useState("12:00");
     const [remainingTime, setRemainingTime] = useState("05:23");
-    const [messages, setMessages] = useState<Message[]>(INITIAL_MESSAGES);
+    const [messages, setMessages] = useState<Message[]>([]);
     const [users, setUsers] = useState<User[]>(MOCK_USERS);
 
     // B. 흐름 제어 플래그
@@ -195,13 +193,7 @@ export default function ChatScreen() {
     // [Effects] 생명주기 및 리스너
     // ------------------------------------------------
 
-    // 1. 초기 시간 설정
-    useEffect(() => {
-        const now = new Date();
-        setCurrentTime(`${now.getHours()}:${String(now.getMinutes()).padStart(2, '0')}`);
-    }, []);
-
-    // 2. 사이드 메뉴 애니메이션
+    // 1. 사이드 메뉴 애니메이션
     useEffect(() => {
         Animated.timing(slideAnim, {
             toValue: isMenuOpen ? width * 0 : width,
@@ -210,7 +202,7 @@ export default function ChatScreen() {
         }).start();
     }, [isMenuOpen]);
 
-    // 3. 카드 아이콘 파동 애니메이션 (무한 루프)
+    // 2. 카드 아이콘 파동 애니메이션 (무한 루프)
     useEffect(() => {
         const ripple = Animated.parallel([
             Animated.timing(rippleScale, { toValue: 2.0, duration: 1500, useNativeDriver: true }),
@@ -219,7 +211,7 @@ export default function ChatScreen() {
         Animated.loop(ripple).start();
     }, []);
 
-    // 4. 키보드 애니메이션 (LayoutAnimation - 완전 동기화)
+    // 3. 키보드 애니메이션 (LayoutAnimation - 완전 동기화)
     useEffect(() => {
         const showEvent = Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow';
         const hideEvent = Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide';
@@ -259,12 +251,16 @@ export default function ChatScreen() {
     // 메시지 전송
     const handleSendMessage = () => {
         if (!inputText.trim()) return;
+        const now = new Date();
+        const hours = now.getHours();
+        const minutes = String(now.getMinutes()).padStart(2, '0');
+        const timeNow = `${hours}:${minutes}`;
         const newMsg: Message = {
             id: Date.now().toString(),
             type: 'user_right',
             userId: '2024E7209',
             content: inputText,
-            time: currentTime
+            time: timeNow
         };
         setMessages(prev => [...prev, newMsg]);
         setInputText("");
@@ -387,8 +383,33 @@ export default function ChatScreen() {
     // ------------------------------------------------
     
     // 채팅 메시지 아이템 렌더링 (FlatList용)
-    const renderMessageItem = ({ item }: { item: Message }) => {
+    const renderMessageItem = ({ item, index }: { item: Message, index: number }) => {
         const msg = item;
+        const prevMsg = messages[index - 1]; // 이전 메시지
+        const nextMsg = messages[index + 1]; // 다음 메시지
+
+        // =================================================================
+        // [로직 1] 다음 메시지와 비교 -> (마진 결정) & (시간 표시 여부 결정)
+        // =================================================================
+        // 조건: 다음 메시지가 존재하고 + 사람도 같고 + 시간(분)도 같으면 "이어지는 메시지"로 간주
+        const isNextSameUser = nextMsg && nextMsg.userId === msg.userId && nextMsg.type === msg.type;
+        const isNextSameTime = nextMsg && nextMsg.time === msg.time;
+        const isContinued = isNextSameUser && isNextSameTime;
+
+        // 이어지면 간격 4 (좁게), 안 이어지면(마지막이면) 간격 16 (넓게)
+        const marginBottom = isContinued ? 5 : 10; 
+        
+        // 이어지면 시간 숨김, 안 이어지면(마지막이면) 시간 표시
+        const showTime = !isContinued; 
+
+        // =================================================================
+        // [로직 2] 이전 메시지와 비교 -> (학번 프로필 표시 여부 결정 - 상대방만)
+        // =================================================================
+        // 조건: 이전 메시지와 사람도 같고 시간도 같으면 -> "그룹의 중간" -> 프로필 숨김
+        const isPrevSameUser = prevMsg && prevMsg.userId === msg.userId && prevMsg.type === msg.type;
+        const isPrevSameTime = prevMsg && prevMsg.time === msg.time;
+        const showProfile = !(isPrevSameUser && isPrevSameTime);
+
         // 1. 안내 문구
         if (msg.type === 'system_notice') {
             return (
@@ -402,7 +423,8 @@ export default function ChatScreen() {
             return (
                 <View style={styles.systemMessagePill}>
                     <Text style={styles.systemMessageText}>
-                        <Text style={{fontWeight: '600', color: '#1E2941'}}>{msg.content}</Text>님이 입장하셨습니다
+                        <Text style={{fontWeight: '600', color: '#1E2941'}}>{msg.content}</Text>
+                         님이 입장했습니다
                     </Text>
                 </View>
             );
@@ -410,13 +432,17 @@ export default function ChatScreen() {
         // 3. 상대방 말풍선
         if (msg.type === 'user_left') {
             return (
-                <View style={styles.leftMessageWrapper}>
+                <View style={[styles.leftMessageWrapper, { marginBottom: marginBottom }]}>
+
+                    {showProfile && <Text style={styles.senderId}>{msg.userId}</Text>}
+
                     <Text style={styles.senderId}>{msg.userId}</Text>
                     <View style={styles.messageRow}>
                         <View style={styles.leftBubble}>
                             <Text style={styles.messageText}>{msg.content}</Text>
                         </View>
-                        <Text style={styles.timeText}>{msg.time}</Text>
+                        {/* 그룹의 끝일 때만 시간 표시 */}
+                        {showTime && <Text style={styles.timeText}>{msg.time}</Text>}
                     </View>
                 </View>
             );
@@ -424,10 +450,14 @@ export default function ChatScreen() {
         // 4. 내 말풍선
         if (msg.type === 'user_right') {
             return (
-                <View style={styles.rightMessageWrapper}>
-                    <Text style={styles.senderIdRight}>{msg.userId}</Text>
+                <View style={[styles.rightMessageWrapper, { marginBottom: marginBottom }]}>
+
+                    {/* 내 학번은 무조건 숨김 */}
+
                     <View style={styles.messageRowRight}>
-                        <Text style={styles.timeText}>{msg.time}</Text>
+                        {/* 그룹의 끝일 때만 시간 표시 (내 말풍선은 시간이 왼쪽에 뜸) */}
+                        {showTime && <Text style={styles.timeText}>{msg.time}</Text>}
+
                         <View style={styles.rightBubble}>
                             <Text style={styles.messageText}>{msg.content}</Text>
                         </View>
@@ -531,13 +561,6 @@ export default function ChatScreen() {
                 // 채팅 추가/키보드 오픈 시 즉시 하단으로 이동
                 onContentSizeChange={() => flatListRef.current?.scrollToEnd({ animated: false })}
                 onLayout={() => flatListRef.current?.scrollToEnd({ animated: false })}
-                ListHeaderComponent={
-                    isAnyModalVisible ? (
-                        <View style={styles.noticeBox}>
-                            <Text style={styles.noticeText}>앱사용 안내문구 팝업메시지입니다.</Text>
-                        </View>
-                    ) : null
-                }
             />
 
             {/* --- Footer (Input) --- */}
@@ -612,10 +635,17 @@ export default function ChatScreen() {
             {isMenuOpen && (
                 <TouchableOpacity style={styles.backdrop} activeOpacity={1} onPress={() => setIsMenuOpen(false)} />
             )}
+
+            {/* 오른쪽에서 스르륵 나오는 서랍(Drawer) */}
             <Animated.View style={[styles.drawer, { transform: [{ translateX: slideAnim }], paddingTop: insets.top + 10 }]}>
+                {/* 1. 메뉴 헤더 */}
                 <View style={styles.drawerHeader}>
                     <View style={{flexDirection:'row', alignItems:'center'}}>
-                        <Image source={require('../assets/images/chatuser_icon.png')} style={{width: 20, height: 20, marginRight: 5}} resizeMode='contain' />
+                        <Image 
+                            source={require('../assets/images/chatuser_icon.png')} 
+                            style={{width: 20, height: 20, marginRight: 5}}
+                            resizeMode='contain'
+                        />
                         <Text style={styles.drawerTitle}>채팅방 참여자</Text>
                     </View>
                     <Text style={styles.drawerSubtitle}>현재 {users.length}명이 참여 중입니다</Text>
@@ -624,15 +654,28 @@ export default function ChatScreen() {
                     </TouchableOpacity>
                 </View>
 
+                {/* 2. 참여자 리스트 */}
                 <View style={{flex:1, paddingHorizontal: 1, marginTop: 8}}>
-                    {users.map((u, index) => (
+                    {users.
+                    // 방장(isHost=true)을 맨 위로 올리는 정렬 (옵션)
+                    // .sort((a, b) => (a.isHost === b.isHost ? 0 : a.isHost ? -1 : 1))
+                    map((u, index) => (
                         <View key={u.id} style={styles.userCard}>
                             <View style={{flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start'}}>
                                 <View>
                                     <Text style={styles.userCardId}>{u.studentId}</Text>
+                                    
                                     <View style={{flexDirection: 'row', alignItems: 'center', marginTop: 2}}>
                                         <Text style={styles.userCardName}>{u.name}</Text>
-                                        {index === 0 && <Image source={require('../assets/images/crown_icon.png')} style={{width: 20, height: 20, marginLeft: 6}} resizeMode='contain' />}
+
+                                        {/* 아이콘: 첫 번째 사람(index 0)이나 isHost가 true면 왕관 */}
+                                        {index === 0 && (
+                                            <Image 
+                                                source={require('../assets/images/crown_icon.png')} 
+                                                style={{width: 20, height: 20, marginLeft: 6}}
+                                                resizeMode='contain'
+                                            />
+                                        )}
                                     </View>
                                 </View>
                                 <View style={[styles.statusBadge, u.status === '대기중' ? {backgroundColor:'#F0F0F0'} : {backgroundColor:'#2A3F96'}]}>
@@ -664,8 +707,16 @@ export default function ChatScreen() {
                         marginBottom: 20 // safe area 고려
                     }}
                     onPress={() => {
-                        // 정산 중일 때만 막고, 그 외엔 자유롭게 나가기 가능
-                        if (isArrivalConfirmed && !isCompleteModalVisible) {
+                        // 1. ID 동적 할당
+                        // AM_I_PAYER가 true면 방장(1), false면 참여자(2)라고 가정
+                        const myId = AM_I_PAYER ? 1 : 2;
+                        const me = users.find(u => u.id === myId);
+
+                        // 2. 퇴장 차단 조건 (팩트: 내 상태가 정산 완료인가?)
+                        // 출발시간 지남(O) AND (내 데이터상 정산이 안 됨)
+                        const isSettlementNeeded = isArrivalConfirmed && !me?.isPaid;
+
+                        if (isSettlementNeeded) {
                             Alert.alert("퇴장 불가", "현재 정산이 진행 중입니다.\n정산 완료 후 퇴장 가능합니다.");
                         } else {
                             Alert.alert("나가기", "채팅방을 나가시겠습니까?", [
@@ -685,14 +736,40 @@ export default function ChatScreen() {
             </Animated.View>
 
             {/* 1. 안내 팝업 */}
-            <AnimatedModal visible={isInitialNoticeVisible} onClose={() => setInitialNoticeVisible(false)} closeOnBackdrop={false}>
+            <AnimatedModal visible={isInitialNoticeVisible} onClose={() => { /* 닫기 막음 (선택사항) */ }}>
                 <View style={styles.modalContainer}>
                     <Text style={styles.modalTitle}>채팅방 이용 안내</Text>
                     <Text style={styles.modalContent}>
                         출발시간이 지난 이후로는 결제 확인까지{'\n'}채팅방에서 퇴장하실 수 없습니다.{'\n'}
                         출발시간까지 도착하지 못하실 경우, {'\n'}미리 말씀하시고 채팅방에서 퇴장해주세요.
                     </Text>
-                    <TouchableOpacity style={styles.confirmButton} onPress={() => setInitialNoticeVisible(false)}>
+                    
+                    <TouchableOpacity 
+                        style={styles.confirmButton} 
+                        onPress={() => {
+                            setInitialNoticeVisible(false); // 1. 팝업 닫기
+
+                            // 팝업이 닫히는 순간 메시지들 주입
+                            const initialChats: Message[] = [
+                                {
+                                    id: 'notice_1',
+                                    type: 'system_notice',
+                                    content: '앱사용안내문구팝업메시지앱사용안내문구팝업메시지앱사용안내문구팝업메시지앱사용안내문구팝업메시지앱사용안내문구팝업메시지앱사용안내문구팝업메시지앱사용안내문구팝업메시지앱사용안내문구팝업메시지앱사용안내문구팝업메시지'
+                                },
+                                {
+                                    id: 'sys_enter_1',
+                                    type: 'system_entry',
+                                    content: '2027E7209'
+                                },
+                                {
+                                    id: 'sys_enter_2',
+                                    type: 'system_entry',
+                                    content: '2027U3823'
+                                }
+                            ];
+                            setMessages(initialChats);
+                        }}
+                    >
                         <Text style={styles.confirmButtonText}>확인</Text>
                     </TouchableOpacity>
                 </View>

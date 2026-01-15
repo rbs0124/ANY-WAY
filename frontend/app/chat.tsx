@@ -23,7 +23,7 @@ import {
 // 3rd Party & Icons
 import { Ionicons } from '@expo/vector-icons';
 import * as ImagePicker from 'expo-image-picker';
-import { useRouter } from "expo-router";
+import { useLocalSearchParams, useRouter } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 // Local Components
@@ -39,8 +39,8 @@ if (Platform.OS === 'android' && UIManager.setLayoutAnimationEnabledExperimental
 
 const { width } = Dimensions.get('window');
 
-// [역할 테스트] true: 결제자(방장) / false: 참여자
-const AM_I_PAYER = true;
+// ★ 내 학번 상수 (나중에 로그인 정보에서 가져와야 함)
+const MY_STUDENT_ID = "2024E7209";
 
 // ====================================================
 // 1. 타입 정의 (Types)
@@ -66,9 +66,9 @@ interface Message {
 // ====================================================
 // 2. Mock Data (샘플 데이터)
 // ====================================================
-const MOCK_USERS: User[] = [
+const DUMMY_USER_POOL: User[] = [
     { id: 1, name: '김철수', studentId: '2021E7304', isPaid: true, status: '참여중', time: '11:30' },
-    { id: 2, name: '이영희', studentId: '2027E7209', isPaid: false, status: '참여중', time: '11:32', 
+    { id: 2, name: '이영희', studentId: 'MY_STUDENT_ID', isPaid: false, status: '참여중', time: '11:32', 
         paydoneImage: null },
     { id: 3, name: '박민준', studentId: '2021E7201', isPaid: false, status: '참여중', time: '11:35' },
     { id: 4, name: '최지은', studentId: '2023E7089', isPaid: false, status: '대기중', time: '11:40' },
@@ -76,7 +76,7 @@ const MOCK_USERS: User[] = [
 
 const INITIAL_MESSAGES: Message[] = [
     { id: 'm1', type: 'user_left', userId: '2021E7304', content: '어디신가요??', time: '12:05' },
-    { id: 'm2', type: 'user_right', userId: '2027E7209', content: '안녕하세여', time: '12:06' },
+    //{ id: 'm2', type: 'user_right', userId: '2027E7209', content: '안녕하세여', time: '12:06' },
 ];
 
 // ====================================================
@@ -110,7 +110,6 @@ const AnimatedModal = ({
             <TouchableOpacity 
                 style={styles.modalOverlay} 
                 activeOpacity={1}
-                // ★ closeOnBackdrop이 true일 때만 닫기 실행, 아니면 무시 
                 onPress={closeOnBackdrop ? onClose : undefined} 
             >
                 <TouchableWithoutFeedback onPress={() => {}}>
@@ -128,12 +127,52 @@ const AnimatedModal = ({
     );
 };
 
+// 시간 계산 함수
+const calculateTimeDiff = (targetTime: string, now: Date) => {
+    if (!targetTime) return "00:00";
+    
+    // "12:30" 같은 문자열을 숫자 12, 30으로 쪼개기
+    const [targetHour, targetMinute] = targetTime.split(':').map(Number);
+    const targetDate = new Date();
+    targetDate.setHours(targetHour, targetMinute, 0, 0);
+
+    // 현재 시간과 비교 (밀리초 단위)
+    let diffMs = targetDate.getTime() - now.getTime();
+    
+    // 시간이 지났으면 00:00 표시
+    if (diffMs < 0) return "00:00"; 
+
+    // 시, 분, 초 계산
+    const diffMin = Math.floor((diffMs / 1000 / 60) % 60);
+    const diffSec = Math.floor((diffMs / 1000) % 60);
+    const diffHour = Math.floor(diffMs / 1000 / 60 / 60);
+
+    // 1시간 이상 남았으면 "01:23:45", 아니면 "23:45" 형식으로 리턴
+    if (diffHour > 0) {
+        return `${String(diffHour).padStart(2, '0')}:${String(diffMin).padStart(2, '0')}:${String(diffSec).padStart(2, '0')}`;
+    }
+    return `${String(diffMin).padStart(2, '0')}:${String(diffSec).padStart(2, '0')}`;
+};
+
+
 // ====================================================
 // 4. Main Component (ChatScreen)
 // ====================================================
 export default function ChatScreen() {
     const insets = useSafeAreaInsets();
-    const router = useRouter();
+    const router = useRouter();    
+    const params = useLocalSearchParams(); // 홈 화면에서 넘겨준 데이터 받기
+    const { 
+        roomId, 
+        title, 
+        departureTime: paramTime, 
+        maxPeople: paramMaxPeople, 
+        hostId 
+    } = params;
+
+    // 방장 여부 자동 판별 (데이터 없으면 기본값 false)
+    // hostId가 있으면 비교하고, 없으면(테스트 등) false로 둠
+    const amIPayer = hostId ? (hostId === MY_STUDENT_ID) : true; // 일단 테스트 편하게 true로 (나중에 false로 변경)
 
     // ------------------------------------------------
     // [State] 상태 관리
@@ -146,10 +185,15 @@ export default function ChatScreen() {
     const rippleOpacity = useRef(new Animated.Value(0.8)).current; // 카드 파동 투명도
 
     // A. 기본 데이터
-    const [departureTime, setDepartureTime] = useState("12:00");
-    const [remainingTime, setRemainingTime] = useState("05:23");
+    // 넘겨받은 시간이 있으면 그걸 쓰고, 없으면 기본값 "12:00"
+    const [departureTime, setDepartureTime] = useState(paramTime as string || "12:00");
+    const [remainingTime, setRemainingTime] = useState("");
     const [messages, setMessages] = useState<Message[]>([]);
-    const [users, setUsers] = useState<User[]>(MOCK_USERS);
+
+    // 인원 수에 따른 초기 유저 세팅 (Mock Data 동적 생성)
+    // maxPeople이 3명이면 -> 3명만 보이게 자르기
+    const max = Number(paramMaxPeople) || 4; 
+    const [users, setUsers] = useState<User[]>(DUMMY_USER_POOL.slice(0, max));
 
     // B. 흐름 제어 플래그
     const [isArrivalConfirmed, setIsArrivalConfirmed] = useState(false);        // 도착 확인 여부
@@ -244,6 +288,59 @@ export default function ChatScreen() {
         };
     }, [insets.bottom]);
 
+    // 4. 남은 시간 실시간 계산 (Timer Logic)
+    useEffect(() => {
+    const timer = setInterval(() => {
+        const now = new Date();
+        // departureTime(예: "14:30")을 Date 객체로 변환해서 차이 계산하는 로직 필요
+        // (간단히 예시)
+        const diff = calculateTimeDiff(departureTime, now); 
+        setRemainingTime(diff);
+    }, 1000); // 1초마다 갱신
+
+    return () => clearInterval(timer); // 화면 나가면 타이머 종료
+}, [departureTime]);
+
+    // 5. [TODO] 학번/이름 및 참여자 리스트 (API Fetch)
+    // API 연동 전이므로 주석 처리하거나 나중에 활성화
+    /*
+    useEffect(() => {
+        const fetchParticipants = async () => {
+            try {
+                const response = await fetch(`https://api.any-way.com/rooms/${roomId}/users`);
+                const data = await response.json();
+                setUsers(data); 
+            } catch (error) {
+                console.error(error);
+            }
+        };
+        // if (roomId) fetchParticipants(); // roomId 있을 때만 실행
+    }, [roomId]);
+    */
+
+    // 6. 실시간 입장/채팅 (Socket.io)
+    /*
+    useEffect(() => {
+        // 1. 소켓 연결
+        const socket = io("https://api.any-way.com");
+
+        // 2. 방 입장 알림 받기 (실시간)
+        socket.on("user_joined", (newUser) => {
+            // (1) 우측 바 참여자 목록에 추가
+            setUsers(prev => [...prev, newUser]); 
+            
+            // (2) "OOO님이 입장했습니다" 메시지 띄우기
+            const sysMsg = {
+                id: `sys_${Date.now()}`,
+                type: 'system_entry',
+                content: newUser.studentId // 학번만 넣기
+            };
+            setMessages(prev => [...prev, sysMsg]);
+        });
+        return () => socket.disconnect(); // 나갈 때 연결 끊기
+    }, []);
+    */
+
     // ------------------------------------------------
     // [Handlers] 이벤트 핸들러
     // ------------------------------------------------
@@ -258,17 +355,17 @@ export default function ChatScreen() {
         const newMsg: Message = {
             id: Date.now().toString(),
             type: 'user_right',
-            userId: '2024E7209',
+            userId: MY_STUDENT_ID,
             content: inputText,
             time: timeNow
         };
-        setMessages(prev => [...prev, newMsg]);
+        setMessages(prev => [...(prev || []), newMsg]);
         setInputText("");
     };
 
     // [참여자] 버튼 핸들러 (입금 확인/업로드)
     const handleParticipantButton = () => {
-        if(!AM_I_PAYER && !isDepositRequestReceived) setIsDepositRequestReceived(true);
+        if(!amIPayer && !isDepositRequestReceived) setIsDepositRequestReceived(true);
 
         setUploadedImage(null); // 모달 열 때마다 '새로 고른 이미지'는 리셋
         setUploadModalVisible(true);
@@ -298,9 +395,9 @@ export default function ChatScreen() {
             type: 'system_notice',
             content: `김철수님에게 ${pricePerPerson}원을 입금해 주세요!\n계좌번호: 3333-01-1234567, 카카오뱅크, 예금주 김철수`
         };
-        setMessages(prev => [...prev, sysMsg]);
+        setMessages(prev => [...(prev || []), sysMsg]);
         
-        if (!AM_I_PAYER) setIsDepositRequestReceived(true);
+        if (!amIPayer) setIsDepositRequestReceived(true);
     };
 
     // [방장] 입금 확인 토글
@@ -330,7 +427,7 @@ export default function ChatScreen() {
             setUploadError("사진을 업로드 해주세요");
             return;
         }
-        const myId = 3; 
+        const myId = 2; // 내 아이디 (DUMMY_USER_POOL 기준)
         const isReUpload = users.find(u => u.id === myId)?.paydoneImage; // 이미 업로드한 기록이 있는지 확인 (재업로드 여부 판단)
         
         // 1. 유저 데이터 업데이트 (이미지 덮어쓰기)
@@ -357,7 +454,7 @@ export default function ChatScreen() {
                 type: 'system_notice',
                 content: '이영희(나)님이 입금 내역을 등록했습니다.\n방장님은 확인 후 정산을 완료해주세요.'
             };
-            setMessages(prev => [...prev, sysNoticeMsg]);
+            setMessages(prev => [...(prev || []), sysNoticeMsg]);
         }
     };
 
@@ -385,8 +482,8 @@ export default function ChatScreen() {
     // 채팅 메시지 아이템 렌더링 (FlatList용)
     const renderMessageItem = ({ item, index }: { item: Message, index: number }) => {
         const msg = item;
-        const prevMsg = messages[index - 1]; // 이전 메시지
-        const nextMsg = messages[index + 1]; // 다음 메시지
+        const prevMsg = messages?.[index - 1]; // 이전 메시지
+        const nextMsg = messages?.[index + 1]; // 다음 메시지
 
         // =================================================================
         // [로직 1] 다음 메시지와 비교 -> (마진 결정) & (시간 표시 여부 결정)
@@ -436,7 +533,6 @@ export default function ChatScreen() {
 
                     {showProfile && <Text style={styles.senderId}>{msg.userId}</Text>}
 
-                    <Text style={styles.senderId}>{msg.userId}</Text>
                     <View style={styles.messageRow}>
                         <View style={styles.leftBubble}>
                             <Text style={styles.messageText}>{msg.content}</Text>
@@ -492,7 +588,7 @@ export default function ChatScreen() {
                         }
 
                         // 2. 참여자 시뮬레이션
-                        if (!AM_I_PAYER) {
+                        if (!amIPayer) {
                             if (isDepositRequestReceived) {
                                 // 여기서 "정상 종료"와 "강제 종료(미정산)"를 선택해서 테스트 가능하게 분기
                                 Alert.alert("종료 시나리오 선택", "어떤 상황을 테스트하시겠습니까?", [
@@ -531,7 +627,7 @@ export default function ChatScreen() {
                                 type: 'system_notice',
                                 content: `김철수님에게 ${pricePerPerson}원을 입금해 주세요!\n계좌번호: 3333-01-1234567, 카카오뱅크, 예금주 김철수`
                             };
-                            setMessages(prev => [...prev, sysMsg]);
+                            setMessages(prev => [...(prev || []), sysMsg]);
                             setIsDepositRequestReceived(true);
                             Alert.alert("테스트 모드", "방장이 결제(12,000원)를 완료했습니다.");
                         }
@@ -568,7 +664,7 @@ export default function ChatScreen() {
                 <View style={[styles.inputWrapper, { paddingBottom: 0 }]}>
 
                     {/* 도착 후 상황별 액션 버튼 */}
-                    {isArrivalConfirmed && AM_I_PAYER && ( isPriceSet) && (
+                    {isArrivalConfirmed && amIPayer && ( isPriceSet) && (
                         <View style={{marginBottom: 10}}>
                             <TouchableOpacity style={styles.actionButton} onPress={() => setCheckListVisible(true)}>
                                 <Text style={styles.actionButtonText}>결제 확인 (체크리스트)</Text>
@@ -581,7 +677,7 @@ export default function ChatScreen() {
                         <TouchableOpacity
                             style={styles.cardIconBox}
                             onPress={() => {
-                                if (AM_I_PAYER) {
+                                if (amIPayer) {
                                     if (isPriceSet) setCheckListVisible(true);
                                     else setPaymentInputVisible(true);
                                 } else {
@@ -591,7 +687,7 @@ export default function ChatScreen() {
                             }}
                         >
                             {/* 방장용 알림 (파동 효과) */}
-                            {(AM_I_PAYER && isArrivalConfirmed && !isPriceSet) && (
+                            {(amIPayer && isArrivalConfirmed && !isPriceSet) && (
                                 <Animated.View
                                     style={{
                                         position: 'absolute', width: 36, height: 36, borderRadius: 18,
@@ -602,7 +698,7 @@ export default function ChatScreen() {
                                 />
                             )}
                             {/* 참여자용 알림: 정산 요청 받음 + 아직 사진을 안 올렸을 때만 깜빡임 */}
-                            {(!AM_I_PAYER && isDepositRequestReceived) && (!users.find(u => u.id === 2)?.paydoneImage) && (
+                            {(!amIPayer && isDepositRequestReceived) && (!users.find(u => u.id === 2)?.paydoneImage) && (
                                 <Animated.View
                                     style={{
                                         position: 'absolute', width: 36, height: 36, borderRadius: 18,
@@ -709,14 +805,22 @@ export default function ChatScreen() {
                     onPress={() => {
                         // 1. ID 동적 할당
                         // AM_I_PAYER가 true면 방장(1), false면 참여자(2)라고 가정
-                        const myId = AM_I_PAYER ? 1 : 2;
+                        const myId = amIPayer ? 1 : 2;
                         const me = users.find(u => u.id === myId);
 
-                        // 2. 퇴장 차단 조건 (팩트: 내 상태가 정산 완료인가?)
-                        // 출발시간 지남(O) AND (내 데이터상 정산이 안 됨)
-                        const isSettlementNeeded = isArrivalConfirmed && !me?.isPaid;
+                        // 2. 퇴장 차단 조건 (수정됨)
+                        // 출발시간이 지났으면(isArrivalConfirmed), "정산 완료 모달"이 뜨기 전까진 퇴장 불가
+                        // -> 내가 돈을 냈더라도(isPaid) 방 전체 정산이 안 끝났으면 못 나감 (혹은 정책에 따라 다름)
+                        
+                        // [수정 전] 내가 돈 안 냈으면 못 나감
+                        // const isSettlementNeeded = isArrivalConfirmed && !me?.isPaid;
 
-                        if (isSettlementNeeded) {
+                        // [수정 후 - 강력한 버전] 출발 확정됐으면 무조건 못 나감 (정산 완료 모달에서만 퇴장 가능)
+                        // 만약 개별 정산 후 퇴장을 허용하려면 위 [수정 전] 코드를 쓰되, isPaid 상태가 제대로 업데이트되는지 확인해야 함.
+
+                        if (isArrivalConfirmed) {
+                            // 아직 정산 완료 처리가 안 된 상태라면 (완료 모달이 안 떴거나, 로직상 완료가 아님)
+                            // 여기서는 간단히 "도착 확정 이후엔 무조건 차단" 메시지를 띄움
                             Alert.alert("퇴장 불가", "현재 정산이 진행 중입니다.\n정산 완료 후 퇴장 가능합니다.");
                         } else {
                             Alert.alert("나가기", "채팅방을 나가시겠습니까?", [
@@ -765,7 +869,14 @@ export default function ChatScreen() {
                                     id: 'sys_enter_2',
                                     type: 'system_entry',
                                     content: '2027U3823'
-                                }
+                                },
+                                { 
+                                    id: 'm1', 
+                                    type: 'user_left', 
+                                    userId: '2021E7304', 
+                                    content: '어디신가요??', 
+                                    time: '12:05' 
+                                },
                             ];
                             setMessages(initialChats);
                         }}
@@ -1035,7 +1146,7 @@ const styles = StyleSheet.create({
 
     // Chat Area
     chatContainer: { flex: 1, backgroundColor: 'white' },
-    scrollContent: { paddingTop: 16, paddingHorizontal: 24, paddingBottom: 40 },
+    scrollContent: { paddingTop: 16, paddingHorizontal: 17, paddingBottom: 40 },
     noticeBox: { backgroundColor: '#E5E5E5', borderRadius: 18, paddingVertical: 10, paddingHorizontal: 16, marginBottom: 16, alignSelf: 'center', maxWidth: '90%' },
     noticeText: { color: '#1E2941', fontSize: 12, lineHeight: 18, textAlign: 'center' },
 
@@ -1044,21 +1155,21 @@ const styles = StyleSheet.create({
     systemMessageText: { color: 'rgba(0, 0, 0, 0.60)', fontSize: 12, textAlign: 'center' },
     
     leftMessageWrapper: { marginBottom: 16, alignSelf: 'flex-start', maxWidth: '75%' },
-    senderId: { color: '#1E2941', fontSize: 12, marginBottom: 4, marginLeft: 4 },
+    senderId: { color: '#1E2941', fontSize: 12, marginBottom: 4, marginLeft: 4, fontWeight: '600' },
     messageRow: { flexDirection: 'row', alignItems: 'flex-end' },
-    leftBubble: { backgroundColor: '#F0F0F0', borderRadius: 11, paddingVertical: 9, paddingHorizontal: 14, marginRight: 5 },
+    leftBubble: { backgroundColor: '#F0F0F0', borderRadius: 12, paddingVertical: 9, paddingHorizontal: 14, marginRight: 3 },
     leftMessageText: { fontSize: 14, color: 'rgba(0,0,0,0.9)', lineHeight: 20 },
     
     rightMessageWrapper: { marginBottom: 16, alignSelf: 'flex-end', maxWidth: '75%', alignItems: 'flex-end' },
     senderIdRight: { color: '#1E2941', fontSize: 12, marginBottom: 4, marginRight: 4 },
     messageRowRight: { flexDirection: 'row', alignItems: 'flex-end' },
-    rightBubble: { backgroundColor: '#FFF2CA', borderRadius: 11, paddingVertical: 9, paddingHorizontal: 14, marginLeft: 5 },
+    rightBubble: { backgroundColor: '#ffeda3', borderRadius: 12, paddingVertical: 9, paddingHorizontal: 14, marginLeft: 3 },
     messageText: { fontSize: 14, color: '#1E2941', lineHeight: 20 },
     rightMessageText: { color: 'rgba(0,0,0,0.9)', fontSize: 14, lineHeight: 20 },
-    timeText: { color: '#828282', marginBottom: 0, fontSize: 12 },
+    timeText: { color: '#828282', marginBottom: 0, fontSize: 11 },
 
     // Input Bar
-    inputWrapper: { backgroundColor: 'white', paddingHorizontal: 18, paddingTop: 10 },
+    inputWrapper: { backgroundColor: 'white', paddingHorizontal: 18, paddingTop: 8 },
     inputContainer: { height: 48, flexDirection: 'row', alignItems: 'center', borderWidth: 1, borderColor: '#1E2941', borderRadius: 8, paddingHorizontal: 10, backgroundColor: 'white' },
     input: { flex: 1, color: '333', fontSize: 14 },
     cardIconBox: { marginRight: 8, justifyContent: 'center', height: '100%' },

@@ -81,7 +81,8 @@ class SettlementParticipant(models.Model):
     )
     user = models.ForeignKey(
         settings.AUTH_USER_MODEL, 
-        on_delete=models.CASCADE
+        on_delete=models.CASCADE,
+        related_name='post_settlement_participants'
     )
     has_paid = models.BooleanField(default=False) # '돈 냈는지' 체크
 

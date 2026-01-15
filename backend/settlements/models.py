@@ -21,7 +21,8 @@ class SettlementParticipant(models.Model):
     # 이 '참가자'가 누구인지 유저(User)와 연결
     user = models.ForeignKey(
         settings.AUTH_USER_MODEL, 
-        on_delete=models.CASCADE
+        on_delete=models.CASCADE,
+        related_name='settlement_participants'
     )
     amount_to_pay = models.IntegerField() # 내야 할 금액
     has_paid = models.BooleanField(default=False) # "체크" 여부 (돈 냈는지)

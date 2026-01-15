@@ -12,14 +12,17 @@ from rest_framework.throttling import AnonRateThrottle
 from rest_framework.views import APIView
 from rest_framework_simplejwt.serializers import TokenObtainPairSerializer
 from rest_framework_simplejwt.views import TokenObtainPairView
+from rest_framework import generics
+from rest_framework.permissions import AllowAny
 
 from .emails import send_password_reset_code_email
-from .models import PasswordResetCode
+from .models import PasswordResetCode, UserNotificationSettings
 from .serializers import (
     AccountDeleteSerializer,
     ConfirmPasswordSerializer,
     EmailSerializer,
     UserRegistrationSerializer,
+    UserNotificationSettingsSerializer,
     VerifySerializer,
 )
 from .throttles import LoginRateThrottle
@@ -580,3 +583,24 @@ class UpdatePushSettingsView(APIView):
             {"message": "알림 설정 변경 완료", "is_push_enabled": user.is_push_enabled},
             status=status.HTTP_200_OK,
         )
+
+
+class UserNotificationSettingsView(generics.RetrieveUpdateAPIView):
+    """알림 설정을 조회하고 수정하는 API"""
+
+    serializer_class = UserNotificationSettingsSerializer
+    permission_classes = [AllowAny]  # 임시로 AllowAny 설정
+
+    def get_object(self):
+        # 임시: 1번 유저를 강제로 가져오기 (테스트용)
+        try:
+            test_user = get_user_model().objects.get(id=1)
+        except get_user_model().DoesNotExist:
+            raise Exception(
+                "Test user (id=1) not found! 'admin' 페이지에서 'admin' 계정(id=1)을 만들어주세요!"
+            )
+
+        settings, created = UserNotificationSettings.objects.get_or_create(
+            user=test_user
+        )
+        return settings

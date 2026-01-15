@@ -69,3 +69,21 @@ class PasswordResetCode(models.Model):
 
     def __str__(self) -> str:
         return f"PasswordResetCode(user={self.user}, code={self.code}, created_at={self.created_at})"
+
+
+class UserNotificationSettings(models.Model):
+    """유저의 알림 설정을 저장하는 모델."""
+
+    user = models.OneToOneField(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="notification_settings",
+    )
+
+    allow_chat_messages = models.BooleanField(default=True)
+    allow_joins_leaves = models.BooleanField(default=True)
+    allow_departure = models.BooleanField(default=True)
+    allow_payment = models.BooleanField(default=True)
+
+    def __str__(self):
+        return f"{self.user.email}'s Notification Settings"

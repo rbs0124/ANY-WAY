@@ -53,6 +53,8 @@ INSTALLED_APPS = [
     "users",
     "support",
     "settlements",
+    "notifications",
+    "posts",
 ]
 
 # 미들웨어 설정

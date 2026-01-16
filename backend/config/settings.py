@@ -182,6 +182,8 @@ GMAIL_SCOPES = [
 ]
 
 
+DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
+
 # Django REST framework 기본 설정 (개발용 간단 설정)
 REST_FRAMEWORK = {
     # DEFAULT_PERMISSION_CLASSES: API에 대한 기본 접근 권한 설정
@@ -192,14 +194,7 @@ REST_FRAMEWORK = {
         "rest_framework.permissions.AllowAny",  # 우선 누구나 접근 가능하도록 설정
     ],
     # DEFAULT_AUTHENTICATION_CLASSES: 기본 인증 방식 설정
-    # (추후 JWT 등을 도입할 때 이곳에 추가합니다.)
     "DEFAULT_AUTHENTICATION_CLASSES": [
-        "rest_framework.authentication.SessionAuthentication",  # Django 기본 세션 인증
-    ],
-}
-
-REST_FRAMEWORK = {
-    "DEFAULT_AUTHENTICATION_CLASSES": (
         "rest_framework_simplejwt.authentication.JWTAuthentication",
-    ),
+    ],
 }

@@ -17,7 +17,7 @@ from .serializers import (
 # (임시) '1번 유저(admin)' 강제 소환
 def get_temporary_test_user():
     try:
-        return get_user_model().objects.get(username='min')
+        return get_user_model().objects.get(pk=1)
     except get_user_model().DoesNotExist:
         return None
 

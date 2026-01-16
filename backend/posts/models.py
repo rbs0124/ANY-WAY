@@ -6,6 +6,10 @@ from django.db import models
 class ChatRoom(models.Model):
     name = models.CharField(max_length=100)
     is_active = models.BooleanField(default=True)  # "종료된 채팅방" 구분용
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        db_table = "posts_chatroom"
 
     def __str__(self):
         return self.name
@@ -43,11 +47,12 @@ class Post(models.Model):
     # status 필드 (최대 10자, choices 옵션 적용, 기본값 'OPEN')
     status = models.CharField(max_length=10, choices=STATUS_CHOICES, default="OPEN")
 
+    class Meta:
+        db_table = "posts_post"
+        ordering = ["departure_time"]
+
     def __str__(self):
         return self.title
-
-    class Meta:
-        ordering = ["departure_time"]
 
 
 # '참가자' 모델 (흐름 5, 6: "공고에 참여")
@@ -63,15 +68,16 @@ class Participant(models.Model):
     joined_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
+        db_table = "posts_participant"
         # 중복 참여 방지
         unique_together = ("post", "user")
 
     def __str__(self):
-        return f"{self.user.username} -> {self.post.title}"
+        return f"{self.user.email} -> {self.post.title}"
 
 
-# '정산' 뼈대 (7. 입금 요청)
-class Settlement(models.Model):
+# '정산' 뼈대 (7. 입금 요청) - Post와 연결된 정산
+class PostSettlement(models.Model):
     # "어떤 '공고(Post)'에 '대한' 정산인지" 1:1로 연결
     post = models.OneToOneField(
         Post, on_delete=models.CASCADE, related_name="settlement"
@@ -81,14 +87,17 @@ class Settlement(models.Model):
     is_completed = models.BooleanField(default=False)
     created_at = models.DateTimeField(auto_now_add=True)
 
+    class Meta:
+        db_table = "posts_postsettlement"
+
     def __str__(self):
         return f"{self.post.title} - 정산"
 
 
-# '정산 참가자' (누가 '돈 냈는지' 체크용)
-class SettlementParticipant(models.Model):
+# '정산 참가자' (누가 '돈 냈는지' 체크용) - PostSettlement와 연결
+class PostSettlementParticipant(models.Model):
     settlement = models.ForeignKey(
-        Settlement, on_delete=models.CASCADE, related_name="participants"
+        PostSettlement, on_delete=models.CASCADE, related_name="participants"
     )
     user = models.ForeignKey(
         settings.AUTH_USER_MODEL,
@@ -96,6 +105,10 @@ class SettlementParticipant(models.Model):
         related_name="post_settlement_participants",
     )
     has_paid = models.BooleanField(default=False)  # '돈 냈는지' 체크
+    paid_at = models.DateTimeField(null=True, blank=True)  # 결제 시간
+
+    class Meta:
+        db_table = "posts_postsettlementparticipant"
 
     def __str__(self):
-        return f"{self.settlement} - {self.user.username}"
+        return f"{self.settlement} - {self.user.email}"

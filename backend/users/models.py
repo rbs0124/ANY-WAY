@@ -38,11 +38,21 @@ class User(AbstractUser):
     username = None
     email = models.EmailField(unique=True)
     nickname = models.CharField(max_length=50, unique=True)
+    account_number = models.CharField(max_length=255, blank=True, null=True)
+    is_push_enabled = models.BooleanField(default=False)
 
     USERNAME_FIELD = "email"
     REQUIRED_FIELDS = ["nickname"]
 
     objects = UserManager()
+
+    class Meta:
+        db_table = "users_user"
+        indexes = [
+            models.Index(fields=["email"], name="users_user_email_idx"),
+            models.Index(fields=["nickname"], name="users_user_nickname_idx"),
+            models.Index(fields=["is_active"], name="users_user_is_active_idx"),
+        ]
 
     def __str__(self):
         return self.email
@@ -61,7 +71,13 @@ class PasswordResetCode(models.Model):
     attempts = models.IntegerField(default=0)
 
     class Meta:
-        indexes = [models.Index(fields=["user", "created_at"])]
+        db_table = "users_passwordresetcode"
+        indexes = [
+            models.Index(
+                fields=["user", "-created_at"],
+                name="users_passwordresetcode_user_created_idx",
+            )
+        ]
 
     def is_expired(self, expiry_minutes: int = 5) -> bool:
         created = cast(datetime, self.created_at)
@@ -84,6 +100,9 @@ class UserNotificationSettings(models.Model):
     allow_joins_leaves = models.BooleanField(default=True)
     allow_departure = models.BooleanField(default=True)
     allow_payment = models.BooleanField(default=True)
+
+    class Meta:
+        db_table = "users_usernotificationsettings"
 
     def __str__(self):
         return f"{self.user.email}'s Notification Settings"

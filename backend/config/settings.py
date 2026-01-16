@@ -1,4 +1,8 @@
+import os
 from pathlib import Path
+from dotenv import load_dotenv
+
+load_dotenv()
 
 # --- 1. 기본 경로 설정 ---
 # BASE_DIR: 프로젝트의 최상위 디렉토리(backend 폴더) 경로를 지정합니다.
@@ -39,7 +43,7 @@ INSTALLED_APPS = [
 
     # 서드파티(Third-party) 앱 (외부 라이브러리)
     'rest_framework',             # Django REST Framework (DRF), API 개발의 핵심
-    'django_filters'              # django-filter: DRF에서 필터링 기능 제공
+    'django_filters',              # django-filter: DRF에서 필터링 기능 제공
 
     # 로컬 앱 (우리가 직접 개발하는 앱)
     'users',                      # 사용자 앱 (user 관련 기능 담당)
@@ -97,15 +101,16 @@ WSGI_APPLICATION = 'config.wsgi.application'
 
 # --- 8. 데이터베이스 설정 ---
 
-# DATABASES: 사용할 데이터베이스 설정입니다.
 DATABASES = {
-    'default': { # 'default'라는 이름의 기본 데이터베이스 설정
-        'ENGINE': 'django.db.backends.sqlite3', # 엔진: sqlite3 사용
-        'NAME': BASE_DIR / 'db.sqlite3',        # 파일 위치: 'backend/db.sqlite3'
+    'default': {
+        'ENGINE': 'django.db.backends.postgresql',
+        'NAME': os.environ.get('DB_NAME'),      # .env에서 DB 이름 가져오기
+        'USER': os.environ.get('DB_USER'),      # .env에서 ID 가져오기
+        'PASSWORD': os.environ.get('DB_PASSWORD'), # .env에서 비번 가져오기
+        'HOST': os.environ.get('DB_HOST'),      # .env에서 IP 주소 가져오기
+        'PORT': os.environ.get('DB_PORT', '5432'), # 포트는 기본 5432
     }
-    # (참고) MySQL이나 PostgreSQL 사용 시 'ENGINE'과 'NAME', 'USER', 'PASSWORD', 'HOST', 'PORT' 등을 설정합니다.
 }
-
 
 # --- 9. 비밀번호 유효성 검사 ---
 
@@ -178,4 +183,10 @@ REST_FRAMEWORK = {
     'DEFAULT_AUTHENTICATION_CLASSES': [
         'rest_framework.authentication.SessionAuthentication', # Django 기본 세션 인증
     ],
+}
+
+REST_FRAMEWORK = {
+    'DEFAULT_AUTHENTICATION_CLASSES': (
+        'rest_framework_simplejwt.authentication.JWTAuthentication',
+    ),
 }

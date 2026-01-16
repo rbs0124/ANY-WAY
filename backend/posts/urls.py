@@ -16,4 +16,10 @@ urlpatterns = [
 
     # 5. '입금 요청' (POST) API: " /api/posts/5/request-payment/ "
     path('<int:pk>/request-payment/', views.PostRequestPaymentView.as_view(), name='post-request-payment'),
+
+    # 6. '내 정산 내역' 조회 (GET) API: " /api/posts/my-settlements/ "
+    path('my-settlements/', views.SettlementListView.as_view(), name='settlement-list'),
+
+    # 7. 공고 상세/수정/삭제: " /api/posts/1/ "
+    path('<int:pk>/', views.PostDetailView.as_view(), name='post-detail'),
 ]

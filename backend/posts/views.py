@@ -1,7 +1,7 @@
 from notifications.models import Notification
 from users.models import UserNotificationSettings
 from rest_framework import generics, status
-from rest_framework.permissions import AllowAny # (임시) 로그인용
+from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 from django.contrib.auth import get_user_model # (임시) 유저(id=1)용
 from django.db import transaction
@@ -11,7 +11,8 @@ from .serializers import (
     PostListSerializer, 
     PostCreateSerializer,
     ParticipantSerializer,
-    SettlementRequestSerializer
+    SettlementRequestSerializer,
+    SettlementListSerializer,
 )
 
 # (임시) '1번 유저(admin)' 강제 소환
@@ -34,10 +35,15 @@ class PostCreateView(generics.CreateAPIView):
     serializer_class = PostCreateSerializer
     permission_classes = [AllowAny] # (임시)
 
+    @transaction.atomic  # ★ 안전장치 추가
     def perform_create(self, serializer):
         test_user = get_temporary_test_user()
         if test_user:
-            serializer.save(author=test_user) # '1번 유저(admin)'를 '작성자'로 지정
+            # 1. 공고(Post) 만들기
+            post = serializer.save(author=test_user)
+            
+            # 2. ★만든 사람(방장)도 '참여자' 명단에 자동 추가!★ (이게 핵심)
+            Participant.objects.create(post=post, user=test_user)
         else:
             raise Exception("Test user (id=1) not found!")
         
@@ -45,17 +51,12 @@ class PostCreateView(generics.CreateAPIView):
 # --- API 3: '공고 참여' 하기 (POST) --- (흐름 5, 6)
 class PostJoinView(generics.CreateAPIView):
     serializer_class = ParticipantSerializer # '빈' 시리얼라이저
-    permission_classes = [AllowAny] # (임시)
+    permission_classes = [IsAuthenticated]
 
     @transaction.atomic
     def create(self, request, *args, **kwargs):
         # 1. '임시' 1번 유저 가져오기
-        test_user = get_temporary_test_user()
-        if not test_user:
-            return Response(
-                {"error": "Test user (id=1) not found!"}, 
-                status=status.HTTP_400_BAD_REQUEST
-            )
+        test_user = request.user
         
         # 2. '어떤' 공고에 참여할 건지 '주소'에서 ID(pk) 가져오기
         post_id = self.kwargs.get('pk')
@@ -300,3 +301,24 @@ class PostRequestPaymentView(generics.CreateAPIView):
             {"message": f"총 {total_amount}원 (1인당 {amount_per_person}원) 정산을 시작합니다."}, 
             status=status.HTTP_201_CREATED
         )
+    
+
+# --- API 6: '내 정산 내역' 조회 (GET) --- 
+class SettlementListView(generics.ListAPIView):
+    serializer_class = SettlementListSerializer # (일단 있는 걸로 대체)
+    permission_classes = [AllowAny] # (임시)
+
+    def get_queryset(self):
+        # 1. '임시' 1번 유저 가져오기
+        test_user = get_temporary_test_user()
+        
+        # 2. 내가 '참여'한 정산 내역만 가져오기 (SettlementParticipant 테이블 조회)
+        # (내가 돈 낼 사람으로 등록된 건들)
+        return SettlementParticipant.objects.filter(user=test_user)
+    
+# --- API 7: 공고 상세 / 수정 / 삭제 (통합) ---
+class PostDetailView(generics.RetrieveUpdateDestroyAPIView):
+    queryset = Post.objects.all()
+    serializer_class = PostListSerializer # (목록용 번역기 재사용)
+    # 로그인한 사람만 수정/삭제 가능하게 권한 설정 (작성자 본인인지 체크는 나중에 추가)
+    permission_classes = [IsAuthenticated]

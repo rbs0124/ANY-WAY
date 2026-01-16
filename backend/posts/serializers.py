@@ -1,5 +1,5 @@
 from rest_framework import serializers
-from .models import Post, ChatRoom
+from .models import (Post, ChatRoom, SettlementParticipant)
 from django.contrib.auth import get_user_model
 
 # (1/3) '공고 목록' 번역기 (흐름 2)
@@ -59,3 +59,15 @@ class ParticipantSerializer(serializers.Serializer):
 class SettlementRequestSerializer(serializers.Serializer):
     # (흐름 1) '방장'이 '총 요금' '입력'
     total_amount = serializers.IntegerField(min_value=0)
+
+
+
+# --- 정산 내역 조회용 번역기 ---
+class SettlementListSerializer(serializers.ModelSerializer):
+    # 정산 원본 정보 가져오기 (총액, 1인당 금액)
+    total_amount = serializers.ReadOnlyField(source='settlement.total_amount')
+    amount_per_person = serializers.ReadOnlyField(source='settlement.amount_per_person')
+    
+    class Meta:
+        model = SettlementParticipant
+        fields = ['id', 'total_amount', 'amount_per_person', 'has_paid']

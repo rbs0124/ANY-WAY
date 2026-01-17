@@ -47,9 +47,7 @@ INSTALLED_APPS = [
 
     # 로컬 앱 (우리가 직접 개발하는 앱)
     'users',                      # 사용자 앱 (user 관련 기능 담당)
-    'posts'                       # 공고 앱 (post 관련 기능 담당)
-    'notifications'
-    'settlements'
+    'posts',                       # 공고 앱 (post 관련 기능 담당)
 ]
 
 
@@ -178,17 +176,10 @@ REST_FRAMEWORK = {
     # - 'rest_framework.permissions.IsAuthenticated': 인증된 사용자만 접근 가능
     # - 'rest_framework.permissions.IsAuthenticatedOrReadOnly': 인증 시 C/U/D 가능, 비인증 시 R(읽기)만 가능
     'DEFAULT_PERMISSION_CLASSES': [
-        'rest_framework.permissions.AllowAny', # 우선 누구나 접근 가능하도록 설정
+        'rest_framework.permissions.AllowAny',
     ],
-    # DEFAULT_AUTHENTICATION_CLASSES: 기본 인증 방식 설정
-    # (추후 JWT 등을 도입할 때 이곳에 추가합니다.)
+    # DEFAULT_AUTHENTICATION_CLASSES: 기본 인증 방식 설정(JWT 사용)
     'DEFAULT_AUTHENTICATION_CLASSES': [
-        'rest_framework.authentication.SessionAuthentication', # Django 기본 세션 인증
-    ],
-}
-
-REST_FRAMEWORK = {
-    'DEFAULT_AUTHENTICATION_CLASSES': (
         'rest_framework_simplejwt.authentication.JWTAuthentication',
-    ),
+    ],
 }

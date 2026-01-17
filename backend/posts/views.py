@@ -16,7 +16,7 @@ from .permissions import IsAuthorOrReadOnly
 
 # --- 1. 공고 목록 조회 (List) & 필터링 ---
 # (GET: /api/posts/)
-class PostListView(generics.ListAPIView):
+class TaxiPostListView(generics.ListAPIView):
     """
     (GET) 공고 목록을 조회함.
     요청한 기능: 시간대 및 목적지 필터링 지원.
@@ -27,7 +27,7 @@ class PostListView(generics.ListAPIView):
     
     # 2. 필터링 설정
     filter_backends = [DjangoFilterBackend] # django-filter 사용 선언
-    filterset_class = TaxiPostFilter # 우리가 만든 filters.py의 클래스 적용
+    filterset_class = TaxiPostFilter
     
     # 3. (커스텀) 기본 쿼리셋(데이터)을 반환하는 메서드
     def get_queryset(self):

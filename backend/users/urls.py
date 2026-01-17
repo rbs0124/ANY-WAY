@@ -1,15 +1,17 @@
 from django.urls import path
-# ... (기존 path들) ...
-from .views import UserNotificationSettingsView # (import 추가)
+from .views import UserNotificationSettingsView
+from rest_framework_simplejwt.views import (
+    TokenObtainPairView,
+    TokenRefreshView,
+)
 
 urlpatterns = [
-    # ... (기존 path('login/', ...), path('register/', ...))
+    # 로그인
+    path('login/', TokenObtainPairView.as_view(), name='login'),
     
-    # "GET /api/users/notification-settings/" -> 내 설정 '보기'
-    # "PATCH /api/users/notification-settings/" -> 내 설정 '수정'
-    path(
-        'notification-settings/', 
-        UserNotificationSettingsView.as_view(), 
-        name='user-notification-settings'
-    ),
+    # 토큰 갱신
+    path('refresh/', TokenRefreshView.as_view(), name='token_refresh'),
+    
+    # 알림 설정
+    path('notification-settings/', UserNotificationSettingsView.as_view(), name='user-notification-settings'),
 ]

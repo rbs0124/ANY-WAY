@@ -7,22 +7,11 @@ from .models import TaxiPost
 # 예외 처리용: 부적절한 단어 리스트
 BAD_WORDS = ['바보', '멍청이', 'X발', '개X끼'] # (필요한 만큼 추가)
 
-class TaxiPostSerializer(serializers.ModelSerializer):
-    """
-    TaxiPost 모델 데이터를 JSON으로 변환(직렬화)하고,
-    입력 데이터(JSON)의 유효성을 검사(역직렬화)하는 클래스임.
-    """
-
-    # --- 1. 읽기 전용 (Read-Only) 커스텀 필드 ---
-    # (DB에 저장되진 않지만, API 응답(GET)에 포함시켜 보여줄 필드)
-    
-    # 탑승 시간을 'HH:MM' (예: '10:30') 형식으로 포맷팅
-    # source: TaxiPost 모델의 'boarding_time' 필드를 원본으로 사용함
+# --- 1. [조회용] PostListSerializer ---
+class PostListSerializer(serializers.ModelSerializer):
     formatted_boarding_time = serializers.DateTimeField(source='boarding_time', format="%H:%M", read_only=True)
-    
-    # 작성자의 닉네임(username)을 보여줌
-    # source: author(User 모델)의 username 필드를 가져옴
     author_username = serializers.CharField(source='author.username', read_only=True)
+    current_members = serializers.IntegerField(read_only=True)
 
     # --- 2. Meta 클래스 (Serializer 설정) ---
     class Meta:
@@ -54,7 +43,21 @@ class TaxiPostSerializer(serializers.ModelSerializer):
             'formatted_boarding_time'
         )
 
-    # --- 3. 유효성 검사 (Validation) 메서드 ---
+# --- 2. [등록/수정용] PostCreateSerializer ---
+class PostCreateSerializer(serializers.ModelSerializer):
+
+    class Meta:
+        model = TaxiPost
+        # ★ 입력받을 것만 딱 명시! (id, status 등이 없으므로 자동 차단됨)
+        fields = (
+            'title', 
+            'departure', 
+            'destination', 
+            'boarding_time', 
+            'max_members', 
+        )
+
+    # --- 유효성 검사 (Validation) 메서드 ---
     # (views.py에서 .is_valid() 호출 시 자동으로 실행됨)
 
     # 예외 처리 (수정/등록): 부적절한 글 (제목)
@@ -72,7 +75,6 @@ class TaxiPostSerializer(serializers.ModelSerializer):
         # self.instance: '수정' 모드일 때만 존재함 (None이 아님)
         if self.instance and self.instance.boarding_time == value:
             return value # '수정' 모드에서 시간이 변경되지 않았다면 검사 패스
-
 
         # '등록' 모드이거나 '수정' 모드에서 시간이 변경되었을 때,
         # 입력된 시간(value)이 현재 시간(timezone.now())보다 이전인지 검사

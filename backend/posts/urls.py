@@ -1,7 +1,7 @@
 # app/urls.py
 
 from django.contrib import admin
-from django.urls import path, include
+from django.urls import path
 from .views import (
     TaxiPostListView,             # 1. 목록 조회 뷰
     TaxiPostCreateView,           # 2. 등록 뷰

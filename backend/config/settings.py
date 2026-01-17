@@ -48,6 +48,8 @@ INSTALLED_APPS = [
     # 로컬 앱 (우리가 직접 개발하는 앱)
     'users',                      # 사용자 앱 (user 관련 기능 담당)
     'posts'                       # 공고 앱 (post 관련 기능 담당)
+    'notifications'
+    'settlements'
 ]
 
 

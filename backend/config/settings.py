@@ -1,4 +1,9 @@
 import os
+"""
+Django settings for config project.
+
+"""
+
 from pathlib import Path
 from dotenv import load_dotenv
 

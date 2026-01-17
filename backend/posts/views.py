@@ -12,7 +12,8 @@ from .serializers import (
     TaxiPostSerializer, 
     PostCreateSerializer,
     ParticipantSerializer,
-    SettlementRequestSerializer
+    SettlementRequestSerializer,
+    SettlementListSerializer,
 )
 from .filters import TaxiPostFilter
 from .permissions import IsAuthorOrReadOnly
@@ -157,7 +158,7 @@ class TaxiPostJoinView(generics.CreateAPIView):
 
         # 5. 알림 전송 (나를 제외한 기존 멤버들에게)
         members_to_notify = [p.user for p in post.participants.all() if p.user != user]
-        message = f"[{user.username}]님이 합류했습니다. ({post.current_members}/{post.max_members})"
+        message = f"[{user.username}]님이 입장했습니다. ({post.current_members}/{post.max_members})"
         
         for member in members_to_notify:
             settings, _ = UserNotificationSettings.objects.get_or_create(user=member)
@@ -197,7 +198,15 @@ class TaxiPostLeaveView(generics.CreateAPIView):
         post.save()
 
         # 3. 알림 전송
-        members_to_notify = [p.user for p in post.participants.all()] # 이미 나는 나갔으니 제외됨
+        # 남은 참여자들을 일단 명단에 넣고 (set을 써서 중복 방지)
+        members_to_notify = set([p.user for p in post.participants.all()])
+        
+        # 방장(author)을 강제로 명단에 추가
+        members_to_notify.add(post.author)
+
+        # 혹시라도 나가는 사람(user)이 명단에 있으면 제거 (자기한테 알림 안 가게)
+        if user in members_to_notify:
+            members_to_notify.remove(user)
         message = f"[{user.username}]님이 퇴장했습니다. ({post.current_members}/{post.max_members})"
 
         for member in members_to_notify:
@@ -276,3 +285,17 @@ class TaxiPostRequestPaymentView(generics.CreateAPIView):
         return Response({
             "message": f"총 {total_amount}원 (1인당 {amount_per_person}원) 정산 요청 완료!"
         }, status=status.HTTP_201_CREATED)
+
+
+# --- 2-4. [추가] 내 정산 내역 조회 (Settlement List) ---
+# (feature/settlements 브랜치에서 가져온 기능)
+class SettlementListView(generics.ListAPIView):
+    serializer_class = SettlementListSerializer
+    permission_classes = [permissions.IsAuthenticated]
+
+    def get_queryset(self):
+        user = self.request.user
+        
+        # 내가 '참여'한 정산 내역만 가져오기 (SettlementParticipant 테이블 조회)
+        # (내가 돈 낼 사람으로 등록된 건들)
+        return SettlementParticipant.objects.filter(user=user)

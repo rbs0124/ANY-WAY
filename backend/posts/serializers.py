@@ -1,6 +1,6 @@
 from rest_framework import serializers
 from django.utils import timezone
-from .models import TaxiPost, Participant, Settlement, SettlementParticipant
+from .models import TaxiPost, Participant, Settlement, SettlementParticipant, ChatRoom
 
 # 예외 처리용: 부적절한 단어 리스트
 BAD_WORDS = ['바보', '멍청이', 'X발', '개X끼'] 
@@ -110,3 +110,13 @@ class PostCreateSerializer(serializers.ModelSerializer):
         if value < timezone.now():
             raise serializers.ValidationError("유효한 시간을 설정해주세요.")
         return value
+
+# --- 4. [정산 내역 조회용] ---
+class SettlementListSerializer(serializers.ModelSerializer):
+    # 정산 원본 정보 가져오기 (총액, 1인당 금액)
+    total_amount = serializers.ReadOnlyField(source='settlement.total_amount')
+    amount_per_person = serializers.ReadOnlyField(source='settlement.amount_per_person')
+    
+    class Meta:
+        model = SettlementParticipant
+        fields = ['id', 'total_amount', 'amount_per_person', 'has_paid']

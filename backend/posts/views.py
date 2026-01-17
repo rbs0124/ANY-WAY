@@ -15,39 +15,27 @@ from .serializers import (
     SettlementListSerializer,
 )
 
-# (임시) '1번 유저(admin)' 강제 소환
-def get_temporary_test_user():
-    try:
-        return get_user_model().objects.get(pk=1)
-    except get_user_model().DoesNotExist:
-        return None
 
 # --- API 1: '공고 목록' 보기 (GET) --- (흐름 2)
 class PostListView(generics.ListAPIView):
     queryset = Post.objects.filter(chatroom__is_active=True).order_by('-created_at')
     serializer_class = PostListSerializer
-    permission_classes = [AllowAny] # (임시)
+    permission_classes = [IsAuthenticated] # 로그인한 사람만 보이게 하도록
 
 
 # --- API 2: '공고 등록' 하기 (POST) --- (흐름 4)
 class PostCreateView(generics.CreateAPIView):
     queryset = Post.objects.all()
     serializer_class = PostCreateSerializer
-    permission_classes = [AllowAny] # (임시)
+    permission_classes = [IsAuthenticated] # 로그인한 사람만
 
     @transaction.atomic  # ★ 안전장치 추가
     def perform_create(self, serializer):
-        test_user = get_temporary_test_user()
-        if test_user:
-            # 1. 공고(Post) 만들기
-            post = serializer.save(author=test_user)
-            
-            # 2. ★만든 사람(방장)도 '참여자' 명단에 자동 추가!★ (이게 핵심)
-            Participant.objects.create(post=post, user=test_user)
-        else:
-            raise Exception("Test user (id=1) not found!")
-        
+        user = self.request.user 
+        post = serializer.save(author=user)
+        Participant.objects.create(post=post, user=user)  # 만든 사람(방장)도 '참여자' 명단에 자동 추가
 
+        
 # --- API 3: '공고 참여' 하기 (POST) --- (흐름 5, 6)
 class PostJoinView(generics.CreateAPIView):
     serializer_class = ParticipantSerializer # '빈' 시리얼라이저
@@ -55,11 +43,9 @@ class PostJoinView(generics.CreateAPIView):
 
     @transaction.atomic
     def create(self, request, *args, **kwargs):
-        # 1. '임시' 1번 유저 가져오기
-        test_user = request.user
+        user = request.user
         
-        # 2. '어떤' 공고에 참여할 건지 '주소'에서 ID(pk) 가져오기
-        post_id = self.kwargs.get('pk')
+        post_id = self.kwargs.get('pk') #'어떤' 공고에 참여할 건지 '주소'에서 ID(pk) 가져오기
         try:
             # (수정) Post 모델로 '공고' 찾기
             post = Post.objects.get(id=post_id) 
@@ -70,7 +56,7 @@ class PostJoinView(generics.CreateAPIView):
             )
 
         # 3. (로직 1) '중복 참여' 체크
-        if Participant.objects.filter(post=post, user=test_user).exists():
+        if Participant.objects.filter(post=post, user=user).exists():
             return Response(
                 {"error": "이미 참여한 공고입니다."}, 
                 status=status.HTTP_400_BAD_REQUEST
@@ -85,21 +71,18 @@ class PostJoinView(generics.CreateAPIView):
             )
 
         # 5. (필수 작업 1) '참가자' 목록에 '추가' (DB 쓰기 1)
-        Participant.objects.create(post=post, user=test_user)
+        Participant.objects.create(post=post, user=user)
         
         # 6. (필수 작업 2) '채팅방'에 '멤버'로 '추가' (DB 쓰기 2)
-        # (현재 - 임시모델/진짜 멤버 추가는 생략)
         
         # 7. 방장이랑 다른 참가자들 '전부' 찾기
-        # ( '임시'로 '1번 유저(author)' + '방금 참여한 유저(test_user)' 제외)
         all_members = get_user_model().objects.filter(
             joined_posts__post=post
-        ).exclude(id=test_user.id) # '방금' 참여한 나는 제외
+        ).exclude(id=user.id) # '방금' 참여한 나는 제외
         
         # 8. '알림' 메시지 만들기 (스펙 2)
-        # ( '[학번]'은 '임시'로 'username'으로 대체)
         message = (
-            f"[{test_user.username}]님이 채팅방에 입장하셨습니다. "
+            f"[{user.username}]님이 채팅방에 입장하셨습니다. "
             f"({current_count + 1} / {post.max_participants})"
         )
         
@@ -126,18 +109,12 @@ class PostJoinView(generics.CreateAPIView):
 
 # --- API 4: '공고 이탈' 하기 (POST) --- (3. 이탈 알림 포함)
 class PostLeaveView(generics.CreateAPIView):
-    serializer_class = ParticipantSerializer # '빈' 시리얼라이저 (재사용)
-    permission_classes = [AllowAny] # (임시)
+    serializer_class = ParticipantSerializer
+    permission_classes = [IsAuthenticated]
 
     @transaction.atomic
     def create(self, request, *args, **kwargs):
-        # 1. '임시' 1번 유저(admin/yoon) 가져오기
-        test_user = get_temporary_test_user()
-        if not test_user:
-            return Response(
-                {"error": "Test user (id=1) not found!"}, 
-                status=status.HTTP_400_BAD_REQUEST
-            )
+        user = request.user
         
         # 2. '공고' 찾기
         post_id = self.kwargs.get('pk')
@@ -151,7 +128,7 @@ class PostLeaveView(generics.CreateAPIView):
 
         # 3. (로직) '참여'했는지 '체크'
         try:
-            participant = Participant.objects.get(post=post, user=test_user)
+            participant = Participant.objects.get(post=post, user=user)
         except Participant.DoesNotExist:
             return Response(
                 {"error": "참여하지 않은 공고입니다."}, 
@@ -167,12 +144,12 @@ class PostLeaveView(generics.CreateAPIView):
         # 6. '방장'이랑 '다른' 참가자들 '전부' 찾기
         all_members = get_user_model().objects.filter(
             joined_posts__post=post
-        ).exclude(id=test_user.id) # '방금' 이탈한 '나'는 제외
+        ).exclude(id=user.id) # '방금' 이탈한 '나'는 제외
         
         # 7. '알림' 메시지 만들기 (스펙 3)
         current_count = post.participants.count() # '삭제'된 후의 '현재' 인원
         message = (
-            f"[{test_user.username}]님이 채팅방에서 퇴장하셨습니다. "
+            f"[{user.username}]님이 채팅방에서 퇴장하셨습니다. "
             f"({current_count} / {post.max_participants})"
         )
         
@@ -199,17 +176,11 @@ class PostLeaveView(generics.CreateAPIView):
 # --- API 5: '입금 요청' 하기 (POST) --- (7. 입금 요청 알림 '포함')
 class PostRequestPaymentView(generics.CreateAPIView):
     serializer_class = SettlementRequestSerializer # '총 요금' 번역기
-    permission_classes = [AllowAny] # (임시)
+    permission_classes = [IsAuthenticated]
 
     @transaction.atomic
     def create(self, request, *args, **kwargs):
-        # 1. '임시' 1번 유저(admin/yoon) 가져오기
-        test_user = get_temporary_test_user()
-        if not test_user:
-            return Response(
-                {"error": "Test user (id=1) not found!"}, 
-                status=status.HTTP_400_BAD_REQUEST
-            )
+        user = request.user
         
         # 2. '공고' 찾기
         post_id = self.kwargs.get('pk')
@@ -222,7 +193,7 @@ class PostRequestPaymentView(generics.CreateAPIView):
             )
         
         # 3. (로직 1) '방장' (Author)이 '맞는지' '체크' (방장만)
-        if post.author != test_user:
+        if post.author != user:
             return Response(
                 {"error": "공고의 '방장'만 입금 요청을 할 수 있습니다."},
                 status=status.HTTP_403_FORBIDDEN # 403 (권한 없음)
@@ -305,16 +276,15 @@ class PostRequestPaymentView(generics.CreateAPIView):
 
 # --- API 6: '내 정산 내역' 조회 (GET) --- 
 class SettlementListView(generics.ListAPIView):
-    serializer_class = SettlementListSerializer # (일단 있는 걸로 대체)
-    permission_classes = [AllowAny] # (임시)
+    serializer_class = SettlementListSerializer
+    permission_classes = [IsAuthenticated]
 
     def get_queryset(self):
-        # 1. '임시' 1번 유저 가져오기
-        test_user = get_temporary_test_user()
+        user = self.request.user
         
         # 2. 내가 '참여'한 정산 내역만 가져오기 (SettlementParticipant 테이블 조회)
         # (내가 돈 낼 사람으로 등록된 건들)
-        return SettlementParticipant.objects.filter(user=test_user)
+        return SettlementParticipant.objects.filter(user=user)
     
 # --- API 7: 공고 상세 / 수정 / 삭제 (통합) ---
 class PostDetailView(generics.RetrieveUpdateDestroyAPIView):
@@ -322,3 +292,7 @@ class PostDetailView(generics.RetrieveUpdateDestroyAPIView):
     serializer_class = PostListSerializer # (목록용 번역기 재사용)
     # 로그인한 사람만 수정/삭제 가능하게 권한 설정 (작성자 본인인지 체크는 나중에 추가)
     permission_classes = [IsAuthenticated]
+
+    # (선택 사항) 수정/삭제 시 '작성자 본인'인지 체크하는 로직은 
+    # 별도의 permission class(IsAuthorOrReadOnly)를 만들어 쓰거나, 
+    # 일단은 프론트에서 버튼 안 보여주는 걸로 1차 방어 가능.

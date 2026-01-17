@@ -1,8 +1,8 @@
 from django.db import models
 from django.conf import settings # 유저 모델 가져오기
 
-# (임시) '채팅방' 모델 (흐름 6 때문에 '필수')
-# (chat 앱이 아직 없으니까 임시로 정의)
+# 채팅방' 모델
+# (추후 실시간 채팅 기능 구현 시 필드 확장 예정)
 class ChatRoom(models.Model):
     name = models.CharField(max_length=100)
     is_active = models.BooleanField(default=True) # "종료된 채팅방" 구분용

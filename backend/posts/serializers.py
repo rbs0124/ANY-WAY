@@ -1,6 +1,5 @@
 from rest_framework import serializers
 from .models import (Post, ChatRoom, SettlementParticipant)
-from django.contrib.auth import get_user_model
 
 # (1/3) '공고 목록' 번역기 (흐름 2)
 class PostListSerializer(serializers.ModelSerializer):

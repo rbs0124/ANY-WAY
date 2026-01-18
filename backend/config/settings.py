@@ -23,7 +23,9 @@ load_dotenv(str(BASE_DIR / ".env"))
 
 # 개발용 빠른 시작 설정(프로덕션 환경에서는 주의 필요)
 # 시크릿 키는 실제 운영 시 안전하게 관리하세요.
-SECRET_KEY = os.getenv("SECRET_KEY")
+SECRET_KEY = os.getenv(
+    "SECRET_KEY", "django-insecure-bd#crw0*4!c+gjrlohrzjhmqroy+o7b6&m5y-14k7h@r0%xpk8"
+)
 
 # 디버그 모드(운영 시 False로 설정)
 DEBUG = True
@@ -50,9 +52,12 @@ INSTALLED_APPS = [
     # Django REST framework
     "rest_framework",
     "drf_spectacular",
+    "django_filters",
     "users",
     "support",
     "settlements",
+    "posts",
+    "notifications",
 ]
 
 # 미들웨어 설정
@@ -68,6 +73,7 @@ MIDDLEWARE = [
 
 ROOT_URLCONF = "config.urls"
 
+# 템플릿 설정
 TEMPLATES = [
     {
         "BACKEND": "django.template.backends.django.DjangoTemplates",
@@ -90,11 +96,11 @@ WSGI_APPLICATION = "config.wsgi.application"
 DATABASES = {
     "default": {
         "ENGINE": "django.db.backends.postgresql",
-        "NAME": os.getenv("POSTGRES_DB"),
-        "USER": os.getenv("POSTGRES_USER"),
-        "PASSWORD": os.getenv("POSTGRES_PASSWORD"),
-        "HOST": os.getenv("POSTGRES_HOST", "localhost"),
-        "PORT": os.getenv("POSTGRES_PORT", "5432"),
+        "NAME": os.getenv("POSTGRES_DB", os.getenv("DB_NAME")),
+        "USER": os.getenv("POSTGRES_USER", os.getenv("DB_USER")),
+        "PASSWORD": os.getenv("POSTGRES_PASSWORD", os.getenv("DB_PASSWORD")),
+        "HOST": os.getenv("POSTGRES_HOST", os.getenv("DB_HOST", "localhost")),
+        "PORT": os.getenv("POSTGRES_PORT", os.getenv("DB_PORT", "5432")),
     }
 }
 
@@ -117,12 +123,14 @@ AUTH_PASSWORD_VALIDATORS = [
 
 
 # 국제화 설정
-LANGUAGE_CODE = "en-us"
+# 택시 앱의 경우 시간 정보가 중요하므로 한국 시간대 사용 (Feature Branch 반영)
+LANGUAGE_CODE = "ko-kr"
+TIME_ZONE = "Asia/Seoul"
 
-TIME_ZONE = "UTC"
-
+# USE_I18N: 국제화(다국어 번역) 기능을 사용할지 여부
 USE_I18N = True
 
+# USE_TZ: 시간대 인식(Timezone-aware) 날짜/시간을 사용할지 여부
 USE_TZ = True
 
 

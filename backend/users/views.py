@@ -5,7 +5,7 @@ from typing import Any, Dict, cast
 from django.contrib.auth import get_user_model
 from django.utils import timezone
 from django.utils.crypto import get_random_string
-from rest_framework import serializers, status
+from rest_framework import generics, serializers, status
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.throttling import AnonRateThrottle
@@ -14,11 +14,12 @@ from rest_framework_simplejwt.serializers import TokenObtainPairSerializer
 from rest_framework_simplejwt.views import TokenObtainPairView
 
 from .emails import send_password_reset_code_email
-from .models import PasswordResetCode
+from .models import PasswordResetCode, UserNotificationSettings
 from .serializers import (
     AccountDeleteSerializer,
     ConfirmPasswordSerializer,
     EmailSerializer,
+    UserNotificationSettingsSerializer,
     UserRegistrationSerializer,
     VerifySerializer,
 )
@@ -580,3 +581,18 @@ class UpdatePushSettingsView(APIView):
             {"message": "알림 설정 변경 완료", "is_push_enabled": user.is_push_enabled},
             status=status.HTTP_200_OK,
         )
+
+
+# 1. 알림 거부: 알림 설정을 보고 수정하는 API
+class UserNotificationSettingsView(generics.RetrieveUpdateAPIView):
+    """알림 설정을 조회하고 수정하는 API"""
+
+    serializer_class = UserNotificationSettingsSerializer
+    # 실제 운영 환경에 맞게 IsAuthenticated로 설정 (필요시 AllowAny 변경)
+    permission_classes = [IsAuthenticated]
+
+    def get_object(self):
+        user = self.request.user
+        # '내' 설정 가져오기
+        settings, created = UserNotificationSettings.objects.get_or_create(user=user)
+        return settings

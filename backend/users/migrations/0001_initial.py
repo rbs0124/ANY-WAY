@@ -9,7 +9,6 @@ from django.db import migrations, models
 class Migration(migrations.Migration):
     initial = True
 
-    # Ensure auth app migrations run before users to avoid circular dependency
     dependencies = [
         ("auth", "0001_initial"),
     ]
@@ -123,7 +122,6 @@ class Migration(migrations.Migration):
                 ("created_at", models.DateTimeField(auto_now_add=True)),
                 ("verified", models.BooleanField(default=False)),
                 ("used", models.BooleanField(default=False)),
-                ("attempts", models.IntegerField(default=0)),
                 (
                     "user",
                     models.ForeignKey(

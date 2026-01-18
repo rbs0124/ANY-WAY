@@ -14,6 +14,8 @@ users.serializers
 from django.contrib.auth import get_user_model
 from rest_framework import serializers
 
+from .models import UserNotificationSettings
+
 User = get_user_model()
 
 
@@ -91,3 +93,11 @@ class AccountDeleteSerializer(serializers.Serializer):
     """
 
     password = serializers.CharField(write_only=True, min_length=4, max_length=128)
+
+
+# (1. 알림 거부) '알림 설정' 번역기
+class UserNotificationSettingsSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = UserNotificationSettings
+        # 'user' 필드는 제외 (로그인한 유저 정보로 '자동' 처리)
+        exclude = ["user"]

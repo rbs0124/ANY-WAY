@@ -39,4 +39,10 @@ urlpatterns = [
     path("withdraw/", views.WithdrawView.as_view(), name="withdraw"),
     path("settings/account/", views.UpdateAccountView.as_view(), name="update_account"),
     path("settings/push/", views.UpdatePushSettingsView.as_view(), name="update_push"),
+    # Feature branch additions
+    path(
+        "notification-settings/",
+        views.UserNotificationSettingsView.as_view(),
+        name="user-notification-settings",
+    ),
 ]

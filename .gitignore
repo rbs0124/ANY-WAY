@@ -16,3 +16,6 @@ yarn-error.log
 # OS generated files
 .DS_Store
 Thumbs.db
+.vscode/settings.json
+backend/api/login-register.postman_collection.json
+backend/api/ANY-WAY.postman_collection.json

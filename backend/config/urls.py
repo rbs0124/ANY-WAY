@@ -33,6 +33,10 @@ urlpatterns = [
     path("api/support/", include("support.urls")),
     # settlements 앱의 API 엔드포인트 모음
     path("api/settlements/", include("settlements.urls")),
+    # posts 앱
+    path("api/posts/", include("posts.urls")),
+    # notifications 앱
+    path("api/notifications/", include("notifications.urls")),
     # JWT 토큰 발급/갱신 엔드포인트
     # - POST /api/token/  {"email": "..", "password": ".."} -> access/refresh 발급
     # - POST /api/token/refresh/ {"refresh": ".."} -> access 갱신

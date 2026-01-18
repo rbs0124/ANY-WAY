@@ -1,0 +1,122 @@
+from rest_framework import serializers
+from django.utils import timezone
+from .models import TaxiPost, Participant, Settlement, SettlementParticipant, ChatRoom
+
+# 예외 처리용: 부적절한 단어 리스트
+BAD_WORDS = ['바보', '멍청이', 'X발', '개X끼'] 
+
+# --- 1. [참여/정산용] 보조 Serializer ---
+
+# (1-1) 참여자 정보
+class ParticipantSerializer(serializers.ModelSerializer):
+    username = serializers.CharField(source='user.username', read_only=True)
+    
+    class Meta:
+        model = Participant
+        fields = ['id', 'username', 'joined_at']
+
+# (1-2) 정산 요청용
+class SettlementRequestSerializer(serializers.Serializer):
+    total_amount = serializers.IntegerField(min_value=0)
+
+# (1-3) 정산 정보 조회용
+class SettlementSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = Settlement
+        fields = ['id', 'total_amount', 'amount_per_person', 'is_completed', 'created_at']
+
+# (1-4) 정산 납부 현황용
+class SettlementParticipantSerializer(serializers.ModelSerializer):
+    username = serializers.CharField(source='user.username', read_only=True)
+
+    class Meta:
+        model = SettlementParticipant
+        fields = ['id', 'username', 'has_paid']
+
+
+# --- 2. [메인] TaxiPost Serializer --
+
+class TaxiPostSerializer(serializers.ModelSerializer):
+    author_username = serializers.CharField(source='author.username', read_only=True)
+    formatted_boarding_time = serializers.DateTimeField(source='boarding_time', format="%H:%M", read_only=True)
+    
+    participants = ParticipantSerializer(many=True, read_only=True)
+    is_joined = serializers.SerializerMethodField()
+    settlement = SettlementSerializer(read_only=True)
+
+    class Meta:
+        model = TaxiPost
+        fields = (
+            'id', 
+            'author_username', 
+            'title', 
+            'departure', 
+            'destination', 
+            'boarding_time', 
+            'formatted_boarding_time',
+            'max_members', 
+            'current_members', 
+            'status', 
+            'created_at',
+            'participants',
+            'is_joined',
+            'settlement',
+        )
+        read_only_fields = (
+            'id', 'author_username', 'current_members', 'status', 
+            'created_at', 'formatted_boarding_time', 'participants', 'is_joined', 'settlement'
+        )
+
+    def get_is_joined(self, obj):
+        request = self.context.get('request')
+        if request and request.user.is_authenticated:
+            return obj.participants.filter(user=request.user).exists()
+        return False
+
+    # 유효성 검사
+    def validate_title(self, value):
+        for word in BAD_WORDS:
+            if word in value.lower():
+                raise serializers.ValidationError("부적절한 단어가 포함되어있습니다.")
+        return value
+
+    def validate_boarding_time(self, value):
+        if self.instance and self.instance.boarding_time == value:
+            return value 
+        if value < timezone.now():
+            raise serializers.ValidationError("유효한 시간을 설정해주세요. (현재 시간보다 이전입니다.)")
+        return value
+
+    def validate_departure(self, value):
+        if self.instance and self.instance.departure != value:
+            raise serializers.ValidationError("출발지는 수정할 수 없습니다.")
+        return value
+
+# --- 3. [등록/수정용] 간소화된 Serializer ---
+class PostCreateSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = TaxiPost
+        fields = (
+            'title', 'departure', 'destination', 'boarding_time', 'max_members', 
+        )
+    
+    def validate_title(self, value):
+        for word in BAD_WORDS:
+            if word in value.lower():
+                raise serializers.ValidationError("부적절한 단어가 포함되어있습니다.")
+        return value
+
+    def validate_boarding_time(self, value):
+        if value < timezone.now():
+            raise serializers.ValidationError("유효한 시간을 설정해주세요.")
+        return value
+
+# --- 4. [정산 내역 조회용] ---
+class SettlementListSerializer(serializers.ModelSerializer):
+    # 정산 원본 정보 가져오기 (총액, 1인당 금액)
+    total_amount = serializers.ReadOnlyField(source='settlement.total_amount')
+    amount_per_person = serializers.ReadOnlyField(source='settlement.amount_per_person')
+    
+    class Meta:
+        model = SettlementParticipant
+        fields = ['id', 'total_amount', 'amount_per_person', 'has_paid']

@@ -8,7 +8,7 @@ urlpatterns = [
     # 2. '등록' (POST) API: " /api/posts/create/ "
     path("create/", views.PostCreateView.as_view(), name="post-create"),
     # 3. '상세/수정/삭제' (GET/PATCH/DELETE) API
-    path("<int:pk>/", views.PostDetailView.as_view(), name="post-detail"),
+    path("<int:pk>/", views.PostDetailUpdateDeleteView.as_view(), name="post-detail"),
     # 4. '참여' (POST) API: " /api/posts/5/join/ " (5번 공고에 참여)
     path("<int:pk>/join/", views.PostJoinView.as_view(), name="post-join"),
     # 5. '이탈' (POST) API: " /api/posts/5/leave/ " (5번 공고에서 이탈)

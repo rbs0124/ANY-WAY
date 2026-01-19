@@ -1,5 +1,7 @@
 from django.urls import path
 
+from settlements.views import SettlementListView
+
 from . import views
 
 urlpatterns = [
@@ -18,5 +20,11 @@ urlpatterns = [
         "<int:pk>/request-payment/",
         views.PostRequestPaymentView.as_view(),
         name="post-request-payment",
+    ),
+    # 7. '정산 내역 목록' (GET) API: " /api/posts/post-settlements/ "
+    path(
+        "post-settlements/",
+        SettlementListView.as_view(),
+        name="post-settlement-list",
     ),
 ]

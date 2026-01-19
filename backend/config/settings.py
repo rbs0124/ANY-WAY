@@ -1,14 +1,19 @@
+"""Django 설정 파일.
+
+이 파일은 프로젝트의 전반적인 설정을 담고 있습니다.
+
+주요 변경사항:
+- 개발 환경에서는 콘솔 이메일 백엔드를 사용하도록 설정되어 있어 메일 전송 시
+  콘솔에 출력됩니다. 프로덕션에서는 실제 SMTP/메일 서비스로 변경해야 합니다.
+"""
+
 import os
+from datetime import timedelta
 from pathlib import Path
 
 from dotenv import load_dotenv
 
-load_dotenv()
-
-# --- 1. 기본 경로 설정 ---
-# BASE_DIR: 프로젝트의 최상위 디렉토리(backend 폴더) 경로를 지정합니다.
-# Path(__file__)는 이 settings.py 파일의 경로입니다.
-# .resolve().parent.parent는 이 파일의 부모의 부모 폴더, 즉 'backend' 폴더를 가리킵니다.
+# 프로젝트의 기준 경로
 BASE_DIR = Path(__file__).resolve().parent.parent
 
 # 개발 편의: 프로젝트 루트의 .env 파일을 자동으로 로드합니다.
@@ -18,9 +23,7 @@ load_dotenv(str(BASE_DIR / ".env"))
 
 # 개발용 빠른 시작 설정(프로덕션 환경에서는 주의 필요)
 # 시크릿 키는 실제 운영 시 안전하게 관리하세요.
-SECRET_KEY = os.getenv(
-    "SECRET_KEY", "django-insecure-bd#crw0*4!c+gjrlohrzjhmqroy+o7b6&m5y-14k7h@r0%xpk8"
-)
+SECRET_KEY = os.getenv("SECRET_KEY")
 
 # 디버그 모드(운영 시 False로 설정)
 DEBUG = True
@@ -38,31 +41,23 @@ ALLOWED_HOSTS = (
 
 # 설치된 앱들
 INSTALLED_APPS = [
-    # Django 기본 제공 앱
-    "django.contrib.admin",  # 관리자 페이지 기능
-    "django.contrib.auth",  # 사용자 인증 시스템
-    "django.contrib.contenttypes",  # 컨텐츠 타입 프레임워크
-    "django.contrib.sessions",  # 세션 관리
-    "django.contrib.messages",  # 메시지 알림 기능
-    "django.contrib.staticfiles",  # 정적 파일(CSS, JS, 이미지) 관리
-    # 서드파티(Third-party) 앱 (외부 라이브러리)
-    "rest_framework",  # Django REST Framework (DRF), API 개발의 핵심
-    "django_filters",  # django-filter: DRF에서 필터링 기능 제공
-    # 로컬 앱 (우리가 직접 개발하는 앱)
-    "users",  # 사용자 앱 (user 관련 기능 담당)
-    "posts",  # 공고 앱 (post 관련 기능 담당)
-    "support",  # 고객 지원 앱
-    "notifications",  # 알림 앱
-    "settlements",  # 정산 앱
+    "django.contrib.admin",
+    "django.contrib.auth",
+    "django.contrib.contenttypes",
+    "django.contrib.sessions",
+    "django.contrib.messages",
+    "django.contrib.staticfiles",
+    # Django REST framework
+    "rest_framework",
+    "drf_spectacular",
+    "users",
+    "support",
+    "settlements",
+    "notifications",
+    "posts",
 ]
 
-AUTH_USER_MODEL = "users.User"
-
-# --- 4. 미들웨어 설정 ---
-
-# MIDDLEWARE: 요청(Request)이 View로 전달되기 전,
-# 그리고 응답(Response)이 브라우저로 가기 전에 거치는 처리 단계들입니다.
-# 순서가 중요합니다.
+# 미들웨어 설정
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
@@ -75,7 +70,10 @@ MIDDLEWARE = [
 
 ROOT_URLCONF = "config.urls"
 
-# 템플릿 설정
+
+# --- 6. 템플릿 설정 ---
+
+# TEMPLATES: Django 템플릿(HTML 파일) 엔진에 대한 설정입니다.
 TEMPLATES = [
     {
         "BACKEND": "django.template.backends.django.DjangoTemplates",
@@ -94,30 +92,20 @@ TEMPLATES = [
 WSGI_APPLICATION = "config.wsgi.application"
 
 
-# --- 8. 데이터베이스 설정 ---
-
-if os.environ.get("DB_NAME"):
-    DATABASES = {
-        "default": {
-            "ENGINE": "django.db.backends.postgresql",
-            "NAME": os.environ.get("DB_NAME"),  # .env에서 DB 이름 가져오기
-            "USER": os.environ.get("DB_USER"),  # .env에서 ID 가져오기
-            "PASSWORD": os.environ.get("DB_PASSWORD"),  # .env에서 비번 가져오기
-            "HOST": os.environ.get("DB_HOST"),  # .env에서 IP 주소 가져오기
-            "PORT": os.environ.get("DB_PORT", "5432"),  # 포트는 기본 5432
-        }
+# 데이터베이스(PostgreSQL)
+DATABASES = {
+    "default": {
+        "ENGINE": "django.db.backends.postgresql",
+        "NAME": os.getenv("DB_NAME"),
+        "USER": os.getenv("DB_USER"),
+        "PASSWORD": os.getenv("DB_PASSWORD"),
+        "HOST": os.getenv("DB_HOST", "localhost"),
+        "PORT": os.getenv("DB_PORT", "5432"),
     }
-else:
-    DATABASES = {
-        "default": {
-            "ENGINE": "django.db.backends.sqlite3",
-            "NAME": BASE_DIR / "db.sqlite3",
-        }
-    }
+}
 
-# --- 9. 비밀번호 유효성 검사 ---
 
-# AUTH_PASSWORD_VALIDATORS: 사용자의 비밀번호 생성 시 적용할 유효성 검사 규칙입니다.
+# 비밀번호 검증 설정(기본 제공 검증기들)
 AUTH_PASSWORD_VALIDATORS = [
     {
         "NAME": "django.contrib.auth.password_validation.UserAttributeSimilarityValidator",
@@ -135,14 +123,16 @@ AUTH_PASSWORD_VALIDATORS = [
 
 
 # 국제화 설정
-# 택시 앱의 경우 시간 정보가 중요하므로 한국 시간대 사용 (Feature Branch 반영)
-LANGUAGE_CODE = "ko-kr"
-TIME_ZONE = "Asia/Seoul"
+LANGUAGE_CODE = "en-us"
+
+TIME_ZONE = "UTC"
 
 # USE_I18N: 국제화(다국어 번역) 기능을 사용할지 여부
 USE_I18N = True
 
 # USE_TZ: 시간대 인식(Timezone-aware) 날짜/시간을 사용할지 여부
+# True로 설정하면 Django가 DB에 시간을 UTC로 저장하고,
+# 화면에 표시할 때는 TIME_ZONE에 맞춰 변환해 줍니다. (권장)
 USE_TZ = True
 
 
@@ -182,25 +172,41 @@ GMAIL_SCOPES = [
 ]
 
 
-DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
-
 # Django REST framework 기본 설정 (개발용 간단 설정)
 REST_FRAMEWORK = {
-    # DEFAULT_PERMISSION_CLASSES: API에 대한 기본 접근 권한 설정
-    # - 'rest_framework.permissions.AllowAny': 누구나 접근 가능 (기본값)
-    # - 'rest_framework.permissions.IsAuthenticated': 인증된 사용자만 접근 가능
-    # - 'rest_framework.permissions.IsAuthenticatedOrReadOnly': 인증 시 C/U/D 가능, 비인증 시 R(읽기)만 가능
-    "DEFAULT_PERMISSION_CLASSES": [
-        "rest_framework.permissions.AllowAny",  # 우선 누구나 접근 가능하도록 설정
-    ],
-    # DEFAULT_AUTHENTICATION_CLASSES: 기본 인증 방식 설정
-    "DEFAULT_AUTHENTICATION_CLASSES": [
+    "DEFAULT_RENDERER_CLASSES": ("rest_framework.renderers.JSONRenderer",),
+    "DEFAULT_PARSER_CLASSES": ("rest_framework.parsers.JSONParser",),
+    # 기본 인증 클래스에 JWT 추가(추후 토큰 기반 인증 활성화)
+    "DEFAULT_AUTHENTICATION_CLASSES": (
         "rest_framework_simplejwt.authentication.JWTAuthentication",
-    ],
-    # DEFAULT_THROTTLE_RATES: API 요청 제한 설정
+    ),
+    # 쓰로틀 설정: 로그인 시도와 같은 민감 엔드포인트에 별도 rate를 적용
+    "DEFAULT_THROTTLE_CLASSES": (
+        "rest_framework.throttling.AnonRateThrottle",
+        "rest_framework.throttling.UserRateThrottle",
+    ),
     "DEFAULT_THROTTLE_RATES": {
         "anon": "100/day",
         "user": "1000/day",
-        "login": "5/min",  # 로그인 시도 제한 (분당 5회)
+        # 'login' scope은 users.throttles.LoginRateThrottle에서 사용됩니다.
+        "login": "5/min",
     },
+    # Pagination 기본 설정
+    "DEFAULT_PAGINATION_CLASS": "rest_framework.pagination.PageNumberPagination",
+    "PAGE_SIZE": 20,
+    "DEFAULT_SCHEMA_CLASS": "drf_spectacular.openapi.AutoSchema",
 }
+
+
+# djangorestframework-simplejwt 기본 설정 (토큰 만료 등)
+SIMPLE_JWT = {
+    "ACCESS_TOKEN_LIFETIME": timedelta(minutes=60),
+    "REFRESH_TOKEN_LIFETIME": timedelta(days=1),
+    "ROTATE_REFRESH_TOKENS": False,
+}
+
+# 기본 자동 생성되는 PK 필드 타입
+DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
+
+# backend/config/settings.py: 커스텀 유저 모델 지정
+AUTH_USER_MODEL = "users.User"

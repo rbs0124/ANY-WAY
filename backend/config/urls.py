@@ -29,21 +29,20 @@ urlpatterns = [
     path("admin/", admin.site.urls),
     # users 앱의 API 엔드포인트 모음
     path("api/users/", include("users.urls")),
-    # support 앱의 API 엔드포인트 모음 (feature 브랜치에서 추가)
+    # support 앱의 API 엔드포인트 모음
     path("api/support/", include("support.urls")),
     # settlements 앱의 API 엔드포인트 모음
     path("api/settlements/", include("settlements.urls")),
-    # posts 앱
-    path("api/posts/", include("posts.urls")),
-    # notifications 앱
+    # notifications 앱의 API 엔드포인트 모음
     path("api/notifications/", include("notifications.urls")),
+    # posts 앱의 API 엔드포인트 모음
+    path("api/posts/", include("posts.urls")),
     # JWT 토큰 발급/갱신 엔드포인트
     # - POST /api/token/  {"email": "..", "password": ".."} -> access/refresh 발급
     # - POST /api/token/refresh/ {"refresh": ".."} -> access 갱신
     path("api/token/", EmailTokenObtainPairView.as_view(), name="token_obtain_pair"),
     path("api/token/refresh/", TokenRefreshView.as_view(), name="token_refresh"),
-    # Root landing page (간단한 상태 응답)
-    # GET / -> 200 OK (간단한 텍스트 응답)
+    # Root landing page
     path("", index),
 ]
 

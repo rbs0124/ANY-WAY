@@ -38,11 +38,21 @@ class User(AbstractUser):
     username = None
     email = models.EmailField(unique=True)
     nickname = models.CharField(max_length=50, unique=True)
+    account_number = models.CharField(max_length=255, blank=True, null=True)
+    is_push_enabled = models.BooleanField(default=False)
 
     USERNAME_FIELD = "email"
     REQUIRED_FIELDS = ["nickname"]
 
     objects = UserManager()
+
+    class Meta:
+        db_table = "users_user"
+        indexes = [
+            models.Index(fields=["email"], name="users_user_email_idx"),
+            models.Index(fields=["nickname"], name="users_user_nickname_idx"),
+            models.Index(fields=["is_active"], name="users_user_is_active_idx"),
+        ]
 
     def __str__(self):
         return self.email
@@ -61,7 +71,13 @@ class PasswordResetCode(models.Model):
     attempts = models.IntegerField(default=0)
 
     class Meta:
-        indexes = [models.Index(fields=["user", "created_at"])]
+        db_table = "users_passwordresetcode"
+        indexes = [
+            models.Index(
+                fields=["user", "-created_at"],
+                name="users_passwordresetcode_user_created_idx",
+            )
+        ]
 
     def is_expired(self, expiry_minutes: int = 5) -> bool:
         created = cast(datetime, self.created_at)
@@ -71,20 +87,22 @@ class PasswordResetCode(models.Model):
         return f"PasswordResetCode(user={self.user}, code={self.code}, created_at={self.created_at})"
 
 
-# (1. 알림 거부) 유저의 '알림 설정'을 저장할 뼈대
 class UserNotificationSettings(models.Model):
-    # '이 설정'이 누구건지 1:1로 연결
+    """유저의 알림 설정을 저장하는 모델."""
+
     user = models.OneToOneField(
         settings.AUTH_USER_MODEL,
         on_delete=models.CASCADE,
-        related_name="notification_settings",  # user.notification_settings로 접근
+        related_name="notification_settings",
     )
 
-    # (흐름 2) 다양한 알림 on/off 바
-    allow_chat_messages = models.BooleanField(default=True)  # '메세지 알림'
-    allow_joins_leaves = models.BooleanField(default=True)  # '참여/이탈 알림'
-    allow_departure = models.BooleanField(default=True)  # '출발 대비/출발 알림'
-    allow_payment = models.BooleanField(default=True)  # '입금 요청 알림'
+    allow_chat_messages = models.BooleanField(default=True)
+    allow_joins_leaves = models.BooleanField(default=True)
+    allow_departure = models.BooleanField(default=True)
+    allow_payment = models.BooleanField(default=True)
+
+    class Meta:
+        db_table = "users_usernotificationsettings"
 
     def __str__(self):
-        return f"{self.user.email}'s Settings"
+        return f"{self.user.email}'s Notification Settings"

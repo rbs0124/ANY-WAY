@@ -9,6 +9,7 @@ from django.db import migrations, models
 class Migration(migrations.Migration):
     initial = True
 
+    # Ensure auth app migrations run before users to avoid circular dependency
     dependencies = [
         ("auth", "0001_initial"),
     ]
@@ -122,6 +123,7 @@ class Migration(migrations.Migration):
                 ("created_at", models.DateTimeField(auto_now_add=True)),
                 ("verified", models.BooleanField(default=False)),
                 ("used", models.BooleanField(default=False)),
+                ("attempts", models.IntegerField(default=0)),
                 (
                     "user",
                     models.ForeignKey(
@@ -138,5 +140,31 @@ class Migration(migrations.Migration):
                     )
                 ],
             },
+        ),
+        migrations.CreateModel(
+            name="UserNotificationSettings",
+            fields=[
+                (
+                    "id",
+                    models.BigAutoField(
+                        auto_created=True,
+                        primary_key=True,
+                        serialize=False,
+                        verbose_name="ID",
+                    ),
+                ),
+                ("allow_chat_messages", models.BooleanField(default=True)),
+                ("allow_joins_leaves", models.BooleanField(default=True)),
+                ("allow_departure", models.BooleanField(default=True)),
+                ("allow_payment", models.BooleanField(default=True)),
+                (
+                    "user",
+                    models.OneToOneField(
+                        on_delete=django.db.models.deletion.CASCADE,
+                        related_name="notification_settings",
+                        to=settings.AUTH_USER_MODEL,
+                    ),
+                ),
+            ],
         ),
     ]

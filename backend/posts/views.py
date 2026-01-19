@@ -1,301 +1,350 @@
-from rest_framework import generics, status, permissions
-from rest_framework.response import Response
-from django_filters.rest_framework import DjangoFilterBackend
-from django.utils import timezone
-from rest_framework import serializers 
+from django.contrib.auth import get_user_model  # (임시) 유저(id=1)용
 from django.db import transaction
-from django.contrib.auth import get_user_model
+from rest_framework import generics, status
+from rest_framework.permissions import AllowAny  # (임시) 로그인용
+from rest_framework.response import Response
 
-# [모델 & 시리얼라이저 가져오기]
-from .models import TaxiPost, Participant, Settlement, SettlementParticipant, ChatRoom
-from .serializers import (
-    TaxiPostSerializer, 
-    PostCreateSerializer,
-    ParticipantSerializer,
-    SettlementRequestSerializer,
-    SettlementListSerializer,
-)
-from .filters import TaxiPostFilter
-from .permissions import IsAuthorOrReadOnly
-
-# [알림 관련 모델 가져오기]
 from notifications.models import Notification
 from users.models import UserNotificationSettings
 
-User = get_user_model()
+from .models import Participant, Post, Settlement, SettlementParticipant
+from .serializers import (
+    ParticipantSerializer,
+    PostCreateSerializer,
+    PostListSerializer,
+    SettlementRequestSerializer,
+)
 
 
-# =========================================================
-# 1. 공고 CRUD (기반: feature/post)
-# =========================================================
-
-# --- 1-1. 공고 목록 조회 (List) ---
-class TaxiPostListView(generics.ListAPIView):
-    serializer_class = TaxiPostSerializer
-    filter_backends = [DjangoFilterBackend]
-    filterset_class = TaxiPostFilter
-    
-    def get_queryset(self):
-        # 모집 중 + 미래 시간인 것만 조회
-        return TaxiPost.objects.filter(
-            boarding_time__gte=timezone.now()
-        ).order_by('boarding_time')
-
-    def list(self, request, *args, **kwargs):
-        queryset_filtered = self.filter_queryset(self.get_queryset())
-        
-        if not queryset_filtered.exists():
-            return Response(
-                {"message": "등록된 공고가 없습니다. 새로운 공고를 등록해보세요!"}, 
-                status=status.HTTP_200_OK
-            )
-
-        serializer = self.get_serializer(queryset_filtered, many=True)
-        return Response({
-            "message": "택시팟 공고 목록입니다.",
-            "count": queryset_filtered.count(),
-            "results": serializer.data
-        }, status=status.HTTP_200_OK)
+# (임시) '1번 유저(admin)' 강제 소환
+def get_temporary_test_user():
+    try:
+        return get_user_model().objects.get(username="min")
+    except get_user_model().DoesNotExist:
+        return None
 
 
-# --- 1-2. 공고 등록 (Create) ---
-class TaxiPostCreateView(generics.CreateAPIView):
-    queryset = TaxiPost.objects.all()
+# --- API 1: '공고 목록' 보기 (GET) --- (흐름 2)
+class PostListView(generics.ListAPIView):
+    queryset = Post.objects.filter(chatroom__is_active=True).order_by("-created_at")
+    serializer_class = PostListSerializer
+    permission_classes = [AllowAny]  # (임시)
+
+
+# --- API 2: '공고 등록' 하기 (POST) --- (흐름 4)
+class PostCreateView(generics.CreateAPIView):
+    queryset = Post.objects.all()
     serializer_class = PostCreateSerializer
-    permission_classes = [permissions.IsAuthenticated] # 로그인 필수
+    permission_classes = [AllowAny]  # (임시)
+
+    def perform_create(self, serializer):
+        test_user = get_temporary_test_user()
+        if test_user:
+            serializer.save(author=test_user)  # '1번 유저(admin)'를 '작성자'로 지정
+        else:
+            raise Exception("Test user (id=1) not found!")
+
+
+# --- API 3: '공고 참여' 하기 (POST) --- (흐름 5, 6)
+class PostJoinView(generics.CreateAPIView):
+    serializer_class = ParticipantSerializer  # '빈' 시리얼라이저
+    permission_classes = [AllowAny]  # (임시)
 
     @transaction.atomic
-    def perform_create(self, serializer):
-        user = self.request.user
-        
-        # [추가] 채팅방도 같이 생성해서 연결
-        # (채팅방이 없으면 나중에 알림 보낼 때 에러 남)
-        chatroom = ChatRoom.objects.create(name=f"{serializer.validated_data.get('title')}의 채팅방")
-        
-        post = serializer.save(author=user, chatroom=chatroom)
-        
-        # [추가] 작성자는 자동으로 '참여자'에 포함
-        Participant.objects.create(post=post, user=user)
-
     def create(self, request, *args, **kwargs):
-        serializer = self.get_serializer(data=request.data)
-        try:
-            serializer.is_valid(raise_exception=True)
-            
-            # 중복 공고 방지
-            existing_open_post = TaxiPost.objects.filter(author=request.user, boarding_time__gte=timezone.now()).exists()
-            if existing_open_post:
-                raise serializers.ValidationError({"non_field_errors": "이미 모집 중인 공고가 있습니다."})
-
-            self.perform_create(serializer)
+        # 1. '임시' 1번 유저 가져오기
+        test_user = get_temporary_test_user()
+        if not test_user:
             return Response(
-                {"message": "공고가 등록되었습니다.", "data": serializer.data}, 
-                status=status.HTTP_201_CREATED
+                {"error": "Test user (id=1) not found!"},
+                status=status.HTTP_400_BAD_REQUEST,
             )
-        except Exception as e:
-            return Response({"message": str(e)}, status=status.HTTP_400_BAD_REQUEST)
+
+        # 2. '어떤' 공고에 참여할 건지 '주소'에서 ID(pk) 가져오기
+        post_id = self.kwargs.get("pk")
+        try:
+            # (수정) Post 모델로 '공고' 찾기
+            post = Post.objects.get(id=post_id)
+        except Post.DoesNotExist:
+            return Response(
+                {"error": "공고를 찾을 수 없습니다."}, status=status.HTTP_404_NOT_FOUND
+            )
+
+        # 3. (로직 1) '중복 참여' 체크
+        if Participant.objects.filter(post=post, user=test_user).exists():
+            return Response(
+                {"error": "이미 참여한 공고입니다."}, status=status.HTTP_400_BAD_REQUEST
+            )
+
+        # 4. (로직 2) '정원' 체크
+        current_count = post.participants.count()
+        if current_count >= post.max_participants:
+            return Response(
+                {"error": "정원이 마감되었습니다."}, status=status.HTTP_400_BAD_REQUEST
+            )
+
+        # 5. (필수 작업 1) '참가자' 목록에 '추가' (DB 쓰기 1)
+        Participant.objects.create(post=post, user=test_user)
+
+        # 6. (필수 작업 2) '채팅방'에 '멤버'로 '추가' (DB 쓰기 2)
+        # (현재 - 임시모델/진짜 멤버 추가는 생략)
+
+        # 7. 방장이랑 다른 참가자들 '전부' 찾기
+        # ( '임시'로 '1번 유저(author)' + '방금 참여한 유저(test_user)' 제외)
+        all_members = (
+            get_user_model()
+            .objects.filter(joined_posts__post=post)
+            .exclude(id=test_user.id)
+        )  # '방금' 참여한 나는 제외
+
+        # 8. '알림' 메시지 만들기 (스펙 2)
+        # ( '[학번]'은 '임시'로 'username'으로 대체)
+        message = (
+            f"[{test_user.username}]님이 채팅방에 입장하셨습니다. "
+            f"({current_count + 1} / {post.max_participants})"
+        )
+
+        # 9. '모든' 방 멤버에게 '알림' DB 1개씩 '생성'
+        for member in all_members:
+            # (예외처리: 알림 거부) "이 사람이 '참여/이탈' 알림 '켰는지' 확인"
+            # (get_or_create: 설정이 없으면 기본값(True)으로 자동 생성)
+            settings, created = UserNotificationSettings.objects.get_or_create(
+                user=member
+            )
+
+            if settings.allow_joins_leaves:  # '켠' 사람한테만
+                Notification.objects.create(
+                    user=member,  # '알림 받는 사람' = 방 멤버
+                    message=message,
+                    notification_type="chat",  # 알림 종류
+                    target_id=post.chatroom.id,  # 채팅방 ID
+                )
+
+        # 10. '성공' 응답
+        return Response(
+            {"message": "공고에 성공적으로 참여했습니다!"},
+            status=status.HTTP_201_CREATED,
+        )
 
 
-# --- 1-3. 공고 상세/수정/삭제 (Detail/Update/Delete) ---
-class TaxiPostDetailUpdateDeleteView(generics.RetrieveUpdateDestroyAPIView):
-    queryset = TaxiPost.objects.all()
-    permission_classes = [permissions.IsAuthenticated, IsAuthorOrReadOnly]
-    lookup_field = 'pk'
+# --- API 4: '공고 이탈' 하기 (POST) --- (3. 이탈 알림 포함)
+class PostLeaveView(generics.CreateAPIView):
+    serializer_class = ParticipantSerializer  # '빈' 시리얼라이저 (재사용)
+    permission_classes = [AllowAny]  # (임시)
+
+    @transaction.atomic
+    def create(self, request, *args, **kwargs):
+        # 1. '임시' 1번 유저(admin/yoon) 가져오기
+        test_user = get_temporary_test_user()
+        if not test_user:
+            return Response(
+                {"error": "Test user (id=1) not found!"},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        # 2. '공고' 찾기
+        post_id = self.kwargs.get("pk")
+        try:
+            post = Post.objects.get(id=post_id)
+        except Post.DoesNotExist:
+            return Response(
+                {"error": "공고를 찾을 수 없습니다."}, status=status.HTTP_404_NOT_FOUND
+            )
+
+        # 3. (로직) '참여'했는지 '체크'
+        try:
+            participant = Participant.objects.get(post=post, user=test_user)
+        except Participant.DoesNotExist:
+            return Response(
+                {"error": "참여하지 않은 공고입니다."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        # 4. (필수 작업 1) '참가자' 목록에서 '삭제' (DB 쓰기 1)
+        participant.delete()
+
+        # 5. (필수 작업 2) '채팅방' 멤버에서 '삭제' (DB 쓰기 2) (생략)
+
+        # --- ( 3. '이탈 알림' 로직 추가) ---
+        # 6. '방장'이랑 '다른' 참가자들 '전부' 찾기
+        all_members = (
+            get_user_model()
+            .objects.filter(joined_posts__post=post)
+            .exclude(id=test_user.id)
+        )  # '방금' 이탈한 '나'는 제외
+
+        # 7. '알림' 메시지 만들기 (스펙 3)
+        current_count = post.participants.count()  # '삭제'된 후의 '현재' 인원
+        message = (
+            f"[{test_user.username}]님이 채팅방에서 퇴장하셨습니다. "
+            f"({current_count} / {post.max_participants})"
+        )
+
+        # 8. '모든' 방 멤버에게 '알림' DB 1개씩 '생성'
+        for member in all_members:
+            # (예외처리: 알림 거부)
+            settings, created = UserNotificationSettings.objects.get_or_create(
+                user=member
+            )
+
+            if settings.allow_joins_leaves:  # '켠' 사람한테만
+                Notification.objects.create(
+                    user=member,
+                    message=message,
+                    notification_type="chat",
+                    target_id=post.chatroom.id,
+                )
+
+        # 9. '성공' 응답
+        return Response(
+            {"message": "공고에서 성공적으로 이탈했습니다."},
+            status=status.HTTP_200_OK,  # (201 (생성) 대신 200 (성공) or 204 (내용 없음))
+        )
+
+
+# --- API 5: '입금 요청' 하기 (POST) --- (7. 입금 요청 알림 '포함')
+class PostRequestPaymentView(generics.CreateAPIView):
+    serializer_class = SettlementRequestSerializer  # '총 요금' 번역기
+    permission_classes = [AllowAny]  # (임시)
+
+    @transaction.atomic
+    def create(self, request, *args, **kwargs):
+        # 1. '임시' 1번 유저(admin/yoon) 가져오기
+        test_user = get_temporary_test_user()
+        if not test_user:
+            return Response(
+                {"error": "Test user (id=1) not found!"},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        # 2. '공고' 찾기
+        post_id = self.kwargs.get("pk")
+        try:
+            post = Post.objects.get(id=post_id)
+        except Post.DoesNotExist:
+            return Response(
+                {"error": "공고를 찾을 수 없습니다."}, status=status.HTTP_404_NOT_FOUND
+            )
+
+        # 3. (로직 1) '방장' (Author)이 '맞는지' '체크' (방장만)
+        if post.author != test_user:
+            return Response(
+                {"error": "공고의 '방장'만 입금 요청을 할 수 있습니다."},
+                status=status.HTTP_403_FORBIDDEN,  # 403 (권한 없음)
+            )
+
+        # 4. (로직 2) '이미' '정산' '시작'했는지 '체크'
+        if Settlement.objects.filter(post=post).exists():
+            return Response(
+                {"error": "이미 입금 요청을 보냈습니다."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        # 5. '총 요금' (JSON) '번역'하기
+        serializer = self.get_serializer(data=request.data)
+        serializer.is_valid(raise_exception=True)  # '유효성' 검사
+        total_amount = serializer.validated_data["total_amount"]
+
+        # 6. '참가자' '숫자' 세기
+        participants_count = post.participants.count()
+        if participants_count == 0:
+            return Response(
+                {"error": "참가자가 없어 정산할 수 없습니다."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        # 7. (흐름 2) '1/N' '계산'하기
+        amount_per_person = round(total_amount / participants_count)  # '반올림'
+
+        # 8. (필수 작업 1) '정산' (Settlement) DB '생성'
+        settlement = Settlement.objects.create(
+            post=post, total_amount=total_amount, amount_per_person=amount_per_person
+        )
+
+        # 9. (필수 작업 2) '참가자'들 '전부' 찾기
+        all_participants = post.participants.all()
+
+        # 10. (필수 작업 3) '정산 참가자' DB 복사/생성
+        for participant in all_participants:
+            SettlementParticipant.objects.create(
+                settlement=settlement,
+                user=participant.user,
+                has_paid=False,  # (아직 '돈' 안 냄)
+            )
+
+        # --- ( 7. '입금 요청 알림' 로직 '추가') ---
+        # 11. '알림' 메시지 만들기 (스펙 7)
+        # ([계좌]는 '임시'로 '방장'의 'username'으로 대체)
+        message = (
+            f"1인당 {amount_per_person}원 입금 요청 / "
+            f"계좌: {post.author.username} (임시 계좌)"
+        )
+
+        # 12. 모든 참가자(방장 제외) 에게 '알림' '생성'
+        for participant in all_participants:
+            # (주요 출력: '방장 빼고' 참여자만)
+            if participant.user == post.author:
+                continue  # '방장'은 건너뛰기
+
+            # (예외처리: 알림 거부)
+            settings, created = UserNotificationSettings.objects.get_or_create(
+                user=participant.user
+            )
+
+            if settings.allow_payment:  # '입금' 알림 '켠' 사람한테만
+                Notification.objects.create(
+                    user=participant.user,
+                    message=message,
+                    notification_type="payment",  # '알림 종류' (새로 추가)
+                    target_id=post.chatroom.id,  # '채팅방 ID'
+                )
+
+        # 13. '성공' 응답!
+        return Response(
+            {
+                "message": f"총 {total_amount}원 (1인당 {amount_per_person}원) 정산을 시작합니다."
+            },
+            status=status.HTTP_201_CREATED,
+        )
+
+
+from .permissions import IsAuthorOrReadOnly
+
+
+# --- API 6: '공고 상세/수정/삭제' (GET, PATCH, DELETE) ---
+class PostDetailView(generics.RetrieveUpdateDestroyAPIView):
+    queryset = Post.objects.all()
+    permission_classes = [IsAuthorOrReadOnly]
 
     def get_serializer_class(self):
-        if self.request.method == 'GET':
-            return TaxiPostSerializer
+        if self.request.method == "GET":
+            return PostListSerializer
         return PostCreateSerializer
 
     def update(self, request, *args, **kwargs):
-        response = super().update(request, *args, **kwargs)
-        return Response({"message": "공고가 수정되었습니다.", "data": response.data}, status=status.HTTP_200_OK)
+        try:
+            partial = kwargs.pop("partial", True)
+            instance = self.get_object()
+            serializer = self.get_serializer(
+                instance, data=request.data, partial=partial
+            )
+            serializer.is_valid(raise_exception=True)
+            self.perform_update(serializer)
+            return Response(
+                {"message": "공고가 수정되었습니다.", "data": serializer.data},
+                status=status.HTTP_200_OK,
+            )
+        except serializers.ValidationError as e:
+            return Response(e.detail, status=status.HTTP_400_BAD_REQUEST)
 
     def destroy(self, request, *args, **kwargs):
         instance = self.get_object()
-        if instance.boarding_time < timezone.now():
-            return Response({"message": "마감된 공고는 삭제할 수 없습니다."}, status=status.HTTP_403_FORBIDDEN)
-        
+        if instance.status != "OPEN":
+            return Response(
+                {"message": "마감된 공고는 삭제할 수 없습니다."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
         self.perform_destroy(instance)
-        return Response({"message": "공고가 삭제되었습니다."}, status=status.HTTP_200_OK)
-
-
-# =========================================================
-# 2. 참여 및 정산
-# =========================================================
-
-# --- 2-1. 공고 참여 (Join) ---
-class TaxiPostJoinView(generics.CreateAPIView):
-    serializer_class = ParticipantSerializer
-    permission_classes = [permissions.IsAuthenticated] # 로그인 필수
-
-    @transaction.atomic
-    def create(self, request, *args, **kwargs):
-        user = request.user # 현재 로그인한 사람
-        post_id = self.kwargs.get('pk')
-        
-        try:
-            post = TaxiPost.objects.get(id=post_id)
-        except TaxiPost.DoesNotExist:
-            return Response({"error": "공고를 찾을 수 없습니다."}, status=status.HTTP_404_NOT_FOUND)
-
-        # 1. 중복 참여 체크
-        if Participant.objects.filter(post=post, user=user).exists():
-            return Response({"error": "이미 참여한 공고입니다."}, status=status.HTTP_400_BAD_REQUEST)
-
-        # 2. 정원 체크 (max_members 사용)
-        if post.participants.count() >= post.max_members:
-            return Response({"error": "정원이 마감되었습니다."}, status=status.HTTP_400_BAD_REQUEST)
-
-        # 3. 참여 처리
-        Participant.objects.create(post=post, user=user)
-        
-        # 4. 현재 인원 업데이트 (DB 필드도 갱신)
-        post.current_members = post.participants.count()
-        if post.current_members >= post.max_members:
-            post.status = 'FULL'
-        post.save()
-
-        # 5. 알림 전송 (나를 제외한 기존 멤버들에게)
-        members_to_notify = [p.user for p in post.participants.all() if p.user != user]
-        message = f"[{user.username}]님이 입장했습니다. ({post.current_members}/{post.max_members})"
-        
-        for member in members_to_notify:
-            settings, _ = UserNotificationSettings.objects.get_or_create(user=member)
-            if settings.allow_joins_leaves:
-                Notification.objects.create(
-                    user=member, 
-                    message=message, 
-                    notification_type='chat',
-                    target_id=post.chatroom.id if post.chatroom else None
-                )
-
-        return Response({"message": "공고에 성공적으로 참여했습니다!"}, status=status.HTTP_201_CREATED)
-
-
-# --- 2-2. 공고 이탈 (Leave) ---
-class TaxiPostLeaveView(generics.CreateAPIView):
-    serializer_class = ParticipantSerializer
-    permission_classes = [permissions.IsAuthenticated]
-
-    @transaction.atomic
-    def create(self, request, *args, **kwargs):
-        user = request.user
-        post_id = self.kwargs.get('pk')
-
-        try:
-            post = TaxiPost.objects.get(id=post_id)
-            participant = Participant.objects.get(post=post, user=user)
-        except (TaxiPost.DoesNotExist, Participant.DoesNotExist):
-            return Response({"error": "참여 중인 공고가 아닙니다."}, status=status.HTTP_400_BAD_REQUEST)
-
-        # 1. 삭제 (이탈)
-        participant.delete()
-
-        # 2. 인원 업데이트
-        post.current_members = post.participants.count()
-        post.status = 'OPEN' # 한 명 나갔으니 다시 오픈
-        post.save()
-
-        # 3. 알림 전송
-        # 남은 참여자들을 일단 명단에 넣고 (set을 써서 중복 방지)
-        members_to_notify = set([p.user for p in post.participants.all()])
-        
-        # 방장(author)을 강제로 명단에 추가
-        members_to_notify.add(post.author)
-
-        # 혹시라도 나가는 사람(user)이 명단에 있으면 제거 (자기한테 알림 안 가게)
-        if user in members_to_notify:
-            members_to_notify.remove(user)
-        message = f"[{user.username}]님이 퇴장했습니다. ({post.current_members}/{post.max_members})"
-
-        for member in members_to_notify:
-            settings, _ = UserNotificationSettings.objects.get_or_create(user=member)
-            if settings.allow_joins_leaves:
-                Notification.objects.create(
-                    user=member, 
-                    message=message, 
-                    notification_type='chat',
-                    target_id=post.chatroom.id if post.chatroom else None
-                )
-
-        return Response({"message": "공고에서 이탈했습니다."}, status=status.HTTP_200_OK)
-
-
-# --- 2-3. 정산 요청 (Payment Request) ---
-class TaxiPostRequestPaymentView(generics.CreateAPIView):
-    serializer_class = SettlementRequestSerializer
-    permission_classes = [permissions.IsAuthenticated]
-
-    @transaction.atomic
-    def create(self, request, *args, **kwargs):
-        user = request.user
-        post_id = self.kwargs.get('pk')
-        
-        try:
-            post = TaxiPost.objects.get(id=post_id)
-        except TaxiPost.DoesNotExist:
-            return Response({"error": "공고가 없습니다."}, status=status.HTTP_404_NOT_FOUND)
-
-        # 1. 방장 체크
-        if post.author != user:
-            return Response({"error": "방장만 정산을 요청할 수 있습니다."}, status=status.HTTP_403_FORBIDDEN)
-
-        # 2. 중복 요청 체크
-        if hasattr(post, 'settlement'):
-            return Response({"error": "이미 정산 요청을 보냈습니다."}, status=status.HTTP_400_BAD_REQUEST)
-
-        # 3. 총 금액 입력받기
-        serializer = self.get_serializer(data=request.data)
-        serializer.is_valid(raise_exception=True)
-        total_amount = serializer.validated_data['total_amount']
-
-        # 4. 1/N 계산
-        count = post.participants.count()
-        if count == 0:
-            return Response({"error": "참여자가 없습니다."}, status=status.HTTP_400_BAD_REQUEST)
-        amount_per_person = total_amount // count # 정수 나눗셈
-
-        # 5. 정산 데이터 생성
-        settlement = Settlement.objects.create(
-            post=post,
-            total_amount=total_amount,
-            amount_per_person=amount_per_person
+        return Response(
+            {"message": "공고가 삭제되었습니다."}, status=status.HTTP_200_OK
         )
-
-        # 6. 참여자별 납부 현황 생성 및 알림 전송
-        participants = post.participants.all()
-        message = f"정산 요청: 1인당 {amount_per_person}원 입금 부탁드립니다."
-
-        for p in participants:
-            # 납부 현황 생성
-            SettlementParticipant.objects.create(settlement=settlement, user=p.user)
-            
-            # 방장 빼고 알림 보내기
-            if p.user != user:
-                settings, _ = UserNotificationSettings.objects.get_or_create(user=p.user)
-                if settings.allow_payment:
-                    Notification.objects.create(
-                        user=p.user,
-                        message=message,
-                        notification_type='payment',
-                        target_id=post.chatroom.id if post.chatroom else None
-                    )
-
-        return Response({
-            "message": f"총 {total_amount}원 (1인당 {amount_per_person}원) 정산 요청 완료!"
-        }, status=status.HTTP_201_CREATED)
-
-
-# --- 2-4. [추가] 내 정산 내역 조회 (Settlement List) ---
-# (feature/settlements 브랜치에서 가져온 기능)
-class SettlementListView(generics.ListAPIView):
-    serializer_class = SettlementListSerializer
-    permission_classes = [permissions.IsAuthenticated]
-
-    def get_queryset(self):
-        user = self.request.user
-        
-        # 내가 '참여'한 정산 내역만 가져오기 (SettlementParticipant 테이블 조회)
-        # (내가 돈 낼 사람으로 등록된 건들)
-        return SettlementParticipant.objects.filter(user=user)

@@ -81,6 +81,7 @@ class UserRegistrationSerializer(serializers.Serializer):
         return value
 
     def create(self, validated_data):
+
         """
         User 생성 로직.
 
@@ -108,9 +109,13 @@ class AccountDeleteSerializer(serializers.Serializer):
     password = serializers.CharField(write_only=True, min_length=4, max_length=128)
 
 
-# (1. 알림 거부) '알림 설정' 번역기
 class UserNotificationSettingsSerializer(serializers.ModelSerializer):
+    """
+    알림 설정 시리얼라이저.
+
+    사용처: 사용자의 알림 설정 조회 및 수정 API에서 사용.
+    """
+
     class Meta:
         model = UserNotificationSettings
-        # 'user' 필드는 제외 (로그인한 유저 정보로 '자동' 처리)
         exclude = ["user"]

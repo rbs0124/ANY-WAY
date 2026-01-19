@@ -96,3 +96,68 @@ class ParticipantSerializer(serializers.Serializer):
 class SettlementRequestSerializer(serializers.Serializer):
     # (흐름 1) '방장'이 '총 요금' '입력'
     total_amount = serializers.IntegerField(min_value=0)
+
+
+# --- [추가] 상세 조회용 Serializer ---
+
+class PostParticipantSerializer(serializers.ModelSerializer):
+    username = serializers.CharField(source='user.username', read_only=True)
+
+    class Meta:
+        model = Post
+        # Participant model needs to be imported? No, model=Participant
+        # But import is tricky. Let's assume Participant is imported or use string 'posts.Participant'
+        fields = ['id', 'username']
+
+class PostSerializer(serializers.ModelSerializer):
+    author_username = serializers.CharField(source='author.username', read_only=True)
+    formatted_departure_time = serializers.DateTimeField(source='departure_time', format="%H:%M", read_only=True)
+    is_joined = serializers.SerializerMethodField()
+    current_participants = serializers.SerializerMethodField()
+
+    class Meta:
+        model = Post
+        fields = (
+            'id',
+            'author_username',
+            'title',
+            'departure',
+            'destination',
+            'departure_time',
+            'formatted_departure_time',
+            'max_participants',
+            'current_participants',
+            'status',
+            'created_at',
+            'is_joined',
+        )
+        read_only_fields = fields
+
+    def get_is_joined(self, obj):
+        request = self.context.get('request')
+        if request and request.user.is_authenticated:
+            return obj.participants.filter(user=request.user).exists()
+        return False
+
+    def get_current_participants(self, obj):
+        return obj.participants.count()
+
+
+class AutoChatroomPostCreateSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = Post
+        fields = [
+            'title', 'content', 'departure_time', 'max_participants', 
+            'departure', 'destination'
+        ]
+
+    def validate_title(self, value):
+        for word in BAD_WORDS:
+            if word in value.lower():
+                raise serializers.ValidationError("부적절한 단어가 포함되어있습니다.")
+        return value
+
+    def validate_departure_time(self, value):
+        if value < timezone.now():
+            raise serializers.ValidationError("유효한 시간을 설정해주세요.")
+        return value

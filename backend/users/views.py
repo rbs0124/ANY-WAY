@@ -5,15 +5,13 @@ from typing import Any, Dict, cast
 from django.contrib.auth import get_user_model
 from django.utils import timezone
 from django.utils.crypto import get_random_string
-from rest_framework import generics, permissions, serializers, status
-from rest_framework.permissions import IsAuthenticated
+from rest_framework import generics, serializers, status
+from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.throttling import AnonRateThrottle
 from rest_framework.views import APIView
 from rest_framework_simplejwt.serializers import TokenObtainPairSerializer
 from rest_framework_simplejwt.views import TokenObtainPairView
-from rest_framework import generics
-from rest_framework.permissions import AllowAny
 
 from .emails import send_password_reset_code_email
 from .models import PasswordResetCode, UserNotificationSettings
@@ -21,8 +19,8 @@ from .serializers import (
     AccountDeleteSerializer,
     ConfirmPasswordSerializer,
     EmailSerializer,
-    UserRegistrationSerializer,
     UserNotificationSettingsSerializer,
+    UserRegistrationSerializer,
     VerifySerializer,
 )
 from .throttles import LoginRateThrottle

@@ -1,5 +1,5 @@
-from django.db import models
 from django.conf import settings  # 유저(User) 모델 가져오려고
+from django.db import models
 
 
 # "이전 정산 내역" (e.g., '안양역 택시팟')
@@ -10,11 +10,7 @@ class Settlement(models.Model):
 
     class Meta:
         db_table = "settlements_settlement"
-        indexes = [
-            models.Index(
-                fields=["-created_at"], name="settlements_settlement_created_at_idx"
-            )
-        ]
+        indexes = [models.Index(fields=["-created_at"], name="idx_settlement_created")]
 
     def __str__(self):
         return self.title
@@ -42,11 +38,11 @@ class SettlementParticipant(models.Model):
         indexes = [
             models.Index(
                 fields=["settlement", "user"],
-                name="settlements_settlementparticipant_settlement_user_idx",
+                name="idx_sp_settlement_user",
             ),
             models.Index(
                 fields=["user"],
-                name="settlements_settlementparticipant_user_id_idx",
+                name="idx_sp_user",
             ),
         ]
 

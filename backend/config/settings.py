@@ -197,4 +197,10 @@ REST_FRAMEWORK = {
     "DEFAULT_AUTHENTICATION_CLASSES": [
         "rest_framework_simplejwt.authentication.JWTAuthentication",
     ],
+    # DEFAULT_THROTTLE_RATES: API 요청 제한 설정
+    "DEFAULT_THROTTLE_RATES": {
+        "anon": "100/day",
+        "user": "1000/day",
+        "login": "5/min",  # 로그인 시도 제한 (분당 5회)
+    },
 }

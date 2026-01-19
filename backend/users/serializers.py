@@ -71,7 +71,7 @@ class UserRegistrationSerializer(serializers.Serializer):
         """
         이메일 중복 검사.
         - 이미 가입된 이메일인지 확인 (is_active 여부 무관 -> 중복으로 간주하고 에러 리턴)
-        - 단, '탈퇴한 회원(is_active=False)'이고, 이메일이 아직 변경되지 않은 상태라면? 
+        - 단, '탈퇴한 회원(is_active=False)'이고, 이메일이 아직 변경되지 않은 상태라면?
           (이전 로직에서는 이메일 변경 처리했으나, 혹시 남아있다면 여기서 처리 가능)
         """
         if User.objects.filter(email=value).exists():
@@ -81,7 +81,6 @@ class UserRegistrationSerializer(serializers.Serializer):
         return value
 
     def create(self, validated_data):
-
         """
         User 생성 로직.
 

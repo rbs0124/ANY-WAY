@@ -67,6 +67,19 @@ class UserRegistrationSerializer(serializers.Serializer):
     email = serializers.EmailField()
     password = serializers.CharField(write_only=True, min_length=4, max_length=128)
 
+    def validate_email(self, value):
+        """
+        이메일 중복 검사.
+        - 이미 가입된 이메일인지 확인 (is_active 여부 무관 -> 중복으로 간주하고 에러 리턴)
+        - 단, '탈퇴한 회원(is_active=False)'이고, 이메일이 아직 변경되지 않은 상태라면? 
+          (이전 로직에서는 이메일 변경 처리했으나, 혹시 남아있다면 여기서 처리 가능)
+        """
+        if User.objects.filter(email=value).exists():
+            # 만약 inactive 유저가 남아있다면 재가입 허용 로직을 넣을 수도 있음.
+            # 여기서는 우선 단순 중복 에러 발생.
+            raise serializers.ValidationError("이미 존재하는 이메일입니다.")
+        return value
+
     def create(self, validated_data):
         """
         User 생성 로직.

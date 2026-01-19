@@ -6,7 +6,7 @@ from django.contrib.auth import get_user_model
 from django.utils import timezone
 from django.utils.crypto import get_random_string
 from rest_framework import generics, serializers, status
-from rest_framework.permissions import AllowAny, IsAuthenticated
+from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.throttling import AnonRateThrottle
 from rest_framework.views import APIView
@@ -587,18 +587,10 @@ class UserNotificationSettingsView(generics.RetrieveUpdateAPIView):
     """알림 설정을 조회하고 수정하는 API"""
 
     serializer_class = UserNotificationSettingsSerializer
-    permission_classes = [AllowAny]  # 임시로 AllowAny 설정
+    permission_classes = [IsAuthenticated]
 
     def get_object(self):
-        # 임시: 1번 유저를 강제로 가져오기 (테스트용)
-        try:
-            test_user = get_user_model().objects.get(id=1)
-        except get_user_model().DoesNotExist:
-            raise Exception(
-                "Test user (id=1) not found! 'admin' 페이지에서 'admin' 계정(id=1)을 만들어주세요!"
-            )
-
         settings, created = UserNotificationSettings.objects.get_or_create(
-            user=test_user
+            user=self.request.user
         )
         return settings

@@ -75,7 +75,7 @@ class PasswordResetCode(models.Model):
         indexes = [
             models.Index(
                 fields=["user", "-created_at"],
-                name="users_passwordresetcode_user_created_idx",
+                name="idx_prc_user_created",
             )
         ]
 

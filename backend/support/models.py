@@ -29,7 +29,7 @@ class Notice(models.Model):
         indexes = [
             models.Index(
                 fields=["-pinned", "-published_at"],
-                name="support_notice_pinned_published_idx",
+                name="idx_notice_pinned_pub",
             ),
             models.Index(fields=["is_active"], name="support_notice_is_active_idx"),
         ]
@@ -52,9 +52,7 @@ class FAQCategory(models.Model):
     class Meta:
         db_table = "support_faqcategory"
         ordering = ["ordering", "id"]
-        indexes = [
-            models.Index(fields=["ordering", "id"], name="support_faqcategory_ordering_idx")
-        ]
+        indexes = [models.Index(fields=["ordering", "id"], name="idx_faqcat_ordering")]
 
     def __str__(self) -> str:
         return self.name
@@ -86,7 +84,7 @@ class FAQ(models.Model):
             models.Index(fields=["category"], name="support_faq_category_id_idx"),
             models.Index(
                 fields=["category", "ordering", "id"],
-                name="support_faq_category_ordering_idx",
+                name="idx_faq_cat_ord",
             ),
             models.Index(fields=["is_active"], name="support_faq_is_active_idx"),
         ]
@@ -127,9 +125,7 @@ class Inquiry(models.Model):
         indexes = [
             models.Index(fields=["user"], name="support_inquiry_user_id_idx"),
             models.Index(fields=["status"], name="support_inquiry_status_idx"),
-            models.Index(
-                fields=["-created_at"], name="support_inquiry_created_at_idx"
-            ),
+            models.Index(fields=["-created_at"], name="support_inquiry_created_at_idx"),
         ]
 
     def __str__(self) -> str:
@@ -156,11 +152,7 @@ class InquiryAttachment(models.Model):
 
     class Meta:
         db_table = "support_inquiryattachment"
-        indexes = [
-            models.Index(
-                fields=["inquiry"], name="support_inquiryattachment_inquiry_id_idx"
-            )
-        ]
+        indexes = [models.Index(fields=["inquiry"], name="idx_inq_attach_inq_id")]
 
     def __str__(self) -> str:
         return self.original_name
@@ -197,11 +189,9 @@ class TermsPolicy(models.Model):
         indexes = [
             models.Index(
                 fields=["type", "-version"],
-                name="support_termspolicy_type_version_idx",
+                name="idx_tp_type_ver",
             ),
-            models.Index(
-                fields=["is_current"], name="support_termspolicy_is_current_idx"
-            ),
+            models.Index(fields=["is_current"], name="idx_tp_is_current"),
         ]
 
     def __str__(self) -> str:

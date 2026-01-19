@@ -660,7 +660,7 @@ export default function ChatScreen() {
             />
 
             {/* --- Footer (Input) --- */}
-            <View style={{ backgroundColor: 'white', paddingBottom: keyboardHeight + insets.bottom + 10 }}>
+            <View style={{ backgroundColor: 'white', paddingBottom: keyboardHeight + insets.bottom + 5 }}>
                 <View style={[styles.inputWrapper, { paddingBottom: 0 }]}>
 
                     {/* 도착 후 상황별 액션 버튼 */}
@@ -736,18 +736,36 @@ export default function ChatScreen() {
             <Animated.View style={[styles.drawer, { transform: [{ translateX: slideAnim }], paddingTop: insets.top + 10 }]}>
                 {/* 1. 메뉴 헤더 */}
                 <View style={styles.drawerHeader}>
-                    <View style={{flexDirection:'row', alignItems:'center'}}>
-                        <Image 
-                            source={require('../assets/images/chatuser_icon.png')} 
-                            style={{width: 20, height: 20, marginRight: 5}}
-                            resizeMode='contain'
-                        />
-                        <Text style={styles.drawerTitle}>채팅방 참여자</Text>
-                    </View>
-                    <Text style={styles.drawerSubtitle}>현재 {users.length}명이 참여 중입니다</Text>
                     <TouchableOpacity style={styles.closeButton} onPress={() => setIsMenuOpen(false)}>
                         <Ionicons name="close" size={24} color="#0A0A0A" />
                     </TouchableOpacity>
+
+                    <View style={{flexDirection:'row', alignItems:'center', justifyContent: 'space-between', marginTop: 10}}>
+                        <View style={{flexDirection:'row', alignItems:'center'}}>
+                            <Image 
+                                source={require('../assets/images/chatuser_icon.png')} 
+                                style={{width: 20, height: 20, marginRight: 5}}
+                                resizeMode='contain'
+                            />
+                            <Text style={styles.drawerTitle}>채팅방 참여자</Text>
+                        </View>
+
+                        {/* 출발 전일 때만 보이는 나가기 버튼 */}
+                        {!isArrivalConfirmed && (
+                            <TouchableOpacity 
+                                style={styles.headerLeaveButton}
+                                onPress={() => {
+                                    Alert.alert("나가기", "채팅방을 나가시겠습니까?", [
+                                        { text: "취소", style: "cancel" },
+                                        { text: "나가기", style: "destructive", onPress: () => router.back() }
+                                    ]);
+                                }}
+                            >
+                                <Text style={styles.headerLeaveText}>채팅방 나가기</Text>
+                            </TouchableOpacity>
+                        )}
+                    </View>
+                    <Text style={styles.drawerSubtitle}>현재 {users.length}명이 참여 중입니다</Text>
                 </View>
 
                 {/* 2. 참여자 리스트 */}
@@ -789,54 +807,6 @@ export default function ChatScreen() {
                     <Text style={styles.footerText}>2. 최대 4명까지 참여 가능</Text>
                     <Text style={styles.footerText}>3. 결제는 1인이 진행합니다</Text>
                 </View>
-
-                {/* 4. 채팅방 나가기 버튼 (사이드 메뉴 맨 밑) */}
-                <TouchableOpacity 
-                    style={{
-                        flexDirection: 'row', 
-                        alignItems: 'center', 
-                        justifyContent: 'center',
-                        paddingVertical: 15,
-                        borderTopWidth: 1,
-                        borderTopColor: '#ddd',
-                        backgroundColor: '#fff', // 하단 고정 느낌
-                        marginBottom: 20 // safe area 고려
-                    }}
-                    onPress={() => {
-                        // 1. ID 동적 할당
-                        // AM_I_PAYER가 true면 방장(1), false면 참여자(2)라고 가정
-                        const myId = amIPayer ? 1 : 2;
-                        const me = users.find(u => u.id === myId);
-
-                        // 2. 퇴장 차단 조건 (수정됨)
-                        // 출발시간이 지났으면(isArrivalConfirmed), "정산 완료 모달"이 뜨기 전까진 퇴장 불가
-                        // -> 내가 돈을 냈더라도(isPaid) 방 전체 정산이 안 끝났으면 못 나감 (혹은 정책에 따라 다름)
-                        
-                        // [수정 전] 내가 돈 안 냈으면 못 나감
-                        // const isSettlementNeeded = isArrivalConfirmed && !me?.isPaid;
-
-                        // [수정 후 - 강력한 버전] 출발 확정됐으면 무조건 못 나감 (정산 완료 모달에서만 퇴장 가능)
-                        // 만약 개별 정산 후 퇴장을 허용하려면 위 [수정 전] 코드를 쓰되, isPaid 상태가 제대로 업데이트되는지 확인해야 함.
-
-                        if (isArrivalConfirmed) {
-                            // 아직 정산 완료 처리가 안 된 상태라면 (완료 모달이 안 떴거나, 로직상 완료가 아님)
-                            // 여기서는 간단히 "도착 확정 이후엔 무조건 차단" 메시지를 띄움
-                            Alert.alert("퇴장 불가", "현재 정산이 진행 중입니다.\n정산 완료 후 퇴장 가능합니다.");
-                        } else {
-                            Alert.alert("나가기", "채팅방을 나가시겠습니까?", [
-                                { text: "취소", style: "cancel" },
-                                { 
-                                    text: "나가기", 
-                                    style: "destructive", 
-                                    onPress: () => router.back() // 홈으로 이동
-                                }
-                            ]);
-                        }
-                    }}
-                >
-                    <Ionicons name="log-out-outline" size={24} color="#FF2121" style={{marginRight: 8}} />
-                    <Text style={{fontSize: 16, color: '#FF2121', fontWeight: '600'}}>채팅방 나가기</Text>
-                </TouchableOpacity>
             </Animated.View>
 
             {/* 1. 안내 팝업 */}
@@ -1146,7 +1116,7 @@ const styles = StyleSheet.create({
 
     // Chat Area
     chatContainer: { flex: 1, backgroundColor: 'white' },
-    scrollContent: { paddingTop: 16, paddingHorizontal: 17, paddingBottom: 40 },
+    scrollContent: { paddingTop: 16, paddingHorizontal: 17, paddingBottom: 0 },
     noticeBox: { backgroundColor: '#E5E5E5', borderRadius: 18, paddingVertical: 10, paddingHorizontal: 16, marginBottom: 16, alignSelf: 'center', maxWidth: '90%' },
     noticeText: { color: '#1E2941', fontSize: 12, lineHeight: 18, textAlign: 'center' },
 
@@ -1227,7 +1197,7 @@ const styles = StyleSheet.create({
     drawerHeader: { marginTop: 30, marginBottom: 15 },
     drawerTitle: { fontSize: 17, fontWeight: 'bold', color: '#1E2941', marginLeft: 8 },
     drawerSubtitle: { fontSize: 15, color: 'rgba(0,0,0,0.6)', marginTop: 4 },
-    closeButton: { position: 'absolute', right: 0, top: 0 },
+    closeButton: { position: 'absolute', right: 1, top: -40 },
     userCard: { backgroundColor: 'white', borderRadius: 15, padding: 15, marginBottom: 10, shadowColor: "#000", shadowOffset: {width:0, height:2}, shadowOpacity: 0.08, shadowRadius: 4, elevation: 3, borderWidth:1, borderColor:'#f5f5f5' },
     userCardId: { fontSize: 16, fontWeight: '600', color: '#1E2941' },
     userCardName: { fontSize: 16, color: '#555', marginTop: 4 },
@@ -1235,6 +1205,24 @@ const styles = StyleSheet.create({
     statusText: { fontSize: 15, fontWeight: '600' },
     joinTime: { fontSize: 14, color: '#888', marginTop: 12, fontWeight: '400' },
     menuFooter: { marginTop: 20, paddingTop: 20, borderTopWidth: 1, borderTopColor: '#ddd', marginBottom: 40 },
-    footerTitle: { fontSize: 15, color: '#555', marginBottom: 8, fontWeight: '700' },
-    footerText: { fontSize: 15, color: '#666', lineHeight: 22, marginBottom: 2 },
+    footerTitle: { fontSize: 16, color: '#555', marginBottom: 8, fontWeight: '700' },
+    footerText: { fontSize: 16, color: '#666', lineHeight: 22, marginBottom: 2 },
+    headerLeaveButton: {
+        // width: '100%', // 필요 시 주석 해제 (보통 버튼은 내용물 크기에 맞춤)
+        // height: '100%', // React Native에서는 고정 높이보다 padding 사용 권장
+        backgroundColor: 'rgba(0, 0, 0, 0.10)',
+        borderRadius: 6,
+        paddingHorizontal: 12,
+        paddingVertical: 4,
+        justifyContent: 'center',
+        alignItems: 'center',
+        marginLeft: 10,
+    },
+    headerLeaveText: {
+        color: 'rgba(0, 0, 0, 0.60)',
+        fontSize: 16,
+        fontWeight: '400',
+        // fontFamily: 'Inter', // 'Inter' 폰트가 앱에 설치되어 있어야 적용됨 (없으면 기본 폰트)
+        lineHeight: 24,
+    },
 });

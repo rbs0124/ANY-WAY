@@ -453,7 +453,18 @@ export default function TabIndexScreen() {
   const confirmJoin = () => {
     console.log("=== 파티 참여: ", selectedParty);
     closeJoinModalAnimated();
-    router.push("/chat");
+    router.push({
+      pathname: "/chat",
+      params: {
+        roomId: selectedParty.id,
+        title: selectedParty.destination || "채팅방",
+        time: selectedParty.time,
+        departure_time: selectedParty.time,  // (백업용)
+        maxParticipants: selectedParty.maxParticipants,
+        isMyPost: String(selectedParty.isMyPost), // boolean -> string 변환
+        hostId: selectedParty.author
+      }
+    });
   };
 
   useEffect(() => {
@@ -516,7 +527,18 @@ export default function TabIndexScreen() {
 
     console.log("=== API 전송 데이터 ===", payload);
     closeModalAnimated();
-    router.push("/chat");
+    router.push({
+      pathname: "/chat",
+      params: {
+        roomId: `new_${Date.now()}`,
+        title: destination,
+        time: formattedTime,
+        departure_time: formattedTime,   
+        maxParticipants: recruitCount,
+        isMyPost: "true",
+        hostId: "ME"
+      }
+    });
   };
 
   return (

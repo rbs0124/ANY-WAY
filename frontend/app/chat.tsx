@@ -162,17 +162,21 @@ export default function ChatScreen() {
     const insets = useSafeAreaInsets();
     const router = useRouter();    
     const params = useLocalSearchParams(); // 홈 화면에서 넘겨준 데이터 받기
-    const { 
-        roomId, 
-        title, 
-        departureTime: paramTime, 
-        maxPeople: paramMaxPeople, 
-        hostId 
-    } = params;
+    
+    // 1. 출발 시간: 'time' 또는 'departure_time' 중 들어온 값 사용
+    const incomingTime = (params.time || params.departure_time || "12:00") as string;
 
-    // 방장 여부 자동 판별 (데이터 없으면 기본값 false)
-    // hostId가 있으면 비교하고, 없으면(테스트 등) false로 둠
-    const amIPayer = hostId ? (hostId === MY_STUDENT_ID) : true; // 일단 테스트 편하게 true로 (나중에 false로 변경)
+    // 2. 최대 인원: 'maxParticipants' 또는 'max_participants' 중 들어온 값 사용
+    const incomingMax = Number(params.maxParticipants || params.max_participants || 4);
+
+    // 3. 방장 여부 판별: 'isMyPost'가 true면 방장(amIPayer)
+    const incomingIsMyPost = String(params.isMyPost) === 'true';
+
+    // 4. 방 제목 (목록에서는 destination, 등록에서는 destination 등)
+    const incomingTitle = (params.destination || params.title || "채팅방") as string;
+
+    // 방장 여부 확정
+    const amIPayer = incomingIsMyPost;
 
     // ------------------------------------------------
     // [State] 상태 관리
@@ -186,14 +190,13 @@ export default function ChatScreen() {
 
     // A. 기본 데이터
     // 넘겨받은 시간이 있으면 그걸 쓰고, 없으면 기본값 "12:00"
-    const [departureTime, setDepartureTime] = useState(paramTime as string || "12:00");
+    const [departureTime, setDepartureTime] = useState(incomingTime);
     const [remainingTime, setRemainingTime] = useState("");
     const [messages, setMessages] = useState<Message[]>([]);
 
     // 인원 수에 따른 초기 유저 세팅 (Mock Data 동적 생성)
     // maxPeople이 3명이면 -> 3명만 보이게 자르기
-    const max = Number(paramMaxPeople) || 4; 
-    const [users, setUsers] = useState<User[]>(DUMMY_USER_POOL.slice(0, max));
+    const [users, setUsers] = useState<User[]>(DUMMY_USER_POOL.slice(0, incomingMax));
 
     // B. 흐름 제어 플래그
     const [isArrivalConfirmed, setIsArrivalConfirmed] = useState(false);        // 도착 확인 여부
@@ -301,6 +304,13 @@ export default function ChatScreen() {
     return () => clearInterval(timer); // 화면 나가면 타이머 종료
 }, [departureTime]);
 
+    // 파라미터가 늦게 도착해도 시간을 강제로 업데이트
+    useEffect(() => {
+        if (incomingTime && incomingTime !== "12:00") {
+            setDepartureTime(incomingTime);
+        }
+    }, [incomingTime]);
+
     // 5. [TODO] 학번/이름 및 참여자 리스트 (API Fetch)
     // API 연동 전이므로 주석 처리하거나 나중에 활성화
     /*
@@ -340,6 +350,8 @@ export default function ChatScreen() {
         return () => socket.disconnect(); // 나갈 때 연결 끊기
     }, []);
     */
+
+    
 
     // ------------------------------------------------
     // [Handlers] 이벤트 핸들러

@@ -17,7 +17,8 @@ import {
     TouchableOpacity,
     TouchableWithoutFeedback,
     UIManager,
-    View
+    View,
+    ActivityIndicator
 } from 'react-native';
 
 // 3rd Party & Icons
@@ -53,6 +54,9 @@ interface User {
     time: string;               // 입장 시간
     status: '참여중' | '대기중';  // 참여 상태
     paydoneImage?: any;
+    isHost?: boolean; // 방장 여부
+    bank?: string;         
+    accountNumber?: string;
 }
 
 interface Message {
@@ -63,24 +67,9 @@ interface Message {
     time?: string;              // 전송 시간
 }
 
-// ====================================================
-// 2. Mock Data (샘플 데이터)
-// ====================================================
-const DUMMY_USER_POOL: User[] = [
-    { id: 1, name: '김철수', studentId: '2021E7304', isPaid: true, status: '참여중', time: '11:30' },
-    { id: 2, name: '이영희', studentId: 'MY_STUDENT_ID', isPaid: false, status: '참여중', time: '11:32', 
-        paydoneImage: null },
-    { id: 3, name: '박민준', studentId: '2021E7201', isPaid: false, status: '참여중', time: '11:35' },
-    { id: 4, name: '최지은', studentId: '2023E7089', isPaid: false, status: '대기중', time: '11:40' },
-];
-
-const INITIAL_MESSAGES: Message[] = [
-    { id: 'm1', type: 'user_left', userId: '2021E7304', content: '어디신가요??', time: '12:05' },
-    //{ id: 'm2', type: 'user_right', userId: '2027E7209', content: '안녕하세여', time: '12:06' },
-];
 
 // ====================================================
-// 3. Helper Component (애니메이션 모달)
+// 2. Helper Component (애니메이션 모달)
 // ====================================================
 const AnimatedModal = ({
     visible, 
@@ -156,22 +145,22 @@ const calculateTimeDiff = (targetTime: string, now: Date) => {
 
 
 // ====================================================
-// 4. Main Component (ChatScreen)
+// 3. Main Component (ChatScreen)
 // ====================================================
 export default function ChatScreen() {
     const insets = useSafeAreaInsets();
     const router = useRouter();    
     const params = useLocalSearchParams(); // 홈 화면에서 넘겨준 데이터 받기
     
+    // API 호출 시 사용할 방 ID
+    const roomId = params.id;
+
     // 1. 출발 시간: 'time' 또는 'departure_time' 중 들어온 값 사용
     const incomingTime = (params.time || params.departure_time || "12:00") as string;
-
     // 2. 최대 인원: 'maxParticipants' 또는 'max_participants' 중 들어온 값 사용
     const incomingMax = Number(params.maxParticipants || params.max_participants || 4);
-
     // 3. 방장 여부 판별: 'isMyPost'가 true면 방장(amIPayer)
     const incomingIsMyPost = String(params.isMyPost) === 'true';
-
     // 4. 방 제목 (목록에서는 destination, 등록에서는 destination 등)
     const incomingTitle = (params.destination || params.title || "채팅방") as string;
 
@@ -193,10 +182,9 @@ export default function ChatScreen() {
     const [departureTime, setDepartureTime] = useState(incomingTime);
     const [remainingTime, setRemainingTime] = useState("");
     const [messages, setMessages] = useState<Message[]>([]);
-
-    // 인원 수에 따른 초기 유저 세팅 (Mock Data 동적 생성)
-    // maxPeople이 3명이면 -> 3명만 보이게 자르기
-    const [users, setUsers] = useState<User[]>(DUMMY_USER_POOL.slice(0, incomingMax));
+    const [users, setUsers] = useState<User[]>([]);
+    const myUser = users.find(u => u.studentId === MY_STUDENT_ID); // 현재 접속한 '나' 찾기
+    const hostUser = users.find(u => u.isHost); // '방장' 찾기 (isHost가 true인 유저)
 
     // B. 흐름 제어 플래그
     const [isArrivalConfirmed, setIsArrivalConfirmed] = useState(false);        // 도착 확인 여부
@@ -235,6 +223,9 @@ export default function ChatScreen() {
     // I. 예외 처리용 모달 상태
     const [isForceExitVisible, setForceExitVisible] = useState(false); // 2시간 경과 강제 종료
     const [unpaidUsers, setUnpaidUsers] = useState<User[]>([]);      // 미입금자 리스트
+
+    // 로딩 상태 관리
+    const [isLoading, setIsLoading] = useState(true);
 
     // ------------------------------------------------
     // [Effects] 생명주기 및 리스너
@@ -311,47 +302,37 @@ export default function ChatScreen() {
         }
     }, [incomingTime]);
 
-    // 5. [TODO] 학번/이름 및 참여자 리스트 (API Fetch)
-    // API 연동 전이므로 주석 처리하거나 나중에 활성화
-    /*
+    // 데이터 Fetch 및 소켓 연결
     useEffect(() => {
-        const fetchParticipants = async () => {
+        if (!roomId) return;
+
+        const initChatRoom = async () => {
             try {
-                const response = await fetch(`https://api.any-way.com/rooms/${roomId}/users`);
-                const data = await response.json();
-                setUsers(data); 
+                // TODO: [API] 방 정보(참여자 목록 users, 기존 대화 messages) 가져오기
+                // const res = await axios.get(`/rooms/${roomId}`);
+                // setUsers(res.data.users); 
+                // setMessages(res.data.messages); 
+                
+                // 주의: res.data.users에는 방장의 계좌정보(bank, accountNumber)가 포함되어 있어야 함
             } catch (error) {
-                console.error(error);
+                console.error("데이터 로딩 실패", error);
+                Alert.alert("오류", "채팅방 정보를 불러오는데 실패했습니다.");
+            } finally {
+                // [추가] 데이터 로딩이 끝났음을 표시 (성공/실패 상관없이)
+                setIsLoading(false);
             }
         };
-        // if (roomId) fetchParticipants(); // roomId 있을 때만 실행
+
+        initChatRoom();
+
+        // TODO: [Socket] 소켓 연결
+        // const socket = io(SERVER_URL);
+        // socket.emit('join_room', roomId);
+        // socket.on('receive_message', (msg) => setMessages(prev => [...prev, msg]));
+
+        // return () => socket.disconnect();
     }, [roomId]);
-    */
 
-    // 6. 실시간 입장/채팅 (Socket.io)
-    /*
-    useEffect(() => {
-        // 1. 소켓 연결
-        const socket = io("https://api.any-way.com");
-
-        // 2. 방 입장 알림 받기 (실시간)
-        socket.on("user_joined", (newUser) => {
-            // (1) 우측 바 참여자 목록에 추가
-            setUsers(prev => [...prev, newUser]); 
-            
-            // (2) "OOO님이 입장했습니다" 메시지 띄우기
-            const sysMsg = {
-                id: `sys_${Date.now()}`,
-                type: 'system_entry',
-                content: newUser.studentId // 학번만 넣기
-            };
-            setMessages(prev => [...prev, sysMsg]);
-        });
-        return () => socket.disconnect(); // 나갈 때 연결 끊기
-    }, []);
-    */
-
-    
 
     // ------------------------------------------------
     // [Handlers] 이벤트 핸들러
@@ -360,6 +341,10 @@ export default function ChatScreen() {
     // 메시지 전송
     const handleSendMessage = () => {
         if (!inputText.trim()) return;
+
+        // TODO: [API/Socket] 메시지 전송 로직 구현
+        // socket.emit('send_message', { roomId, content: inputText ... });
+
         const now = new Date();
         const hours = now.getHours();
         const minutes = String(now.getMinutes()).padStart(2, '0');
@@ -384,7 +369,13 @@ export default function ChatScreen() {
     };
     
     // [방장] 금액 입력 완료 핸들러
-    const handlePaymentSubmit = () => { 
+    const handlePaymentSubmit = () => {
+        // 방장 정보가 로딩되지 않았으면 중단
+        if (!hostUser) {
+            Alert.alert("알림", "참여자 정보를 불러오는 중입니다. 잠시 후 다시 시도해주세요.");
+            return;
+        } 
+
         let hasError = false;
         if (!peopleCount) { 
             setPeopleError("인원 수를 확인해주세요"); hasError = true; 
@@ -398,14 +389,22 @@ export default function ChatScreen() {
 
         if (hasError) return;
 
+        // TODO: [API] 서버로 결제 정보(금액, 인원) 전송
+        // await axios.post(`/rooms/${roomId}/payment`, { price, count: peopleCount });
+
         setPaymentInputVisible(false); 
         setIsPriceSet(true); 
+
+        // 방장 정보가 없으면 에러 방지를 위해 기본값 처리
+        const hostName = hostUser?.name || "방장";
+        const hostBank = hostUser?.bank || "은행명";
+        const hostAccount = hostUser?.accountNumber || "계좌정보없음";
 
         const pricePerPerson = Math.floor(Number(price) / (peopleCount || 1));
         const sysMsg: Message = {
             id: `sys_pay_${Date.now()}`,
             type: 'system_notice',
-            content: `김철수님에게 ${pricePerPerson}원을 입금해 주세요!\n계좌번호: 3333-01-1234567, 카카오뱅크, 예금주 김철수`
+            content: `${hostName}님에게 ${pricePerPerson}원을 입금해 주세요!\n계좌번호: ${hostAccount}, ${hostBank}, 예금주 ${hostName}`
         };
         setMessages(prev => [...(prev || []), sysMsg]);
         
@@ -414,19 +413,25 @@ export default function ChatScreen() {
 
     // [방장] 입금 확인 토글
     const togglePaymentConfirm = (id: number) => { 
+        // TODO: [API] 특정 유저 입금 확인 상태 변경 요청
         setUsers(prev => prev.map(u => u.id === id ? { ...u, isPaid: !u.isPaid } : u));
         setChecklistError("");
     };
 
     // [방장] 체크리스트 최종 완료
     const handleCheckListSubmit = () => { 
-        const targetUsers = users.slice(1, peopleCount || 4);
+        // 방장(자신)을 제외한 인원 필터링 로직 (실제 데이터에 맞게 조정 필요)
+        const targetUsers = users.filter(u => u.studentId !== MY_STUDENT_ID);
         const allPaid = targetUsers.every(u => u.isPaid);
 
         if (!allPaid) {
             setChecklistError("모든 인원의 입금을 확인해주세요");
             return;
-        } 
+        }
+
+        // TODO: [API] 정산 완료 요청 전송
+        // await axios.post(`/rooms/${roomId}/complete`);
+
         setCheckListVisible(false);
         Alert.alert("알림", "정산이 완료되어 채팅방이 종료됩니다.", [
             { text: "확인", onPress: () => router.replace("/") } 
@@ -435,36 +440,45 @@ export default function ChatScreen() {
 
     // [참여자] 업로드 제출
     const handleUploadSubmit = () => { 
+        // 내 정보가 로딩되지 않았으면 중단
+        if (!myUser) {
+            Alert.alert("알림", "사용자 정보를 확인하는 중입니다.");
+            return;
+        }
         if (!uploadedImage) {
             setUploadError("사진을 업로드 해주세요");
             return;
         }
-        const myId = 2; // 내 아이디 (DUMMY_USER_POOL 기준)
-        const isReUpload = users.find(u => u.id === myId)?.paydoneImage; // 이미 업로드한 기록이 있는지 확인 (재업로드 여부 판단)
-        
-        // 1. 유저 데이터 업데이트 (이미지 덮어쓰기)
-        setUsers(prev => prev.map(u => u.id === myId ? { 
-            ...u, 
-            paydoneImage: { uri: uploadedImage }
-        } : u));
+       
+        const isReUpload = myUser?.paydoneImage;
+        const myName = myUser?.name || "알수없음";
+
+        // TODO: [API] 이미지 업로드 요청 (Multipart/form-data)
+        // const formData = new FormData(); ...
+        // await axios.post(`/rooms/${roomId}/upload`, formData);
+
+        // 로컬 상태 업데이트
+        if (myUser) {
+            setUsers(prev => prev.map(u => u.studentId === MY_STUDENT_ID ? { 
+                ...u, 
+                paydoneImage: { uri: uploadedImage }
+            } : u));
+        }
 
         setUploadError("");
         setUploadModalVisible(false); 
 
-        // 2. 분기 처리
+        // 분기 처리
         if (isReUpload) {
-            // [Case A] 재업로드(수정)인 경우 -> 메시지 전송 X, 알림만 띄움
             Alert.alert("수정 완료", "입금 내역 이미지가 수정되었습니다.");
-            // 대기 모달은 굳이 또 안 띄워도 됨 (이미 대기 중일 테니)
         } else {
-            // [Case B] 최초 업로드인 경우 -> 메시지 전송 O, 대기 모달 O
             setWaitingConfirmModalVisible(true);
 
             // 시스템 알림 메시지 전송 (딱 한 번만)
             const sysNoticeMsg: Message = {
                 id: `sys_req_${Date.now()}`,
                 type: 'system_notice',
-                content: '이영희(나)님이 입금 내역을 등록했습니다.\n방장님은 확인 후 정산을 완료해주세요.'
+                content: `${myName}님이 입금 내역을 등록했습니다.\n방장님은 확인 후 정산을 완료해주세요.`
             };
             setMessages(prev => [...(prev || []), sysNoticeMsg]);
         }
@@ -580,6 +594,16 @@ export default function ChatScreen() {
     // ====================================================
     // 5. Return JSX (UI Structure)
     // ====================================================
+    // JSX 리턴 직전에 로딩 화면 처리
+    if (isLoading) {
+        return (
+            <View style={[styles.container, { justifyContent: 'center', alignItems: 'center' }]}>
+                <ActivityIndicator size="large" color="#2A3F96" />
+                <Text style={{ marginTop: 10, color: '#888' }}>채팅방 정보를 불러오는 중...</Text>
+            </View>
+        );
+    }
+
     return (
         <View style={styles.container}>
             <StatusBar barStyle="light-content" backgroundColor="transparent" translucent={true} />
@@ -590,65 +614,12 @@ export default function ChatScreen() {
                     <Ionicons name="arrow-back" size={24} color="white" />
                 </TouchableOpacity>
 
-                {/* 테스트용: 방장 역할 버튼(헤더 타이틀) */}
-                <TouchableOpacity 
-                    onPress={() => {
-                        // 1. 아직 도착 안 했으면 -> 도착 팝업부터 띄움
-                        if (!isArrivalConfirmed) {
-                            setArrivalModalVisible(true);
-                            return;
-                        }
 
-                        // 2. 참여자 시뮬레이션
-                        if (!amIPayer) {
-                            if (isDepositRequestReceived) {
-                                // 여기서 "정상 종료"와 "강제 종료(미정산)"를 선택해서 테스트 가능하게 분기
-                                Alert.alert("종료 시나리오 선택", "어떤 상황을 테스트하시겠습니까?", [
-                                    {
-                                        text: "정상 종료 (모두 입금)",
-                                        onPress: () => {
-                                            setWaitingConfirmModalVisible(false); 
-                                            setCompleteModalVisible(true);        
-                                            setUsers(prev => prev.map(u => ({...u, isPaid: true})));
-                                        }
-                                    },
-                                    {
-                                        text: "강제 종료 (2시간 경과)",
-                                        style: "destructive",
-                                        onPress: () => {
-                                            setWaitingConfirmModalVisible(false);
-                                            // 미입금자 데이터 생성 (나 빼고 다 안 냄)
-                                            const notPaid = users.filter(u => u.id !== 2); // 예시 로직
-                                            setUnpaidUsers(notPaid);
-                                            setForceExitVisible(true); // 강제 종료 모달 ON
-                                        }
-                                    }
-                                ]);
-                                return;
-                            }
-
-                            // (Step 1) 결제 금액 설정 시뮬레이션
-                            const mockPrice = 12000;
-                            const mockPeople = 4;
-                            setPrice(String(mockPrice));
-                            setPeopleCount(mockPeople);
-                            setIsPriceSet(true); 
-                            const pricePerPerson = Math.floor(mockPrice / mockPeople);
-                            const sysMsg: Message = {
-                                id: `sys_pay_test_${Date.now()}`,
-                                type: 'system_notice',
-                                content: `김철수님에게 ${pricePerPerson}원을 입금해 주세요!\n계좌번호: 3333-01-1234567, 카카오뱅크, 예금주 김철수`
-                            };
-                            setMessages(prev => [...(prev || []), sysMsg]);
-                            setIsDepositRequestReceived(true);
-                            Alert.alert("테스트 모드", "방장이 결제(12,000원)를 완료했습니다.");
-                        }
-                    }}
-                >
+                <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
                     <Text style={styles.headerTitle}>
                         출발시간 [{departureTime}] | 남은시간 [{remainingTime}]
                     </Text>
-                </TouchableOpacity>
+                </View>
 
                 <TouchableOpacity 
                     style={styles.iconButton}
@@ -833,34 +804,8 @@ export default function ChatScreen() {
                     <TouchableOpacity 
                         style={styles.confirmButton} 
                         onPress={() => {
-                            setInitialNoticeVisible(false); // 1. 팝업 닫기
-
-                            // 팝업이 닫히는 순간 메시지들 주입
-                            const initialChats: Message[] = [
-                                {
-                                    id: 'notice_1',
-                                    type: 'system_notice',
-                                    content: '앱사용안내문구팝업메시지앱사용안내문구팝업메시지앱사용안내문구팝업메시지앱사용안내문구팝업메시지앱사용안내문구팝업메시지앱사용안내문구팝업메시지앱사용안내문구팝업메시지앱사용안내문구팝업메시지앱사용안내문구팝업메시지'
-                                },
-                                {
-                                    id: 'sys_enter_1',
-                                    type: 'system_entry',
-                                    content: '2027E7209'
-                                },
-                                {
-                                    id: 'sys_enter_2',
-                                    type: 'system_entry',
-                                    content: '2027U3823'
-                                },
-                                { 
-                                    id: 'm1', 
-                                    type: 'user_left', 
-                                    userId: '2021E7304', 
-                                    content: '어디신가요??', 
-                                    time: '12:05' 
-                                },
-                            ];
-                            setMessages(initialChats);
+                            // 실제 메시지 내역은 API(useEffect)에서
+                            setInitialNoticeVisible(false); 
                         }}
                     >
                         <Text style={styles.confirmButtonText}>확인</Text>
@@ -934,8 +879,12 @@ export default function ChatScreen() {
 
                         <View style={styles.yellowBox}>
                             <Text style={styles.yellowTitle}>입금 받을 계좌</Text>
-                            <Text style={styles.yellowText}>카카오뱅크 3333-01-1234567</Text>
-                            <Text style={styles.yellowText}>홍길동</Text>
+                            <Text style={styles.yellowText}>
+                                {hostUser?.bank || "은행"} {hostUser?.accountNumber || "계좌번호 로딩중"}
+                            </Text>
+                            <Text style={styles.yellowText}>
+                                {hostUser?.name || "예금주"}
+                            </Text>
                         </View>
 
                         <TouchableOpacity style={styles.confirmButton} onPress={handlePaymentSubmit}>
@@ -993,7 +942,7 @@ export default function ChatScreen() {
                     <Text style={styles.modalSubtitle}>입금 완료 후 화면을 캡처해 업로드 해주세요.</Text>
                     {/* --- 로직 변수 계산 --- */}
                     {(() => {
-                        const myUser = users.find(u => u.id === 2);
+                        const myUser = users.find(u => u.studentId === MY_STUDENT_ID);
                         const hasExisting = !!myUser?.paydoneImage;     // 기존에 올린 게 있나?
                         const isNewSelected = !!uploadedImage;          // 방금 새로 골랐나?
 

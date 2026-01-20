@@ -24,7 +24,15 @@ class Notice(models.Model):
     updated_at = models.DateTimeField(auto_now=True)
 
     class Meta:
+        db_table = "support_notice"
         ordering = ["-pinned", "-published_at"]
+        indexes = [
+            models.Index(
+                fields=["-pinned", "-published_at"],
+                name="idx_notice_pinned_pub",
+            ),
+            models.Index(fields=["is_active"], name="support_notice_is_active_idx"),
+        ]
 
     def __str__(self) -> str:
         return self.title
@@ -42,7 +50,9 @@ class FAQCategory(models.Model):
     ordering = models.PositiveIntegerField(default=0)
 
     class Meta:
+        db_table = "support_faqcategory"
         ordering = ["ordering", "id"]
+        indexes = [models.Index(fields=["ordering", "id"], name="idx_faqcat_ordering")]
 
     def __str__(self) -> str:
         return self.name
@@ -67,8 +77,17 @@ class FAQ(models.Model):
     is_active = models.BooleanField(default=True)
 
     class Meta:
+        db_table = "support_faq"
         # 카테고리, 항목 순으로 정렬
         ordering = ["category__ordering", "ordering", "id"]
+        indexes = [
+            models.Index(fields=["category"], name="support_faq_category_id_idx"),
+            models.Index(
+                fields=["category", "ordering", "id"],
+                name="idx_faq_cat_ord",
+            ),
+            models.Index(fields=["is_active"], name="support_faq_is_active_idx"),
+        ]
 
     def __str__(self) -> str:
         return self.question
@@ -96,10 +115,18 @@ class Inquiry(models.Model):
     title = models.CharField(max_length=200)
     content = models.TextField()
     status = models.CharField(max_length=20, choices=Status.choices, default=Status.NEW)
-    admin_reply = models.TextField(blank=True)
+    admin_reply = models.TextField(blank=True, default="")
     replied_at = models.DateTimeField(null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = "support_inquiry"
+        indexes = [
+            models.Index(fields=["user"], name="support_inquiry_user_id_idx"),
+            models.Index(fields=["status"], name="support_inquiry_status_idx"),
+            models.Index(fields=["-created_at"], name="support_inquiry_created_at_idx"),
+        ]
 
     def __str__(self) -> str:
         return f"[{self.get_status_display()}] {self.title}"
@@ -109,6 +136,7 @@ class InquiryAttachment(models.Model):
     """
     문의 첨부 파일.
     - original_name / content_type / size: 업로드 메타데이터 기록
+    - file: VARCHAR(500)로 저장 (db_schema.sql 기준)
     """
 
     objects: ClassVar[models.Manager] = models.Manager()
@@ -116,11 +144,15 @@ class InquiryAttachment(models.Model):
     inquiry = models.ForeignKey(
         Inquiry, related_name="attachments", on_delete=models.CASCADE
     )
-    file = models.FileField(upload_to="inquiries/%Y/%m/%d/")
+    file = models.FileField(upload_to="inquiries/%Y/%m/%d/", max_length=500)
     original_name = models.CharField(max_length=255)
-    content_type = models.CharField(max_length=100, blank=True)
+    content_type = models.CharField(max_length=100, blank=True, default="")
     size = models.PositiveIntegerField(default=0)
     uploaded_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        db_table = "support_inquiryattachment"
+        indexes = [models.Index(fields=["inquiry"], name="idx_inq_attach_inq_id")]
 
     def __str__(self) -> str:
         return self.original_name
@@ -151,8 +183,16 @@ class TermsPolicy(models.Model):
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
+        db_table = "support_termspolicy"
         unique_together = ("type", "version")
         ordering = ["type", "-version"]
+        indexes = [
+            models.Index(
+                fields=["type", "-version"],
+                name="idx_tp_type_ver",
+            ),
+            models.Index(fields=["is_current"], name="idx_tp_is_current"),
+        ]
 
     def __str__(self) -> str:
         return f"{self.get_type_display()} v{self.version}"

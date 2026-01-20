@@ -3,70 +3,45 @@ Users App URL Configuration
 """
 
 from django.urls import path
-from rest_framework_simplejwt.views import TokenRefreshView
-
-from .views import (
-    # Authentication
-    LoginView, SignupEmailSendView, SignupEmailVerifyView,
-    SignupView, LogoutView,
-    
-    # User Management
-    UserProfileView, UserDetailView, UserNotificationSettingsView,
-    
-    # Announcements
-    AnnouncementListView, AnnouncementDetailView,
-    MyAnnouncementsView, MyHostedAnnouncementsView,
-    
-    # Participants
-    ParticipantJoinView, ParticipantLeaveView, ParticipantListView,
-)
+from . import views
 
 app_name = 'users'
 
 urlpatterns = [
-    # ================================
-    # Authentication (인증)
-    # ================================
-    path('login/', LoginView.as_view(), name='login'),
-    path('logout/', LogoutView.as_view(), name='logout'),
-    path('token/refresh/', TokenRefreshView.as_view(), name='token_refresh'),
-    
-    # 회원가입 (3단계)
-    path('signup/email/', SignupEmailSendView.as_view(), name='signup_email_send'),
-    path('signup/email/verify/', SignupEmailVerifyView.as_view(), name='signup_email_verify'),
-    path('signup/', SignupView.as_view(), name='signup'),
-    
-    # ================================
-    # User Management (사용자 관리)
-    # ================================
-    
-    # 프로필 관리
-    path('profile/', UserProfileView.as_view(), name='user_profile'),  # 내 프로필 조회/수정
-    path('profile/<int:uid>/', UserDetailView.as_view(), name='user_detail'),  # 다른 사용자 프로필 조회
-    path('notification-settings/', UserNotificationSettingsView.as_view(), name='user-notification-settings'),
-    
-    # ================================
-    # Announcements (공지사항)
-    # ================================
-    
-    # 공지사항 목록/생성
-    path('announcements/', AnnouncementListView.as_view(), name='announcement_list'),
-    
-    # 공지사항 상세/수정/삭제
-    path('announcements/<int:announcement_id>/', AnnouncementDetailView.as_view(), name='announcement_detail'),
-    
-    # 내 공지사항
-    path('my/announcements/', MyAnnouncementsView.as_view(), name='my_announcements'),
-    path('my/announcements/hosted/', MyHostedAnnouncementsView.as_view(), name='my_hosted_announcements'),
-    
-    # ================================
-    # Participants (참가자)
-    # ================================
-    
-    # 참가 신청/취소
-    path('announcements/<int:announcement_id>/join/', ParticipantJoinView.as_view(), name='participant_join'),
-    path('announcements/<int:announcement_id>/leave/', ParticipantLeaveView.as_view(), name='participant_leave'),
-    
-    # 참가자 목록
-    path('announcements/<int:announcement_id>/participants/', ParticipantListView.as_view(), name='participant_list'),
+    # 기존(간단) 로그인/회원가입 테스트 엔드포인트
+    path("login/", views.LoginView.as_view(), name="login"),
+    path(
+        "signup/send-code/",
+        views.SignupEmailSendView.as_view(),
+        name="signup_send_code",
+    ),
+    path(
+        "signup/verify-code/",
+        views.SignupCodeVerifyView.as_view(),
+        name="signup_verify_code",
+    ),
+    path("signup/final/", views.SignupFinalView.as_view(), name="signup_final"),
+    # 비밀번호 재설정 관련 엔드포인트
+    path("password/request/", views.RequestCodeView.as_view(), name="password_request"),
+    path("password/verify/", views.VerifyCodeView.as_view(), name="password_verify"),
+    path("password/resend/", views.ResendCodeView.as_view(), name="password_resend"),
+    path(
+        "password/confirm/",
+        views.ConfirmPasswordView.as_view(),
+        name="password_confirm",
+    ),
+    # 회원가입/계정 관리
+    path("register/", views.RegisterView.as_view(), name="user_register"),
+    path("account/delete/", views.AccountDeleteView.as_view(), name="account_delete"),
+    # 로그아웃 및 사용자 설정
+    path("logout/", views.LogoutView.as_view(), name="logout"),
+    path("withdraw/", views.WithdrawView.as_view(), name="withdraw"),
+    path("settings/account/", views.UpdateAccountView.as_view(), name="update_account"),
+    path("settings/push/", views.UpdatePushSettingsView.as_view(), name="update_push"),
+    # 알림 설정
+    path(
+        "notification-settings/",
+        views.UserNotificationSettingsView.as_view(),
+        name="user-notification-settings",
+    ),
 ]

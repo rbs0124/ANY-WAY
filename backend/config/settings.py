@@ -35,21 +35,20 @@ ALLOWED_HOSTS = ['*']  # 개발 환경용 (프로덕션에서는 특정 도메�
 
 # 설치된 앱들
 INSTALLED_APPS = [
-    'django.contrib.admin',
-    'django.contrib.auth',
-    'django.contrib.contenttypes',
-    'django.contrib.sessions',
-    'django.contrib.messages',
-    'django.contrib.staticfiles',
-
-    'users',         # (필수 1) '설정' 기능 (settings 브랜치 거)
-    'notifications', # (필수 2) '우체통' 기능 (logic 브랜치 거)
-    'posts',         # (필수 3) '공고' 기능 (HEAD 브랜치 거)
-    
-    # Third-party apps
-    'rest_framework',
-    'corsheaders',
-    'rest_framework_simplejwt',
+    "django.contrib.admin",
+    "django.contrib.auth",
+    "django.contrib.contenttypes",
+    "django.contrib.sessions",
+    "django.contrib.messages",
+    "django.contrib.staticfiles",
+    # Django REST framework
+    "rest_framework",
+    "drf_spectacular",
+    "users",
+    "support",
+    "settlements",
+    "notifications",
+    "posts",
 ]
 
 # 미들웨어 설정
@@ -66,6 +65,10 @@ MIDDLEWARE = [
 
 ROOT_URLCONF = "config.urls"
 
+
+# --- 6. 템플릿 설정 ---
+
+# TEMPLATES: Django 템플릿(HTML 파일) 엔진에 대한 설정입니다.
 TEMPLATES = [
     {
         "BACKEND": "django.template.backends.django.DjangoTemplates",
@@ -88,11 +91,11 @@ WSGI_APPLICATION = "config.wsgi.application"
 DATABASES = {
     "default": {
         "ENGINE": "django.db.backends.postgresql",
-        "NAME": os.getenv("POSTGRES_DB"),
-        "USER": os.getenv("POSTGRES_USER"),
-        "PASSWORD": os.getenv("POSTGRES_PASSWORD"),
-        "HOST": os.getenv("POSTGRES_HOST", "localhost"),
-        "PORT": os.getenv("POSTGRES_PORT", "5432"),
+        "NAME": os.getenv("DB_NAME"),
+        "USER": os.getenv("DB_USER"),
+        "PASSWORD": os.getenv("DB_PASSWORD"),
+        "HOST": os.getenv("DB_HOST", "localhost"),
+        "PORT": os.getenv("DB_PORT", "5432"),
     }
 }
 
@@ -129,8 +132,12 @@ LANGUAGE_CODE = 'ko-kr'  # 한국어 설정
 
 TIME_ZONE = 'Asia/Seoul'  # 한국 시간대
 
+# USE_I18N: 국제화(다국어 번역) 기능을 사용할지 여부
 USE_I18N = True
 
+# USE_TZ: 시간대 인식(Timezone-aware) 날짜/시간을 사용할지 여부
+# True로 설정하면 Django가 DB에 시간을 UTC로 저장하고,
+# 화면에 표시할 때는 TIME_ZONE에 맞춰 변환해 줍니다. (권장)
 USE_TZ = True
 
 

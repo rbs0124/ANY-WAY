@@ -1,55 +1,51 @@
 from django.contrib import admin
-from .models import User, Announcement, Participant
+from django.contrib.auth.admin import UserAdmin as BaseUserAdmin
 
-# ================================
-# User Admin
-# ================================
+from .models import PasswordResetCode, User
+from posts.models import Announcement, Participant
 
 @admin.register(User)
-class UserAdmin(admin.ModelAdmin):
-    """사용자 관리자 페이지 설정"""
-    
-    # 목록 화면에 표시될 필드
-    list_display = ['uid', 'email', 'nickname', 'auth', 'bell_bool', 'created_at']
-    
-    # 검색 가능한 필드
-    search_fields = ['email', 'nickname']
-    
-    # 필터 옵션 (DB에 실제로 있는 필드만)
-    list_filter = ['auth', 'bell_bool', 'created_at']
-    
-    # 정렬 기준
-    ordering = ['-created_at']
-    
-    # 상세 페이지 필드 구성
+class UserAdmin(BaseUserAdmin):
+    """User 모델을 관리자 페이지에서 관리하기 위한 설정.
+
+    AbstractUser를 상속받은 커스텀 유저 모델이므로,
+    username 대신 email을 사용하도록 설정들을 덮어씁니다.
+    """
+
+    ordering = ("email",)
+    list_display = ("email", "nickname", "is_staff", "is_superuser")
+    list_filter = ("is_staff", "is_superuser", "is_active", "groups")
+    search_fields = ("email", "nickname")
+
+    # 사용자 수정 화면 구성
     fieldsets = (
-        ('기본 정보', {
-            'fields': ('email', 'nickname', 'password')
-        }),
-        ('계정 정보', {
-            'fields': ('auth', 'bell_bool', 'bank_account')
-        }),
-        ('날짜 정보', {
-            'fields': ('created_at',)
-        }),
+        (None, {"fields": ("email", "password")}),
+        ("Personal info", {"fields": ("nickname",)}),
+        (
+            "Permissions",
+            {
+                "fields": (
+                    "is_active",
+                    "is_staff",
+                    "is_superuser",
+                    "groups",
+                    "user_permissions",
+                )
+            },
+        ),
+        ("Important dates", {"fields": ("last_login", "date_joined")}),
     )
-    
-    # 새 유저 생성 시 필드
+
+    # 사용자 추가 화면 구성
     add_fieldsets = (
-        (None, {
-            'classes': ('wide',),
-            'fields': ('email', 'nickname', 'password', 'auth', 'bell_bool'),
-        }),
+        (
+            None,
+            {
+                "classes": ("wide",),
+                "fields": ("email", "nickname", "password"),
+            },
+        ),
     )
-    
-    # 읽기 전용 필드
-    readonly_fields = ['created_at']
-    
-    # 비밀번호 필드 처리
-    def save_model(self, request, obj, form, change):
-        if not change:  # 새로 생성하는 경우
-            obj.set_password(form.cleaned_data['password'])
-        super().save_model(request, obj, form, change)
 
 
 # ================================

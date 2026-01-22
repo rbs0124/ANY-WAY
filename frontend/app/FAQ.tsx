@@ -39,7 +39,7 @@ export default function NoticeScreen() {
 
     const backHandler = BackHandler.addEventListener(
       "hardwareBackPress",
-      backAction
+      backAction,
     );
 
     return () => backHandler.remove();
@@ -48,7 +48,7 @@ export default function NoticeScreen() {
   // JSX에서 제공된 데이터 리스트
   const noticeList = [
     "결제는 어떻게 하나요?",
-    "알람이 안 보여요.",
+    "알람을 받지 못했어요.",
     "카카오페이가 작동하지 않아요.",
     "5명 정산은 안 되나요?",
     "결제완료 확인이 바로 안 돼요.",

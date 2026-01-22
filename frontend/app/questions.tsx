@@ -6,35 +6,38 @@ import {
   TouchableOpacity,
   ScrollView,
   BackHandler,
-  Platform, // 이전 에러 해결을 위해 추가 확인
+  Platform,
+  ImageSourcePropType, // 이미지 타입 정의를 위해 추가
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
-import { SvgProps } from "react-native-svg";
 import { useRouter } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { Image } from "expo-image"; // expo-image 사용
 import BottomMenuBar from "@/components/BottomMenuBar";
 
-// === SVG 파일 임포트 (경로를 실제 위치에 맞게 수정해주세요) ===
-// 예: assets 폴더 안에 icons 폴더를 만들고 그 안에 svg 파일들을 넣은 경우
-import NoticeIcon from "../assets/icons/notice.svg";
-import FAQIcon from "../assets/icons/FAQ.svg";
+// PNG 파일 임포트
+import NoticeIcon from "../assets/icons/write.png";
+import FAQIcon from "../assets/icons/FAQ.png";
 
 // 고객센터 전용 리스트 아이템 컴포넌트
-// iconName 대신 SvgComponent를 props로 받도록 변경
 const SupportItem = ({
   title,
-  SvgComponent,
+  iconSource, // SvgComponent -> iconSource로 변경
   onPress,
 }: {
   title: string;
-  SvgComponent: React.FC<SvgProps>; // SVG 컴포넌트 타입 정의
+  iconSource: ImageSourcePropType; // PNG 이미지 타입
   onPress?: () => void;
 }) => (
   <TouchableOpacity style={styles.itemContainer} onPress={onPress}>
     <View style={styles.leftSection}>
       <View style={styles.iconWrapper}>
-        {/* 전달받은 SVG 컴포넌트를 렌더링 (크기 조절 가능) */}
-        <SvgComponent width={24} height={24} color="#152980" />
+        {/* SVG 대신 Image 컴포넌트 사용 */}
+        <Image
+          source={iconSource}
+          style={{ width: 30, height: 30 }}
+          contentFit="contain"
+        />
       </View>
       <Text style={styles.itemText}>{title}</Text>
     </View>
@@ -53,7 +56,7 @@ export default function CustomerSupportScreen() {
 
     const backHandler = BackHandler.addEventListener(
       "hardwareBackPress",
-      backAction
+      backAction,
     );
 
     return () => backHandler.remove();
@@ -79,15 +82,15 @@ export default function CustomerSupportScreen() {
           contentContainerStyle={styles.scrollContent}
           showsVerticalScrollIndicator={false}
         >
-          {/* 각 아이템에 맞는 SVG 컴포넌트를 전달 */}
+          {/* iconSource 속성에 PNG 이미지 전달 */}
           <SupportItem
             title="문의사항 작성"
-            SvgComponent={NoticeIcon}
+            iconSource={NoticeIcon}
             onPress={() => router.push("/write_question")}
           />
           <SupportItem
             title="자주 묻는 질문 (FAQ)"
-            SvgComponent={FAQIcon}
+            iconSource={FAQIcon}
             onPress={() => router.push("/FAQ")}
           />
         </ScrollView>
@@ -118,7 +121,6 @@ const styles = StyleSheet.create({
     color: "white",
     fontSize: 20,
     fontWeight: "700",
-    // Platform 에러 방지를 위해 import 확인 필요
     fontFamily: Platform.OS === "ios" ? "Inter" : "sans-serif",
   },
   contentWrapper: {
@@ -161,7 +163,6 @@ const styles = StyleSheet.create({
   iconWrapper: {
     width: 36,
     height: 36,
-    // backgroundColor: '#E8EAF6', // SVG 자체에 배경이 없다면 이 줄을 주석 해제하여 배경색을 넣어줄 수 있습니다.
     borderRadius: 10,
     justifyContent: "center",
     alignItems: "center",

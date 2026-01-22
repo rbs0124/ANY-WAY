@@ -28,15 +28,7 @@ SECRET_KEY = os.getenv("SECRET_KEY")
 # 디버그 모드(운영 시 False로 설정)
 DEBUG = True
 
-# 개발 환경에서 에뮬레이터/기기에서 접근할 수 있도록 DEBUG일 때는 와일드카드 허용합니다.
-# 주의: 운영 환경에서는 절대 '*' 를 사용하지 말고 정확한 호스트만 설정하세요.
-ALLOWED_HOSTS = (
-    ["*"]
-    if DEBUG
-    else os.getenv("DJANGO_ALLOWED_HOSTS", "").split(",")
-    if os.getenv("DJANGO_ALLOWED_HOSTS")
-    else []
-)
+ALLOWED_HOSTS = ["*"]  # 개발 환경용 (프로덕션에서는 특정 도메인으로 제한 필요)
 
 
 # 설치된 앱들
@@ -50,6 +42,8 @@ INSTALLED_APPS = [
     # Django REST framework
     "rest_framework",
     "drf_spectacular",
+    "corsheaders",
+    "rest_framework_simplejwt",
     "users",
     "support",
     "settlements",
@@ -61,6 +55,7 @@ INSTALLED_APPS = [
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
+    "corsheaders.middleware.CorsMiddleware",  # CORS 설정 (React Native와 통신)
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
     "django.contrib.auth.middleware.AuthenticationMiddleware",
@@ -104,6 +99,14 @@ DATABASES = {
     }
 }
 
+# SQLite (백업용 - 필요시 주석 해제)
+# DATABASES = {
+#     'default': {
+#         'ENGINE': 'django.db.backends.sqlite3',
+#         'NAME': BASE_DIR / 'db.sqlite3',
+#     }
+# }
+
 
 # 비밀번호 검증 설정(기본 제공 검증기들)
 AUTH_PASSWORD_VALIDATORS = [
@@ -125,7 +128,9 @@ AUTH_PASSWORD_VALIDATORS = [
 # 국제화 설정
 LANGUAGE_CODE = "en-us"
 
-TIME_ZONE = "UTC"
+LANGUAGE_CODE = "ko-kr"  # 한국어 설정
+
+TIME_ZONE = "Asia/Seoul"  # 한국 시간대
 
 # USE_I18N: 국제화(다국어 번역) 기능을 사용할지 여부
 USE_I18N = True
@@ -171,42 +176,37 @@ GMAIL_SCOPES = [
     if s.strip()
 ]
 
-
-# Django REST framework 기본 설정 (개발용 간단 설정)
-REST_FRAMEWORK = {
-    "DEFAULT_RENDERER_CLASSES": ("rest_framework.renderers.JSONRenderer",),
-    "DEFAULT_PARSER_CLASSES": ("rest_framework.parsers.JSONParser",),
-    # 기본 인증 클래스에 JWT 추가(추후 토큰 기반 인증 활성화)
-    "DEFAULT_AUTHENTICATION_CLASSES": (
-        "rest_framework_simplejwt.authentication.JWTAuthentication",
-    ),
-    # 쓰로틀 설정: 로그인 시도와 같은 민감 엔드포인트에 별도 rate를 적용
-    "DEFAULT_THROTTLE_CLASSES": (
-        "rest_framework.throttling.AnonRateThrottle",
-        "rest_framework.throttling.UserRateThrottle",
-    ),
-    "DEFAULT_THROTTLE_RATES": {
-        "anon": "100/day",
-        "user": "1000/day",
-        # 'login' scope은 users.throttles.LoginRateThrottle에서 사용됩니다.
-        "login": "5/min",
-    },
-    # Pagination 기본 설정
-    "DEFAULT_PAGINATION_CLASS": "rest_framework.pagination.PageNumberPagination",
-    "PAGE_SIZE": 20,
-    "DEFAULT_SCHEMA_CLASS": "drf_spectacular.openapi.AutoSchema",
-}
-
-
-# djangorestframework-simplejwt 기본 설정 (토큰 만료 등)
-SIMPLE_JWT = {
-    "ACCESS_TOKEN_LIFETIME": timedelta(minutes=60),
-    "REFRESH_TOKEN_LIFETIME": timedelta(days=1),
-    "ROTATE_REFRESH_TOKENS": False,
-}
-
-# 기본 자동 생성되는 PK 필드 타입
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
-# backend/config/settings.py: 커스텀 유저 모델 지정
-AUTH_USER_MODEL = "users.User"
+# Custom User Model
+AUTH_USER_MODEL = "users.User"  # 'users' 앱의 'User' 클래스를 기본 유저 모델로 사용
+
+# Django REST Framework 설정
+REST_FRAMEWORK = {
+    "DEFAULT_AUTHENTICATION_CLASSES": [
+        "rest_framework_simplejwt.authentication.JWTAuthentication",
+    ],
+    "DEFAULT_PERMISSION_CLASSES": [
+        "rest_framework.permissions.IsAuthenticated",
+    ],
+    "DEFAULT_RENDERER_CLASSES": [
+        "rest_framework.renderers.JSONRenderer",
+    ],
+}
+
+# CORS 설정 (React Native와 통신)
+CORS_ALLOWED_ORIGINS = [
+    "http://localhost:3000",
+    "http://127.0.0.1:3000",
+    "http://localhost:8081",  # Expo 기본 포트
+]
+CORS_ALLOW_CREDENTIALS = True
+
+# JWT 설정
+SIMPLE_JWT = {
+    "ACCESS_TOKEN_LIFETIME": timedelta(hours=1),
+    "REFRESH_TOKEN_LIFETIME": timedelta(days=7),
+    "ROTATE_REFRESH_TOKENS": True,
+    "BLACKLIST_AFTER_ROTATION": True,
+    "USER_ID_FIELD": "email",
+}

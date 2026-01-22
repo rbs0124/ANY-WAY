@@ -6,13 +6,16 @@ import {
   TouchableOpacity,
   ScrollView,
   BackHandler,
+  Platform,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
 import BottomMenuBar from "@/components/BottomMenuBar";
 
-// 공지사항 아이템 컴포넌트 (SettlementScreen의 SettingItem 스타일 계승)
+// [추가] 데이터 임포트
+import { FAQ_DATA } from "@/constants/FAQData";
+
 const NoticeItem = ({
   title,
   onPress,
@@ -28,7 +31,7 @@ const NoticeItem = ({
   </TouchableOpacity>
 );
 
-export default function NoticeScreen() {
+export default function FAQScreen() {
   const router = useRouter();
 
   useEffect(() => {
@@ -45,21 +48,13 @@ export default function NoticeScreen() {
     return () => backHandler.remove();
   }, []);
 
-  // JSX에서 제공된 데이터 리스트
-  const noticeList = [
-    "결제는 어떻게 하나요?",
-    "알람을 받지 못했어요.",
-    "카카오페이가 작동하지 않아요.",
-    "5명 정산은 안 되나요?",
-    "결제완료 확인이 바로 안 돼요.",
-  ];
-
   return (
     <SafeAreaView style={styles.container}>
       <View style={styles.header}>
         <TouchableOpacity
           style={styles.backButton}
           onPress={() => router.push("/questions")}
+          hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
         >
           <Ionicons name="chevron-back" size={26} color="white" />
         </TouchableOpacity>
@@ -72,13 +67,20 @@ export default function NoticeScreen() {
           contentContainerStyle={styles.scrollContent}
           showsVerticalScrollIndicator={false}
         >
-          {noticeList.map((title, index) => (
+          {/* [수정] FAQ_DATA를 매핑하여 렌더링 */}
+          {FAQ_DATA.map((item) => (
             <NoticeItem
-              key={index}
-              title={title}
+              key={item.id}
+              title={item.question}
               onPress={() => {
-                // 백엔드 연동 시: 상세 페이지로 이동하며 ID 전달
-                console.log(`${title} 클릭됨`);
+                // 상세 화면으로 데이터 전달 (간단히 쿼리 파라미터 사용)
+                router.push({
+                  pathname: "/faq_detail",
+                  params: {
+                    question: item.question,
+                    answer: item.answer,
+                  },
+                });
               }}
             />
           ))}
@@ -92,7 +94,7 @@ export default function NoticeScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    paddingTop: "10%",
+    paddingTop: Platform.OS === "android" ? "10%" : 0,
     backgroundColor: "#152980",
   },
   header: {
@@ -122,7 +124,7 @@ const styles = StyleSheet.create({
   scrollContent: {
     paddingHorizontal: 22,
     paddingTop: 40,
-    paddingBottom: 40,
+    paddingBottom: 100, // 하단 바 가림 방지
   },
   itemContainer: {
     width: "100%",
@@ -148,7 +150,7 @@ const styles = StyleSheet.create({
     fontSize: 14,
     fontWeight: "700",
     color: "black",
-    flex: 1, // 텍스트가 길어질 경우 대비
+    flex: 1,
     marginRight: 10,
   },
 });

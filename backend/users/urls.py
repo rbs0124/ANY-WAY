@@ -1,28 +1,38 @@
-from django.urls import path
+from django.urls import include, path
+from rest_framework_simplejwt.views import TokenRefreshView
 
 from . import views
 
-"""
-users.urls
-----------------
-통합된 users 앱의 API 라우트입니다.
-"""
+app_name = "users"
 
 urlpatterns = [
-    # 기존(간단) 로그인/회원가입 테스트 엔드포인트
+    # Auth
     path("login/", views.LoginView.as_view(), name="login"),
+    path("logout/", views.LogoutView.as_view(), name="logout"),
+    path("token/refresh/", TokenRefreshView.as_view(), name="token_refresh"),
+    # Signup (Frontend flow)
     path(
-        "signup/send-code/",
-        views.SignupEmailSendView.as_view(),
-        name="signup_send_code",
+        "signup/email/", views.SignupEmailSendView.as_view(), name="signup_email_send"
     ),
     path(
-        "signup/verify-code/",
-        views.SignupCodeVerifyView.as_view(),
-        name="signup_verify_code",
+        "signup/email/verify/",
+        views.SignupEmailVerifyView.as_view(),
+        name="signup_email_verify",
     ),
-    path("signup/final/", views.SignupFinalView.as_view(), name="signup_final"),
-    # 비밀번호 재설정 관련 엔드포인트
+    path("signup/", views.SignupView.as_view(), name="signup"),
+    # HEAD aliases (for backward compat if needed)
+    path("signup/send-code/", views.SignupEmailSendView.as_view()),
+    path("signup/verify-code/", views.SignupEmailVerifyView.as_view()),
+    path("signup/final/", views.SignupView.as_view()),
+    # User Management
+    path("profile/", views.UserProfileView.as_view(), name="user_profile"),
+    path("profile/<int:uid>/", views.UserDetailView.as_view(), name="user_detail"),
+    path(
+        "notification-settings/",
+        views.UserNotificationSettingsView.as_view(),
+        name="user-notification-settings",
+    ),
+    # Password Reset
     path("password/request/", views.RequestCodeView.as_view(), name="password_request"),
     path("password/verify/", views.VerifyCodeView.as_view(), name="password_verify"),
     path("password/resend/", views.ResendCodeView.as_view(), name="password_resend"),
@@ -31,18 +41,19 @@ urlpatterns = [
         views.ConfirmPasswordView.as_view(),
         name="password_confirm",
     ),
-    # 회원가입/계정 관리
     path("register/", views.RegisterView.as_view(), name="user_register"),
     path("account/delete/", views.AccountDeleteView.as_view(), name="account_delete"),
-    # 로그아웃 및 사용자 설정
-    path("logout/", views.LogoutView.as_view(), name="logout"),
     path("withdraw/", views.WithdrawView.as_view(), name="withdraw"),
     path("settings/account/", views.UpdateAccountView.as_view(), name="update_account"),
     path("settings/push/", views.UpdatePushSettingsView.as_view(), name="update_push"),
-    # 알림 설정
+    # Announcements (Mapped to Posts app)
+    # /api/users/announcements/ -> Posts list
+    # /api/users/announcements/<id>/ -> Post detail
+    path("announcements/", include("posts.urls")),
+    # My Announcements
     path(
-        "notification-settings/",
-        views.UserNotificationSettingsView.as_view(),
-        name="user-notification-settings",
+        "my/announcements/",
+        views.MyAnnouncementsView.as_view(),
+        name="my_announcements",
     ),
 ]

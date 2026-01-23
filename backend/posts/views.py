@@ -3,17 +3,19 @@ from django.db import transaction
 from rest_framework import generics, status
 from rest_framework.permissions import AllowAny  # (임시) 로그인용
 from rest_framework.response import Response
+from rest_framework import serializers
 
 from notifications.models import Notification
 from users.models import UserNotificationSettings
 
-from .models import Participant, Post, Settlement, SettlementParticipant
+from .models import Participant, Post
+from settlements.models import Settlement, SettlementParticipant
 from .serializers import (
     ParticipantSerializer,
     PostCreateSerializer,
     PostListSerializer,
-    SettlementRequestSerializer,
 )
+from settlements.serializers import SettlementRequestSerializer
 
 
 # (임시) '1번 유저(admin)' 강제 소환

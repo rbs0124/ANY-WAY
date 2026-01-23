@@ -219,20 +219,28 @@ class SignupFinalView(APIView):
 
         # 실제 DB에 사용자 생성
         try:
+            # 1. 문서에 있는 필수 정보 가져오기
+            student_id = request.data.get("student_id")
+            bank_name = request.data.get("bank_name")
+            account_number = request.data.get("account_number")
+
             user = User.objects.create_user(
                 email=email,
                 password=password,
+                student_id=student_id,
+                bank_name=bank_name,
+                account_number = account_number
             )
             # 인증 세션 삭제
-            request.session.pop(f"signup_verified_{email}", None)
-            return Response(
-                {
-                    "message": "회원가입이 완료되었습니다.",
-                    "email": user.email,
-                    "nickname": user.nickname,
-                },
-                status=status.HTTP_201_CREATED,
-            )
+            #request.session.pop(f"signup_verified_{email}", None)
+            #return Response(
+            #    {
+            #        "message": "회원가입이 완료되었습니다.",
+            #        "email": user.email,
+            #        "nickname": user.nickname,
+            #    },
+            #    status=status.HTTP_201_CREATED,
+            #)
         except Exception as e:
             return Response(
                 {"error": f"회원가입 중 오류가 발생했습니다: {str(e)}"},

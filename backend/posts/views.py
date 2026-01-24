@@ -1,4 +1,3 @@
-from django.contrib.auth import get_user_model
 from django.db import transaction
 from django.utils import timezone
 from django_filters.rest_framework import DjangoFilterBackend
@@ -20,10 +19,6 @@ from posts.serializers import (
     PostSerializer,
     SettlementRequestSerializer,
 )
-from users.models import UserNotificationSettings
-
-User = get_user_model()
-
 
 # =========================================================
 # 1. 공고 CRUD

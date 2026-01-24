@@ -1,13 +1,5 @@
 from django.contrib import admin
-
-from .models import (
-    ChatRoom,
-    Participant,
-    Post,
-    PostSettlement,
-    PostSettlementParticipant,
-)
-
+from .models import Post, Participant, ChatRoom
 
 @admin.register(Post)
 class PostAdmin(admin.ModelAdmin):
@@ -27,5 +19,5 @@ class PostAdmin(admin.ModelAdmin):
 
 admin.site.register(Participant)
 admin.site.register(ChatRoom)
-admin.site.register(PostSettlement)
-admin.site.register(PostSettlementParticipant)
+#admin.site.register(Settlement)
+#admin.site.register(SettlementParticipant)

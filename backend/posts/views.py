@@ -6,25 +6,22 @@ from rest_framework import generics, permissions, serializers, status
 from rest_framework.response import Response
 
 from notifications.models import Notification
+from users.models import UserNotificationSettings
+
 from posts.filters import PostFilter
 from posts.models import (
     ChatRoom,
     Participant,
+    Post,
     PostSettlement,
     PostSettlementParticipant,
-    Post,
 )
-from posts.permissions import IsAuthorOrReadOnly
 from posts.serializers import (
-    ParticipantSerializer,
     AutoChatroomPostCreateSerializer,
-    PostListSerializer,
+    ParticipantSerializer,
     PostSerializer,
     SettlementRequestSerializer,
 )
-from users.models import UserNotificationSettings
-
-User = get_user_model()
 
 
 # =========================================================
@@ -35,13 +32,15 @@ User = get_user_model()
 # --- 1-1. 공고 목록 조회 (List) ---
 class PostListView(generics.ListAPIView):
     # serializer_class = PostListSerializer # Simple list
-    serializer_class = PostSerializer # Use detailed one or simple one? Let's use detailed as per Complex code
+    serializer_class = PostSerializer  # Use detailed one or simple one? Let's use detailed as per Complex code
     filter_backends = [DjangoFilterBackend]
     filterset_class = PostFilter
 
     def get_queryset(self):
         # 모집 중 + 미래 시간인 것만 조회
-        return Post.objects.filter(departure_time__gte=timezone.now()).order_by("departure_time")
+        return Post.objects.filter(departure_time__gte=timezone.now()).order_by(
+            "departure_time"
+        )
 
     def list(self, request, *args, **kwargs):
         queryset_filtered = self.filter_queryset(self.get_queryset())
@@ -66,7 +65,7 @@ class PostListView(generics.ListAPIView):
 # --- 1-2. 공고 등록 (Create) ---
 class PostCreateView(generics.CreateAPIView):
     queryset = Post.objects.all()
-    serializer_class = AutoChatroomPostCreateSerializer # Updated
+    serializer_class = AutoChatroomPostCreateSerializer  # Updated
     permission_classes = [permissions.IsAuthenticated]
 
     @transaction.atomic
@@ -103,13 +102,13 @@ class PostCreateView(generics.CreateAPIView):
 class PostDetailUpdateDeleteView(generics.RetrieveUpdateDestroyAPIView):
     queryset = Post.objects.all()
     # permission_classes = [permissions.IsAuthenticated, IsAuthorOrReadOnly]
-    permission_classes = [permissions.IsAuthenticated] # Simplify for now
+    permission_classes = [permissions.IsAuthenticated]  # Simplify for now
     lookup_field = "pk"
 
     def get_serializer_class(self):
         if self.request.method == "GET":
             return PostSerializer
-        return AutoChatroomPostCreateSerializer # Updated
+        return AutoChatroomPostCreateSerializer  # Updated
 
     def update(self, request, *args, **kwargs):
         response = super().update(request, *args, **kwargs)
@@ -138,6 +137,9 @@ class PostDetailUpdateDeleteView(generics.RetrieveUpdateDestroyAPIView):
 
 # --- 2-1. 공고 참여 (Join) ---
 class PostJoinView(generics.CreateAPIView):
+    # serializer_class = ParticipantSerializer
+    # permission_classes = [permissions.IsAuthenticated]
+    # Re-using HEAD implementations
     serializer_class = ParticipantSerializer
     permission_classes = [permissions.IsAuthenticated]
 
@@ -176,8 +178,8 @@ class PostJoinView(generics.CreateAPIView):
         try:
             user_nick = user.nickname
         except:
-            user_nick = user.email.split('@')[0]
-            
+            user_nick = user.email.split("@")[0]
+
         message = f"[{user_nick}]님이 합류했습니다. ({current_members}/{post.max_participants})"
 
         for member in members_to_notify:
@@ -225,8 +227,8 @@ class PostLeaveView(generics.CreateAPIView):
         try:
             user_nick = user.nickname
         except:
-            user_nick = user.email.split('@')[0]
-            
+            user_nick = user.email.split("@")[0]
+
         message = f"[{user_nick}]님이 퇴장했습니다. ({current_members}/{post.max_participants})"
 
         for member in members_to_notify:

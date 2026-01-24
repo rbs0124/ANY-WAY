@@ -60,32 +60,21 @@ class LoginView(APIView):
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
-        if not _is_valid_school_email(email):
+        if not email.endswith(SCHOOL_DOMAIN):
             return Response(
                 {"error": f"학교 이메일({SCHOOL_DOMAIN})을 입력해주세요."},
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
-        # 실제 DB에서 사용자 조회 및 인증
-        try:
-            user = User.objects.get(email__iexact=email)
-            if user.check_password(password) and user.is_active:
-                # 로그인 성공 - JWT 토큰 발급을 위해 EmailTokenObtainPairView 사용 권장
-                # 또는 여기서 직접 토큰을 생성할 수 있음
-                return Response(
-                    {"message": "로그인 성공", "email": user.email},
-                    status=status.HTTP_200_OK,
-                )
-            else:
-                return Response(
-                    {"error": "아이디/비밀번호가 올바르지 않습니다."},
-                    status=status.HTTP_401_UNAUTHORIZED,
-                )
-        except User.DoesNotExist:
+        # DB 미연결 개발용 임시 인증
+        if email == "admin@gs.anyang.ac.kr" and password == "1234":
             return Response(
-                {"error": "아이디/비밀번호가 올바르지 않습니다."},
-                status=status.HTTP_401_UNAUTHORIZED,
+                {"message": "로그인 성공(테스트)"}, status=status.HTTP_200_OK
             )
+        return Response(
+            {"error": "아이디/비밀번호가 올바르지 않습니다.(테스트임)"},
+            status=status.HTTP_401_UNAUTHORIZED,
+        )
 
 
 class SignupEmailSendView(APIView):
@@ -95,33 +84,26 @@ class SignupEmailSendView(APIView):
             return Response(
                 {"error": "이메일을 입력해주세요."}, status=status.HTTP_400_BAD_REQUEST
             )
-        if not _is_valid_school_email(email):
+        if not email.endswith(SCHOOL_DOMAIN):
             return Response(
                 {"error": f"학교 이메일({SCHOOL_DOMAIN})을 입력해주세요."},
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
-        # 이메일 중복 확인
-        if User.objects.filter(email__iexact=email).exists():
+        if email == "admin@gs.anyang.ac.kr":
             return Response(
-                {"error": "이미 가입된 이메일입니다."},
+                {"error": "이미 가입된 이메일입니다. (테스트)"},
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
-        # 인증코드 생성 및 세션에 저장
         auth_code = get_random_string(length=6, allowed_chars="0123456789")
-        request.session[f"signup_code_{email}"] = auth_code
-        request.session[f"signup_code_time_{email}"] = timezone.now().timestamp()
-        request.session.set_expiry(300)  # 5분 만료
-
-        # 이메일 발송 (실제 구현 시)
-        print("--이메일 발송--")
+        print("--임시 이메일 발송--")
         print(f"To: {email}")
         print(f"Auth Code: {auth_code}")
         print("----------------------------")
 
         return Response(
-            {"message": "인증코드가 발송되었습니다."},
+            {"message": "인증코드가 발송되었습니다. (테스트)"},
             status=status.HTTP_200_OK,
         )
 
@@ -136,46 +118,13 @@ class SignupCodeVerifyView(APIView):
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
-        if not _is_valid_school_email(email):
+        if auth_code == "123456":
             return Response(
-                {"error": f"학교 이메일({SCHOOL_DOMAIN})을 입력해주세요."},
-                status=status.HTTP_400_BAD_REQUEST,
+                {"message": "인증에 성공했습니다. (테스트)"}, status=status.HTTP_200_OK
             )
-
-        # 세션에서 인증코드 확인
-        stored_code = request.session.get(f"signup_code_{email}")
-        code_time = request.session.get(f"signup_code_time_{email}")
-
-        if not stored_code or not code_time:
-            return Response(
-                {"error": "인증코드가 만료되었거나 존재하지 않습니다."},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
-
-        # 만료 시간 확인 (5분)
-        if timezone.now().timestamp() - code_time > 300:
-            # 만료된 코드 삭제
-            request.session.pop(f"signup_code_{email}", None)
-            request.session.pop(f"signup_code_time_{email}", None)
-            return Response(
-                {"error": "인증코드가 만료되었습니다."},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
-
-        # 인증코드 검증
-        if stored_code != auth_code:
-            return Response(
-                {"error": "인증코드가 올바르지 않습니다."},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
-
-        # 인증 성공 - 세션에 인증 완료 표시
-        request.session[f"signup_verified_{email}"] = True
-        request.session.pop(f"signup_code_{email}", None)
-        request.session.pop(f"signup_code_time_{email}", None)
-
         return Response(
-            {"message": "인증에 성공했습니다."}, status=status.HTTP_200_OK
+            {"error": "인증코드가 올바르지 않거나 만료되었습니다. (테스트)"},
+            status=status.HTTP_400_BAD_REQUEST,
         )
 
 
@@ -193,57 +142,21 @@ class SignupFinalView(APIView):
                 {"error": "비밀번호는 4~12자리로 설정해주세요."},
                 status=status.HTTP_400_BAD_REQUEST,
             )
-        
-        # 학교 이메일 검증
-        if not _is_valid_school_email(email):
-            return Response(
-                {"error": f"학교 이메일({SCHOOL_DOMAIN})을 입력해주세요."},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
 
-        # 이메일 인증 완료 확인
-        if not request.session.get(f"signup_verified_{email}"):
-            return Response(
-                {"error": "이메일 인증을 먼저 완료해주세요."},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
+        print("--- [임시] 계정 생성 시도 (DB 연결 없음) ---")
+        print(f"Email: {email}")
+        print(f"Password: {password}")
+        print(f"Nickname: {email.split('@')[0]}")
+        print("----------------------------------------")
 
-        # 이메일 중복 확인
-        if User.objects.filter(email__iexact=email).exists():
-            return Response(
-                {"error": "이미 가입된 이메일입니다."},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
-
-        # 실제 DB에 사용자 생성
-        try:
-            # 1. 문서에 있는 필수 정보 가져오기
-            student_id = request.data.get("student_id")
-            bank_name = request.data.get("bank_name")
-            account_number = request.data.get("account_number")
-
-            user = User.objects.create_user(
-                email=email,
-                password=password,
-                student_id=student_id,
-                bank_name=bank_name,
-                account_number = account_number
-            )
-            # 인증 세션 삭제
-            #request.session.pop(f"signup_verified_{email}", None)
-            #return Response(
-            #    {
-            #        "message": "회원가입이 완료되었습니다.",
-            #        "email": user.email,
-            #        "nickname": user.nickname,
-            #    },
-            #    status=status.HTTP_201_CREATED,
-            #)
-        except Exception as e:
-            return Response(
-                {"error": f"회원가입 중 오류가 발생했습니다: {str(e)}"},
-                status=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            )
+        return Response(
+            {
+                "message": "회원가입 성공! (테스트)",
+                "email": email,
+                "nickname": email.split("@")[0],
+            },
+            status=status.HTTP_201_CREATED,
+        )
 
 
 # --- 기능브랜치: 비밀번호 재설정 및 계정 관련 고급 뷰 ------------------------

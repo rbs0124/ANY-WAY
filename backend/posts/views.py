@@ -4,19 +4,27 @@ from django.utils import timezone
 from django_filters.rest_framework import DjangoFilterBackend
 from rest_framework import generics, permissions, serializers, status
 from rest_framework.response import Response
-from rest_framework import serializers
 
 from notifications.models import Notification
-from users.models import UserNotificationSettings
-
-from .models import Participant, Post
-from settlements.models import Settlement, SettlementParticipant
-from .serializers import (
+from posts.filters import PostFilter
+from posts.models import (
+    ChatRoom,
+    Participant,
+    PostSettlement,
+    PostSettlementParticipant,
+    Post,
+)
+from posts.permissions import IsAuthorOrReadOnly
+from posts.serializers import (
     ParticipantSerializer,
     AutoChatroomPostCreateSerializer,
     PostListSerializer,
+    PostSerializer,
+    SettlementRequestSerializer,
 )
-from settlements.serializers import SettlementRequestSerializer
+from users.models import UserNotificationSettings
+
+User = get_user_model()
 
 
 # =========================================================

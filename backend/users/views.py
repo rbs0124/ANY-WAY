@@ -9,6 +9,9 @@ from rest_framework import generics, permissions, status, views
 from rest_framework.response import Response
 from rest_framework_simplejwt.views import TokenObtainPairView
 
+from posts.models import Post
+from posts.serializers import PostListSerializer
+
 from .models import PasswordResetCode, UserNotificationSettings
 from .serializers import (
     EmailSerializer,
@@ -196,3 +199,11 @@ class WithdrawView(AccountDeleteView):
 SignupCodeVerifyView = SignupEmailVerifyView
 SignupFinalView = SignupView
 RegisterView = SignupView
+
+
+class MyAnnouncementsView(generics.ListAPIView):
+    permission_classes = [permissions.IsAuthenticated]
+    serializer_class = PostListSerializer
+
+    def get_queryset(self):
+        return Post.objects.filter(author=self.request.user)

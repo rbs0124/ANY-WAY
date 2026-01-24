@@ -1,8 +1,10 @@
+from django.contrib.auth import get_user_model
 from django.db import transaction
 from django.utils import timezone
 from django_filters.rest_framework import DjangoFilterBackend
 from rest_framework import generics, permissions, serializers, status
 from rest_framework.response import Response
+from rest_framework import serializers
 
 from notifications.models import Notification
 from posts.filters import PostFilter
@@ -19,6 +21,7 @@ from posts.serializers import (
     PostSerializer,
     SettlementRequestSerializer,
 )
+
 
 # =========================================================
 # 1. 공고 CRUD
@@ -283,27 +286,49 @@ class PostRequestPaymentView(generics.CreateAPIView):
         settlement = PostSettlement.objects.create(
             post=post, total_amount=total_amount, amount_per_person=amount_per_person
         )
+        
+        # Create settlement participants
+        for participant in post.participants.all():
+            PostSettlementParticipant.objects.create(
+                settlement=settlement,
+                user=participant.user,
+                has_paid=False
+            )
+        
+        return Response(
+            {"message": "정산 요청이 완료되었습니다."},
+            status=status.HTTP_201_CREATED
+        )
 
-        participants = post.participants.all()
-        message = f"정산 요청: 1인당 {amount_per_person}원 입금 부탁드립니다."
+# --- 2-4. 정산 완료 (Payment Complete) ---
+class PostPaymentCompleteView(generics.CreateAPIView):
+    permission_classes = [permissions.IsAuthenticated]
 
-        for p in participants:
-            PostSettlementParticipant.objects.create(settlement=settlement, user=p.user)
-            if p.user != user:
-                settings, _ = UserNotificationSettings.objects.get_or_create(
-                    user=p.user
-                )
-                if settings.allow_payment:
-                    Notification.objects.create(
-                        user=p.user,
-                        message=message,
-                        notification_type="payment",
-                        target_id=post.chatroom.id if post.chatroom else None,
-                    )
+    def create(self, request, *args, **kwargs):
+        user = request.user
+        settlement_id = self.kwargs.get("pk")
+        
+        try:
+            settlement = PostSettlement.objects.get(id=settlement_id)
+        except PostSettlement.DoesNotExist:
+             return Response(
+                {"error": "정산 정보를 찾을 수 없습니다."},
+                status=status.HTTP_404_NOT_FOUND
+            )
+
+        try:
+            participant = PostSettlementParticipant.objects.get(settlement=settlement, user=user)
+        except PostSettlementParticipant.DoesNotExist:
+             return Response(
+                {"error": "참여자가 아닙니다."},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+            
+        participant.has_paid = True
+        participant.paid_at = timezone.now()
+        participant.save()
 
         return Response(
-            {
-                "message": f"총 {total_amount}원 (1인당 {amount_per_person}원) 정산 요청 완료!"
-            },
-            status=status.HTTP_201_CREATED,
+            {"message": "송금 확인되었습니다."},
+            status=status.HTTP_200_OK
         )

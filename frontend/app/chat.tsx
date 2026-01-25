@@ -2,7 +2,6 @@ import React, { useEffect, useRef, useState } from 'react';
 import {
     Alert,
     Animated,
-    Dimensions,
     FlatList,
     Image,
     Keyboard,
@@ -19,6 +18,7 @@ import {
     UIManager,
     View,
     ActivityIndicator,
+    useWindowDimensions,
     Pressable,
 } from 'react-native';
 
@@ -38,8 +38,6 @@ import CardIcon from '@/components/Credit_card';
 if (Platform.OS === 'android' && UIManager.setLayoutAnimationEnabledExperimental) {
     UIManager.setLayoutAnimationEnabledExperimental(true);
 }
-
-const { width, height } = Dimensions.get('window');
 
 // ★ 내 학번 상수 (나중에 로그인 정보에서 가져와야 함)
 const MY_STUDENT_ID = "2024E7209";
@@ -83,7 +81,8 @@ const AnimatedModal = ({
     children: React.ReactNode;
     closeOnBackdrop?: boolean; //선택적 drop
 }) => {
-    const fadeAnim = useRef(new Animated.Value(0)).current; 
+    const { width, height } = useWindowDimensions();// 화면 크기 실시간으로 가져오기
+    const fadeAnim = useRef(new Animated.Value(0)).current;
 
     useEffect(() => {
         if (visible) {
@@ -99,7 +98,7 @@ const AnimatedModal = ({
         <Modal transparent visible={visible} onRequestClose={onClose} animationType="none">
             {/* 배경 클릭용 Pressable (width, height 강제 적용됨) */}
             <Pressable 
-                style={styles.modalOverlay} 
+                style={[styles.modalOverlay, { width, height }]} // 실시간 크기 주입
                 onPress={closeOnBackdrop ? onClose : undefined} 
             >
                 {/* 내용 클릭 시 닫기 방지용 Pressable */}
@@ -173,6 +172,8 @@ export default function ChatScreen() {
     // [State] 상태 관리
     // ------------------------------------------------
     
+    const { width } = useWindowDimensions();
+
     // UI Refs (스크롤, 리스트, 애니메이션)
     const flatListRef = useRef<FlatList>(null);
     const slideAnim = useRef(new Animated.Value(width)).current;   // 사이드 메뉴
@@ -284,11 +285,11 @@ export default function ChatScreen() {
     // 1. 사이드 메뉴 애니메이션
     useEffect(() => {
         Animated.timing(slideAnim, {
-            toValue: isMenuOpen ? width * 0 : width,
+            toValue: isMenuOpen ? 0 : width,
             duration: 300, 
             useNativeDriver: true,
         }).start();
-    }, [isMenuOpen]);
+    }, [isMenuOpen, width]);
 
     // 2. 카드 아이콘 파동 애니메이션 (무한 루프)
     useEffect(() => {
@@ -780,7 +781,7 @@ export default function ChatScreen() {
             />
 
             {/* --- Footer (Input) --- */}
-            <View style={{ backgroundColor: 'white', paddingBottom: keyboardHeight + insets.bottom + 5 }}>
+            <View style={{ backgroundColor: 'white', paddingBottom: keyboardHeight + (insets.bottom || 20) }}>
                 <View style={[styles.inputWrapper, { paddingBottom: 0 }]}>
 
                     {/* 도착 후 상황별 액션 버튼 */}
@@ -1162,7 +1163,7 @@ export default function ChatScreen() {
                 visible={alertConfig.visible} 
                 onClose={closeAlert}
             >
-                <View style={styles.modalContainer}>
+                <View style={[styles.modalContainer, {width:width-40, maxWidth:340}]}>
                     <Text style={styles.modalTitle}>{alertConfig.title}</Text>
                     <Text style={styles.modalContent}>{alertConfig.content}</Text>
                     
@@ -1242,22 +1243,23 @@ const styles = StyleSheet.create({
 
     // Modals
    modalOverlay: {
-        width: width, 
-        height: height,
-        
-        position: 'absolute',
-        top: 0,
-        left: 0,
-        backgroundColor: 'rgba(0, 0, 0, 0.50)',
+        position: 'absolute', // 웹 호환성 유지
+        top: 0, left: 0,
+        backgroundColor: 'rgba(0, 0, 0, 0.50)', 
         justifyContent: 'center', 
         alignItems: 'center',
-        zIndex: 9999,
+        zIndex: 999
     },
-    modalContainer: { width: 340, backgroundColor: 'white', borderRadius: 12, padding: 25, alignItems: 'center', elevation: 5,
+    modalContainer: { 
+        backgroundColor: 'white', 
+        borderRadius: 12, 
+        padding: 25, 
+        alignItems: 'center', 
         shadowColor: '#000',
         shadowOffset: { width: 0, height: 4 },
         shadowOpacity: 0.1,
         shadowRadius: 6,
+        elevation: 5,
      },
     modalTitle: { fontSize: 18, fontWeight: '600', color: '#1E2941', marginBottom: 8, textAlign: 'center', },
     modalSubtitle: { fontSize: 14, color: 'rgba(0,0,0,0.7)', textAlign: 'center', marginBottom: 16, lineHeight: 21 },

@@ -18,7 +18,8 @@ import {
     TouchableWithoutFeedback,
     UIManager,
     View,
-    ActivityIndicator
+    ActivityIndicator,
+    Pressable,
 } from 'react-native';
 
 // 3rd Party & Icons
@@ -38,7 +39,7 @@ if (Platform.OS === 'android' && UIManager.setLayoutAnimationEnabledExperimental
     UIManager.setLayoutAnimationEnabledExperimental(true);
 }
 
-const { width } = Dimensions.get('window');
+const { width, height } = Dimensions.get('window');
 
 // ★ 내 학번 상수 (나중에 로그인 정보에서 가져와야 함)
 const MY_STUDENT_ID = "2024E7209";
@@ -96,12 +97,13 @@ const AnimatedModal = ({
 
     return (
         <Modal transparent visible={visible} onRequestClose={onClose} animationType="none">
-            <TouchableOpacity 
+            {/* 배경 클릭용 Pressable (width, height 강제 적용됨) */}
+            <Pressable 
                 style={styles.modalOverlay} 
-                activeOpacity={1}
                 onPress={closeOnBackdrop ? onClose : undefined} 
             >
-                <TouchableWithoutFeedback onPress={() => {}}>
+                {/* 내용 클릭 시 닫기 방지용 Pressable */}
+                <Pressable onPress={(e) => e.stopPropagation()}>
                     <Animated.View
                         style={[{
                             alignItems: 'center', justifyContent: 'center', opacity: fadeAnim,
@@ -110,8 +112,8 @@ const AnimatedModal = ({
                     >
                         {children}
                     </Animated.View>
-                </TouchableWithoutFeedback>
-            </TouchableOpacity>
+                </Pressable>
+            </Pressable>
         </Modal>
     );
 };
@@ -744,7 +746,7 @@ export default function ChatScreen() {
             <StatusBar barStyle="light-content" backgroundColor="transparent" translucent={true} />
             
             {/* --- Header --- */}
-            <View style={[styles.header, { paddingTop: insets.top }]}>
+            <View style={[styles.header, { paddingTop: insets.top > 0 ? insets.top : 20 }]}>
                 <TouchableOpacity onPress={() => router.back()} style={styles.iconButton}>
                     <Ionicons name="arrow-back" size={24} color="white" />
                 </TouchableOpacity>
@@ -1239,7 +1241,18 @@ const styles = StyleSheet.create({
     confirmButtonText: { color: 'white', fontSize: 14, fontWeight: 'bold' },
 
     // Modals
-    modalOverlay: { flex: 1, backgroundColor: 'rgba(0, 0, 0, 0.5)', justifyContent: 'center', alignItems: 'center' },
+   modalOverlay: {
+        width: width, 
+        height: height,
+        
+        position: 'absolute',
+        top: 0,
+        left: 0,
+        backgroundColor: 'rgba(0, 0, 0, 0.50)',
+        justifyContent: 'center', 
+        alignItems: 'center',
+        zIndex: 9999,
+    },
     modalContainer: { width: 340, backgroundColor: 'white', borderRadius: 12, padding: 25, alignItems: 'center', elevation: 5,
         shadowColor: '#000',
         shadowOffset: { width: 0, height: 4 },

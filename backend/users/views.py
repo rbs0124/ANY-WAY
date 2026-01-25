@@ -15,7 +15,7 @@ from rest_framework_simplejwt.serializers import TokenObtainPairSerializer
 from rest_framework_simplejwt.views import TokenObtainPairView
 
 from posts.models import Post
-from posts.serializers import PostListSerializer
+from posts.serializers import PostSerializer
 
 from .emails import send_password_reset_code_email
 from .models import PasswordResetCode, UserNotificationSettings
@@ -479,7 +479,7 @@ class UserNotificationSettingsView(generics.RetrieveUpdateAPIView):
 
 class MyAnnouncementsView(generics.ListAPIView):
     permission_classes = [permissions.IsAuthenticated]
-    serializer_class = PostListSerializer
+    serializer_class = PostSerializer
 
     def get_queryset(self):
         return Post.objects.filter(author=self.request.user)

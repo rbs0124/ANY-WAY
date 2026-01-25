@@ -23,10 +23,9 @@ class Notification(models.Model):
     # 6. (중요!) 알림이 '링크'될 대상 ID (e.g., '채팅방 ID')
     target_id = models.PositiveIntegerField(null=True, blank=True)
 
+    def __str__(self):
+        return f'{self.user.username} - {self.message[:20]}' # 관리자 페이지에서 보기 편하게
+    
     class Meta:
-        db_table = "notifications_notification"
         # 정렬 순서: '최신순'으로
         ordering = ['-created_at']
-
-    def __str__(self):
-        return f'{self.user.email} - {self.message[:20]}' # 관리자 페이지에서 보기 편하게

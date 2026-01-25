@@ -1,26 +1,29 @@
 from rest_framework import serializers
-from posts.models import PostSettlement, PostSettlementParticipant
+from .models import Settlement, SettlementParticipant
+from django.contrib.auth import get_user_model
 
-class PostSettlementSerializer(serializers.ModelSerializer):
+# User 모델의 username만 간단히 가져오는 Serializer
+class SimpleUserSerializer(serializers.ModelSerializer):
     class Meta:
-        model = PostSettlement
-        fields = ['id', 'total_amount', 'amount_per_person', 'is_completed', 'created_at']
+        model = get_user_model()
+        fields = ['username', 'id'] # 유저 이름과 ID만
 
-class PostSettlementParticipantSerializer(serializers.ModelSerializer):
-    username = serializers.CharField(source='user.username', read_only=True)
 
-    class Meta:
-        model = PostSettlementParticipant
-        fields = ['id', 'username', 'has_paid']
-
-class PostSettlementListSerializer(serializers.ModelSerializer):
-    # 정산 원본 정보 가져오기 (총액, 1인당 금액)
-    total_amount = serializers.ReadOnlyField(source='settlement.total_amount')
-    amount_per_person = serializers.ReadOnlyField(source='settlement.amount_per_person')
+# "정산 인원 및 체크" 번역기
+class SettlementParticipantSerializer(serializers.ModelSerializer):
+    # user 필드를 위에서 만든 SimpleUserSerializer로 보여줌
+    user = SimpleUserSerializer(read_only=True) 
     
-    # 공고 제목 가져오기
-    post_title = serializers.ReadOnlyField(source='settlement.post.title')
+    class Meta:
+        model = SettlementParticipant
+        fields = ['user', 'amount_to_pay', 'has_paid'] # 스펙의 "인원 정보" + "체크"
+
+
+# "이전 정산 내역" (최종) 번역기
+class SettlementSerializer(serializers.ModelSerializer):
+    # "정산 인원 및 체크"를 이 안에 '포함'시켜서 보여줌 (Nested Serializer)
+    participants = SettlementParticipantSerializer(many=True, read_only=True)
 
     class Meta:
-        model = PostSettlementParticipant
-        fields = ['id', 'post_title', 'total_amount', 'amount_per_person', 'has_paid']
+        model = Settlement
+        fields = ['id', 'title', 'total_amount', 'created_at', 'participants'] # 스펙의 "이전 정산 내역" + "인원/체크 정보"

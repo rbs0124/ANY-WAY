@@ -1,69 +1,83 @@
-"""Django 설정 파일.
+import os
+"""
+Django settings for config project.
 
-이 파일은 프로젝트의 전반적인 설정을 담고 있습니다.
-
-주요 변경사항:
-- 개발 환경에서는 콘솔 이메일 백엔드를 사용하도록 설정되어 있어 메일 전송 시
-  콘솔에 출력됩니다. 프로덕션에서는 실제 SMTP/메일 서비스로 변경해야 합니다.
 """
 
-import os
-from datetime import timedelta
 from pathlib import Path
-
 from dotenv import load_dotenv
 
-# 프로젝트의 기준 경로
+load_dotenv()
+
+# --- 1. 기본 경로 설정 ---
+# BASE_DIR: 프로젝트의 최상위 디렉토리(backend 폴더) 경로를 지정합니다.
+# Path(__file__)는 이 settings.py 파일의 경로입니다.
+# .resolve().parent.parent는 이 파일의 부모의 부모 폴더, 즉 'backend' 폴더를 가리킵니다.
 BASE_DIR = Path(__file__).resolve().parent.parent
 
-# 개발 편의: 프로젝트 루트의 .env 파일을 자동으로 로드합니다.
-# 운영 환경에서는 비밀을 안전하게 관리하는 방법(시크릿 매니저 등)을 사용하세요.
-load_dotenv(str(BASE_DIR / ".env"))
 
+# --- 2. 보안 및 디버깅 설정 ---
 
-# 개발용 빠른 시작 설정(프로덕션 환경에서는 주의 필요)
-# 시크릿 키는 실제 운영 시 안전하게 관리하세요.
-SECRET_KEY = os.getenv("SECRET_KEY")
+# SECRET_KEY: Django 프로젝트의 보안을 위한 암호화 키입니다.
+# Git에 올리거나 외부에 노출되어서는 안 됩니다. (운영 시에는 별도 관리 필요)
+SECRET_KEY = 'django-insecure-bd#crw0*4!c+gjrlohrzjhmqroy+o7b6&m5y-14k7h@r0%xpk8'
 
-# 디버그 모드(운영 시 False로 설정)
+# DEBUG: 디버그 모드 설정
+# True: 개발 중에 사용하며, 에러 발생 시 상세한 오류 페이지를 보여줍니다.
+# False: 운영(배포) 환경에서는 반드시 False로 변경해야 합니다.
 DEBUG = True
 
-ALLOWED_HOSTS = ["*"]  # 개발 환경용 (프로덕션에서는 특정 도메인으로 제한 필요)
+# ALLOWED_HOSTS: 이 Django 서버에 접근을 허용할 호스트(도메인 또는 IP) 목록입니다.
+# DEBUG = True 일 때는 기본적으로 ['localhost', '127.0.0.1']이 허용됩니다.
+# 배포 시에는 실제 서비스 도메인을 추가해야 합니다. (예: ['taxi.example.com'])
+ALLOWED_HOSTS = []
 
 
-# 설치된 앱들
+# --- 3. 애플리케이션 정의 ---
+
+# INSTALLED_APPS: 이 Django 프로젝트에 설치되어 사용될 앱 목록입니다.
+# 앱을 추가/삭제할 때마다 이곳을 수정해야 합니다.
 INSTALLED_APPS = [
-    "django.contrib.admin",
-    "django.contrib.auth",
-    "django.contrib.contenttypes",
-    "django.contrib.sessions",
-    "django.contrib.messages",
-    "django.contrib.staticfiles",
-    # Django REST framework
-    "rest_framework",
-    "drf_spectacular",
-    "corsheaders",
-    "rest_framework_simplejwt",
-    "users",
-    "support",
-    "settlements",
-    "notifications",
-    "posts",
+    # Django 기본 제공 앱
+    'django.contrib.admin',       # 관리자 페이지 기능
+    'django.contrib.auth',        # 사용자 인증 시스템
+    'django.contrib.contenttypes',# 컨텐츠 타입 프레임워크
+    'django.contrib.sessions',    # 세션 관리
+    'django.contrib.messages',    # 메시지 알림 기능
+    'django.contrib.staticfiles', # 정적 파일(CSS, JS, 이미지) 관리
+
+    # 서드파티(Third-party) 앱 (외부 라이브러리)
+    'rest_framework',             # Django REST Framework (DRF), API 개발의 핵심
+    'django_filters',              # django-filter: DRF에서 필터링 기능 제공
+
+    # 로컬 앱 (우리가 직접 개발하는 앱)
+    'users',                      # 사용자 앱 (user 관련 기능 담당)
+    'posts',                       # 공고 앱 (post 관련 기능 담당)
+    'notifications',
 ]
 
-# 미들웨어 설정
+
+# --- 4. 미들웨어 설정 ---
+
+# MIDDLEWARE: 요청(Request)이 View로 전달되기 전,
+# 그리고 응답(Response)이 브라우저로 가기 전에 거치는 처리 단계들입니다.
+# 순서가 중요합니다.
 MIDDLEWARE = [
-    "django.middleware.security.SecurityMiddleware",
-    "django.contrib.sessions.middleware.SessionMiddleware",
-    "corsheaders.middleware.CorsMiddleware",  # CORS 설정 (React Native와 통신)
-    "django.middleware.common.CommonMiddleware",
-    "django.middleware.csrf.CsrfViewMiddleware",
-    "django.contrib.auth.middleware.AuthenticationMiddleware",
-    "django.contrib.messages.middleware.MessageMiddleware",
-    "django.middleware.clickjacking.XFrameOptionsMiddleware",
+    'django.middleware.security.SecurityMiddleware',      # 보안 관련 미들웨어
+    'django.contrib.sessions.middleware.SessionMiddleware', # 세션 처리
+    'django.middleware.common.CommonMiddleware',          # 공통 설정 (예: URL 끝에 / 추가)
+    'django.middleware.csrf.CsrfViewMiddleware',          # CSRF 공격 방어 (주로 폼 전송 시)
+    'django.contrib.auth.middleware.AuthenticationMiddleware', # 사용자 인증 정보 처리
+    'django.contrib.messages.middleware.MessageMiddleware', # 메시지 처리
+    'django.middleware.clickjacking.XFrameOptionsMiddleware', # 클릭재킹 공격 방어
 ]
 
-ROOT_URLCONF = "config.urls"
+
+# --- 5. URL 설정 ---
+
+# ROOT_URLCONF: 최상위 URL 설정 파일의 위치를 지정합니다.
+# 'config.urls'는 'config' 폴더 내의 'urls.py' 파일을 의미합니다.
+ROOT_URLCONF = 'config.urls'
 
 
 # --- 6. 템플릿 설정 ---
@@ -71,66 +85,68 @@ ROOT_URLCONF = "config.urls"
 # TEMPLATES: Django 템플릿(HTML 파일) 엔진에 대한 설정입니다.
 TEMPLATES = [
     {
-        "BACKEND": "django.template.backends.django.DjangoTemplates",
-        "DIRS": [],
-        "APP_DIRS": True,
-        "OPTIONS": {
-            "context_processors": [
-                "django.template.context_processors.request",
-                "django.contrib.auth.context_processors.auth",
-                "django.contrib.messages.context_processors.messages",
+        'BACKEND': 'django.template.backends.django.DjangoTemplates',
+        'DIRS': [], # 템플릿 파일이 위치할 추가 디렉토리 (현재는 앱별 templates 폴더만 사용)
+        'APP_DIRS': True, # 각 INSTALLED_APPS 내의 'templates' 폴더를 자동으로 탐색
+        'OPTIONS': {
+            'context_processors': [ # 템플릿에 기본적으로 전달될 컨텍스트
+                'django.template.context_processors.request',
+                'django.contrib.auth.context_processors.auth',
+                'django.contrib.messages.context_processors.messages',
             ],
         },
     },
 ]
 
-WSGI_APPLICATION = "config.wsgi.application"
+
+# --- 7. WSGI 설정 ---
+
+# WSGI_APPLICATION: WSGI 서버(예: Gunicorn)가 사용할 애플리케이션의 위치를 지정합니다.
+WSGI_APPLICATION = 'config.wsgi.application'
 
 
-# 데이터베이스(PostgreSQL)
+# --- 8. 데이터베이스 설정 ---
+
 DATABASES = {
-    "default": {
-        "ENGINE": "django.db.backends.postgresql",
-        "NAME": os.getenv("DB_NAME"),
-        "USER": os.getenv("DB_USER"),
-        "PASSWORD": os.getenv("DB_PASSWORD"),
-        "HOST": os.getenv("DB_HOST", "localhost"),
-        "PORT": os.getenv("DB_PORT", "5432"),
+    'default': {
+        'ENGINE': 'django.db.backends.postgresql',
+        'NAME': os.environ.get('DB_NAME'),      # .env에서 DB 이름 가져오기
+        'USER': os.environ.get('DB_USER'),      # .env에서 ID 가져오기
+        'PASSWORD': os.environ.get('DB_PASSWORD'), # .env에서 비번 가져오기
+        'HOST': os.environ.get('DB_HOST'),      # .env에서 IP 주소 가져오기
+        'PORT': os.environ.get('DB_PORT', '5432'), # 포트는 기본 5432
     }
 }
 
-# SQLite (백업용 - 필요시 주석 해제)
-# DATABASES = {
-#     'default': {
-#         'ENGINE': 'django.db.backends.sqlite3',
-#         'NAME': BASE_DIR / 'db.sqlite3',
-#     }
-# }
+# --- 9. 비밀번호 유효성 검사 ---
 
-
-# 비밀번호 검증 설정(기본 제공 검증기들)
+# AUTH_PASSWORD_VALIDATORS: 사용자의 비밀번호 생성 시 적용할 유효성 검사 규칙입니다.
 AUTH_PASSWORD_VALIDATORS = [
     {
-        "NAME": "django.contrib.auth.password_validation.UserAttributeSimilarityValidator",
+        'NAME': 'django.contrib.auth.password_validation.UserAttributeSimilarityValidator', # 사용자 정보와 유사성 검사
     },
     {
-        "NAME": "django.contrib.auth.password_validation.MinimumLengthValidator",
+        'NAME': 'django.contrib.auth.password_validation.MinimumLengthValidator', # 최소 길이 검사
     },
     {
-        "NAME": "django.contrib.auth.password_validation.CommonPasswordValidator",
+        'NAME': 'django.contrib.auth.password_validation.CommonPasswordValidator', # 흔한 비밀번호 검사
     },
     {
-        "NAME": "django.contrib.auth.password_validation.NumericPasswordValidator",
+        'NAME': 'django.contrib.auth.password_validation.NumericPasswordValidator', # 숫자로만 구성되었는지 검사
     },
 ]
 
 
-# 국제화 설정
-LANGUAGE_CODE = "en-us"
+# --- 10. 국제화(i18n) 및 현지화(l10n) 설정 ---
 
-LANGUAGE_CODE = "ko-kr"  # 한국어 설정
+# LANGUAGE_CODE: 기본 언어 설정 (예: 'en-us', 'ko-kr')
+# 관리자 페이지나 기본 오류 메시지 등이 이 언어로 표시됩니다.
+LANGUAGE_CODE = 'ko-kr'
 
-TIME_ZONE = "Asia/Seoul"  # 한국 시간대
+# TIME_ZONE: 서버의 기본 시간대 설정
+# 택시 앱의 경우 '10시 이후' 등 시간 정보가 매우 중요하므로,
+# 'UTC'(세계 표준시) 대신 'Asia/Seoul'(한국 시간)로 설정하는 것이 필수입니다.
+TIME_ZONE = 'Asia/Seoul'
 
 # USE_I18N: 국제화(다국어 번역) 기능을 사용할지 여부
 USE_I18N = True
@@ -141,72 +157,39 @@ USE_I18N = True
 USE_TZ = True
 
 
-# 정적/미디어 파일 URL
-STATIC_URL = "static/"
-MEDIA_URL = "/media/"
-MEDIA_ROOT = BASE_DIR / "media"
+# --- 11. 정적 파일(Static files) 설정 ---
 
-# 이메일 설정: 환경변수로 제어합니다.
-# - 개발중에는 기본값으로 콘솔 백엔드를 사용하고, 필요 시 실제 SMTP로 전환할 수 있습니다.
-EMAIL_BACKEND = os.getenv(
-    "EMAIL_BACKEND", "django.core.mail.backends.console.EmailBackend"
-)
+# STATIC_URL: 정적 파일(CSS, JS, 이미지)을 서빙할 때 사용할 기본 URL 경로
+# 예: /static/css/style.css
+STATIC_URL = 'static/'
+# (참고) STATICFILES_DIRS: 앱 외부의 공통 정적 파일 경로
+# (참고) STATIC_ROOT: 'collectstatic' 명령으로 모든 정적 파일을 모을 경로 (배포 시 사용)
 
-# SMTP 관련 설정은 다음 환경변수로 지정하세요:
-# EMAIL_HOST, EMAIL_PORT, EMAIL_HOST_USER, EMAIL_HOST_PASSWORD, EMAIL_USE_TLS, EMAIL_USE_SSL
-EMAIL_HOST = os.getenv("EMAIL_HOST", "localhost")
-EMAIL_PORT = int(os.getenv("EMAIL_PORT", 25))
-EMAIL_HOST_USER = os.getenv("EMAIL_HOST_USER", "")
-EMAIL_HOST_PASSWORD = os.getenv("EMAIL_HOST_PASSWORD", "")
-EMAIL_USE_TLS = os.getenv("EMAIL_USE_TLS", "False").lower() in ("1", "true", "yes")
-EMAIL_USE_SSL = os.getenv("EMAIL_USE_SSL", "False").lower() in ("1", "true", "yes")
-DEFAULT_FROM_EMAIL = os.getenv("DEFAULT_FROM_EMAIL", "no-reply@gs.anyang.ac.kr")
-# Branding (used by HTML email helper)
-SITE_NAME = os.getenv("SITE_NAME", "ANY-WAY")
-# Gmail API (Service Account + Domain-wide Delegation) optional settings.
-# If you switch EMAIL_BACKEND to "support.gmail_backend.GmailApiEmailBackend",
-# these values will be used by the backend.
-GMAIL_SERVICE_ACCOUNT_FILE = os.getenv("GMAIL_SERVICE_ACCOUNT_FILE", "")
-GMAIL_DELEGATED_USER = os.getenv("GMAIL_DELEGATED_USER", "")
-GMAIL_SCOPES = [
-    s.strip()
-    for s in os.getenv(
-        "GMAIL_SCOPES", "https://www.googleapis.com/auth/gmail.send"
-    ).split(",")
-    if s.strip()
-]
 
-DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
+# --- 12. 기본 Primary Key 설정 ---
 
-# Custom User Model
-AUTH_USER_MODEL = "users.User"  # 'users' 앱의 'User' 클래스를 기본 유저 모델로 사용
+# DEFAULT_AUTO_FIELD: 모델 생성 시 자동으로 추가되는
+# 기본 키(Primary Key, ID) 필드의 타입을 지정합니다.
+DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField' # 64비트 정수(Big AutoField)
 
-# Django REST Framework 설정
+
+# --- 13. Django REST Framework (DRF) 설정 ---
+
+# REST_FRAMEWORK: DRF 라이브러리에 대한 전역 설정입니다.
 REST_FRAMEWORK = {
-    "DEFAULT_AUTHENTICATION_CLASSES": [
-        "rest_framework_simplejwt.authentication.JWTAuthentication",
+    # DEFAULT_PERMISSION_CLASSES: API에 대한 기본 접근 권한 설정
+    # - 'rest_framework.permissions.AllowAny': 누구나 접근 가능 (기본값)
+    # - 'rest_framework.permissions.IsAuthenticated': 인증된 사용자만 접근 가능
+    # - 'rest_framework.permissions.IsAuthenticatedOrReadOnly': 인증 시 C/U/D 가능, 비인증 시 R(읽기)만 가능
+    'DEFAULT_PERMISSION_CLASSES': [
+        'rest_framework.permissions.AllowAny',
     ],
-    "DEFAULT_PERMISSION_CLASSES": [
-        "rest_framework.permissions.IsAuthenticated",
-    ],
-    "DEFAULT_RENDERER_CLASSES": [
-        "rest_framework.renderers.JSONRenderer",
+    # DEFAULT_AUTHENTICATION_CLASSES: 기본 인증 방식 설정(JWT 사용)
+    'DEFAULT_AUTHENTICATION_CLASSES': [
+        'rest_framework_simplejwt.authentication.JWTAuthentication',
     ],
 }
 
-# CORS 설정 (React Native와 통신)
-CORS_ALLOWED_ORIGINS = [
-    "http://localhost:3000",
-    "http://127.0.0.1:3000",
-    "http://localhost:8081",  # Expo 기본 포트
-]
-CORS_ALLOW_CREDENTIALS = True
-
-# JWT 설정
-SIMPLE_JWT = {
-    "ACCESS_TOKEN_LIFETIME": timedelta(hours=1),
-    "REFRESH_TOKEN_LIFETIME": timedelta(days=7),
-    "ROTATE_REFRESH_TOKENS": True,
-    "BLACKLIST_AFTER_ROTATION": True,
-    "USER_ID_FIELD": "email",
-}
+# --- 14. 커스텀 유저 모델 설정 ---
+# 'users' 앱의 'User' 모델을 통합 인증 모델로 사용합니다.
+AUTH_USER_MODEL = 'users.User'

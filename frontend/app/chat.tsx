@@ -20,6 +20,7 @@ import {
     ActivityIndicator,
     useWindowDimensions,
     Pressable,
+    Dimensions,
 } from 'react-native';
 
 // 3rd Party & Icons
@@ -1192,6 +1193,8 @@ export default function ChatScreen() {
     );
 }
 
+const screenWidth = Dimensions.get('window').width;
+
 // ====================================================
 // 6. 스타일 정의 (Styles)
 // ====================================================
@@ -1253,8 +1256,10 @@ const styles = StyleSheet.create({
     modalContainer: { 
         backgroundColor: 'white', 
         borderRadius: 12, 
-        padding: 25, 
+        padding: 24, 
         alignItems: 'center', 
+        width: screenWidth - 60,
+        maxWidth: 360,
         shadowColor: '#000',
         shadowOffset: { width: 0, height: 4 },
         shadowOpacity: 0.1,

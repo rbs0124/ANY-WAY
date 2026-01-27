@@ -9,18 +9,15 @@ from rest_framework import serializers
 from notifications.models import Notification
 from users.models import UserNotificationSettings
 
-from .models import Participant, Post, ChatRoom
-from settlements.models import Settlement, SettlementParticipant
-from .filters import PostFilter
+from .models import Participant, Post, ChatRoom, Settlement, SettlementParticipant
+from .filters import TaxiPostFilter
 
 from .serializers import (
     ParticipantSerializer,
     PostCreateSerializer,
-    PostListSerializer,
     PostSerializer,
-    AutoChatroomPostCreateSerializer,
+    SettlementRequestSerializer
 )
-from settlements.serializers import SettlementRequestSerializer
 
 
 # =========================================================
@@ -33,7 +30,7 @@ class PostListView(generics.ListAPIView):
     # serializer_class = PostListSerializer # Simple list
     serializer_class = PostSerializer # Use detailed one or simple one? Let's use detailed as per Complex code
     filter_backends = [DjangoFilterBackend]
-    filterset_class = PostFilter
+    filterset_class = TaxiPostFilter
 
     def get_queryset(self):
         # 모집 중 + 미래 시간인 것만 조회
@@ -62,7 +59,7 @@ class PostListView(generics.ListAPIView):
 # --- 1-2. 공고 등록 (Create) ---
 class PostCreateView(generics.CreateAPIView):
     queryset = Post.objects.all()
-    serializer_class = AutoChatroomPostCreateSerializer # Updated
+    serializer_class = PostCreateSerializer # Updated
     permission_classes = [permissions.IsAuthenticated]
 
     @transaction.atomic
@@ -105,7 +102,7 @@ class PostDetailUpdateDeleteView(generics.RetrieveUpdateDestroyAPIView):
     def get_serializer_class(self):
         if self.request.method == "GET":
             return PostSerializer
-        return AutoChatroomPostCreateSerializer # Updated
+        return PostCreateSerializer # Updated
 
     def update(self, request, *args, **kwargs):
         response = super().update(request, *args, **kwargs)

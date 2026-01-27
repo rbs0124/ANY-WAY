@@ -110,13 +110,3 @@ class SettlementParticipant(models.Model):
 
     def __str__(self):
         return f"{self.settlement} - {self.user.username}"
-
-    
-# ('알림' 스펙 5번에서 언젠가 필요할 필드라 미리 추가)
-    departure_time = models.DateTimeField(null=True, blank=True)
-    
-    created_at = models.DateTimeField(auto_now_add=True)
-    max_participants = models.PositiveIntegerField(default=4) # 최대 탑승 인원
-
-    def __str__(self):
-        return self.title

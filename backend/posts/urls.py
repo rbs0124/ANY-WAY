@@ -6,7 +6,7 @@ from .views import (
     PostJoinView,               # 참여
     PostLeaveView,              # 이탈
     PostRequestPaymentView,     # 입금 요청
-    # SettlementListView              # 내 정산 내역 조회
+    SettlementListView          # 내 정산 내역 조회
 )
 
 urlpatterns = [
@@ -28,6 +28,6 @@ urlpatterns = [
     # 6. 입금 요청 (POST)
     path('<int:pk>/request-payment/', PostRequestPaymentView.as_view(), name='taxipost-request-payment'),
 
-    # 7. 내 정산 내역 조회 (GET) - [새로 추가된 병합 기능]
-    # path('my-settlements/', SettlementListView.as_view(), name='settlement-list'),
+    # 7. 내 정산 내역 조회 (GET)
+    path('my-settlements/', SettlementListView.as_view(), name='settlement-list'),
 ]

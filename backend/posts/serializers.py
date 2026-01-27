@@ -1,14 +1,9 @@
 from rest_framework import serializers
 from django.utils import timezone
-from .models import Post, Participant, Settlement, SettlementParticipant, ChatRoom
+from .models import Post, Participant, Settlement, SettlementParticipant
 
 # 예외 처리용: 부적절한 단어 리스트
 BAD_WORDS = ['바보', '멍청이', 'X발', '개X끼'] 
-
-class ChatRoomSerializer(serializers.ModelSerializer):
-    class Meta:
-        model = ChatRoom
-        fields = ['id', 'name']
 
 # --- 1. [참여/정산용] 보조 Serializer ---
 
@@ -39,7 +34,7 @@ class SettlementParticipantSerializer(serializers.ModelSerializer):
         fields = ['id', 'username', 'has_paid']
 
 
-# --- 2. [메인] TaxiPost Serializer --
+# --- 2. [메인] Post Serializer --
 
 class PostSerializer(serializers.ModelSerializer):
     author_username = serializers.CharField(source='author.username', read_only=True)
@@ -66,7 +61,6 @@ class PostSerializer(serializers.ModelSerializer):
             'participants',
             'is_joined',
             'settlement',
-            'chatroom',
         )
         read_only_fields = (
             'id', 'author_username', 'current_members', 'status', 

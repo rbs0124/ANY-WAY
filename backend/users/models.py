@@ -1,6 +1,9 @@
+from datetime import timedelta
+
 from django.conf import settings
 from django.contrib.auth.models import AbstractUser, BaseUserManager
 from django.db import models
+from django.utils import timezone
 from django.utils.translation import gettext_lazy as _
 
 
@@ -88,6 +91,11 @@ class PasswordResetCode(models.Model):
     )
     code = models.CharField(max_length=6)
     created_at = models.DateTimeField(auto_now_add=True)
+    verified = models.BooleanField(default=False)
+    used = models.BooleanField(default=False)
+
+    def is_expired(self, minutes: int) -> bool:
+        return timezone.now() - self.created_at > timedelta(minutes=minutes)
 
     class Meta:
         db_table = "users_passwordresetcode"

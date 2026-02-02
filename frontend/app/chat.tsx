@@ -103,10 +103,11 @@ const AnimatedModal = ({
                 onPress={closeOnBackdrop ? onClose : undefined} 
             >
                 {/* 내용 클릭 시 닫기 방지용 Pressable */}
-                <Pressable onPress={(e) => e.stopPropagation()}>
+                <Pressable onPress={(e) => e.stopPropagation()} style={{ width: '100%', alignItems: 'center' }}>
                     <Animated.View
                         style={[{
                             alignItems: 'center', justifyContent: 'center', opacity: fadeAnim,
+                            width: '100%',
                             transform: [{ scale: fadeAnim.interpolate({ inputRange: [0, 1], outputRange: [0.95, 1] }) }],
                         }]}
                     >
@@ -169,11 +170,11 @@ export default function ChatScreen() {
     // 방장 여부 확정
     const amIPayer = incomingIsMyPost;
 
+    const { width } = useWindowDimensions();
+
     // ------------------------------------------------
     // [State] 상태 관리
     // ------------------------------------------------
-    
-    const { width } = useWindowDimensions();
 
     // UI Refs (스크롤, 리스트, 애니메이션)
     const flatListRef = useRef<FlatList>(null);
@@ -187,6 +188,7 @@ export default function ChatScreen() {
     const [remainingTime, setRemainingTime] = useState("");
     const [messages, setMessages] = useState<Message[]>([]);
     const [users, setUsers] = useState<User[]>([]);
+
     const myUser = users.find(u => u.studentId === MY_STUDENT_ID); // 현재 접속한 '나' 찾기
     const hostUser = users.find(u => u.isHost); // '방장' 찾기 (isHost가 true인 유저)
 
@@ -268,7 +270,7 @@ export default function ChatScreen() {
     const [isLoading, setIsLoading] = useState(true);
 
     // ------------------------------------------------
-    // [Effects] 생명주기 및 리스너
+    // [Effects]
     // ------------------------------------------------
 
     // 화면 진입 시 초기 안내 팝업 자동 호출
@@ -371,13 +373,20 @@ export default function ChatScreen() {
         if (!roomId) return;
 
         const initChatRoom = async () => {
+            setIsLoading(true);
             try {
-                // TODO: [API] 방 정보(참여자 목록 users, 기존 대화 messages) 가져오기
+                // TODO
+                // 1. [API] 방 정보(참여자 목록 users, 기존 대화 messages) 가져오기
+                // GET /api/room/{roomId}
                 // const res = await axios.get(`/rooms/${roomId}`);
+
+                // 2. 상태 업데이트
                 // setUsers(res.data.users); 
                 // setMessages(res.data.messages); 
-                
-                // 주의: res.data.users에는 방장의 계좌정보(bank, accountNumber)가 포함되어 있어야 함
+
+                // 3. (Mock 데이터 삭제됨) - 빈 배열 상태 유지중이므로 로딩 후 화면 확인을 위해 임시로 setIsLoading(false)만 수행
+                // 주의: res.data.users에는 방장의 계좌정보(bank, accountNumber)가 포함되어 있어야 함\
+
             } catch (error) {
                 console.error("데이터 로딩 실패", error);
                 Alert.alert("오류", "채팅방 정보를 불러오는데 실패했습니다.");
@@ -393,84 +402,8 @@ export default function ChatScreen() {
         // const socket = io(SERVER_URL);
         // socket.emit('join_room', roomId);
         // socket.on('receive_message', (msg) => setMessages(prev => [...prev, msg]));
-
         // return () => socket.disconnect();
     }, [roomId]);*/}
-
-    // 데이터 Fetch 및 소켓 연결 (MOCK DATA 버전)
-    useEffect(() => {
-        // roomId가 없어도 테스트하려면 이 줄을 주석 처리 하기
-        // if (!roomId) return; 
-
-        const initChatRoom = async () => {
-            try {
-                // ====================================================
-                // [테스트용] 가짜 데이터 생성
-                // ====================================================
-                
-                // 1. 가짜 유저 데이터 (방장, 나, 참여자)
-                const mockUsers: User[] = [
-                    {
-                        id: 1,
-                        name: "김민서",
-                        studentId: "202012345",
-                        isPaid: false,
-                        time: "12:05",
-                        status: '참여중',
-                        isHost: true,
-                        bank: "카카오뱅크",
-                        accountNumber: "3333-00-1234567"
-                    },
-                    {
-                        id: 2,
-                        name: "나",
-                        studentId: MY_STUDENT_ID, // 상단에 선언된 내 학번과 일치시켜야 '내 메시지'로 인식됨
-                        isPaid: false,
-                        time: "12:10",
-                        status: '참여중',
-                        isHost: false
-                    },
-                    {
-                        id: 3,
-                        name: "김민서2",
-                        studentId: "2027E7423",
-                        isPaid: true,
-                        time: "12:15",
-                        status: '대기중',
-                        isHost: false
-                    }
-                ];
-
-                // 2. 가짜 메시지 데이터
-                const mockMessages: Message[] = [
-                    { id: '1', type: 'system_entry', content: '2024E7209' },
-                    { id: '3', type: 'user_left', userId: '202012345', content: '안녕하세요! 12시 반 출발 맞나요?', time: '12:06' },
-                    { id: '4', type: 'user_right', userId: MY_STUDENT_ID, content: '네 안녕하세요~ 시간 맞춰 갈게요.', time: '12:11' },
-                    { id: '5', type: 'system_entry', content: '2027E7423' },
-                    { id: '6', type: 'user_left', userId: '202398765', content: '늦어서 죄송합니다 ㅠㅠ', time: '12:16' },
-                ];
-
-                // 3. 상태 업데이트
-                setUsers(mockUsers);
-                setMessages(mockMessages);
-
-                // API 호출(가상) (0.5초 뒤 로딩 해제)
-                setTimeout(() => {
-                    setIsLoading(false); 
-                }, 500);
-
-            } catch (error) {
-                console.error("데이터 로딩 실패", error);
-                showCustomAlert("오류", "채팅방 정보를 불러오는데 실패했습니다.");
-                setIsLoading(false); // 에러나도 화면은 보이게 처리
-            }
-        };
-
-        initChatRoom();
-
-        // 소켓 부분은 API 연동 전까지 주석 유지
-        // return () => socket.disconnect();
-    }, [roomId]);
 
 
     // ------------------------------------------------
@@ -482,7 +415,7 @@ export default function ChatScreen() {
         if (!inputText.trim()) return;
 
         // TODO: [API/Socket] 메시지 전송 로직 구현
-        // socket.emit('send_message', { roomId, content: inputText ... });
+        // socket.emit('send_message', { roomId, content: inputText, userId: MY_STUDENT_ID ... });
 
         const now = new Date();
         const hours = now.getHours();
@@ -553,6 +486,7 @@ export default function ChatScreen() {
     // [방장] 입금 확인 토글
     const togglePaymentConfirm = (id: number) => { 
         // TODO: [API] 특정 유저 입금 확인 상태 변경 요청
+        // PATCH /api/room/{roomId}/participant/{userId}/pay-status
         setUsers(prev => prev.map(u => u.id === id ? { ...u, isPaid: !u.isPaid } : u));
         setChecklistError("");
     };
@@ -593,8 +527,9 @@ export default function ChatScreen() {
         const myName = myUser?.name || "알수없음";
 
         // TODO: [API] 이미지 업로드 요청 (Multipart/form-data)
-        // const formData = new FormData(); ...
-        // await axios.post(`/rooms/${roomId}/upload`, formData);
+        // const formData = new FormData();
+        // formData.append('image', { uri: uploadedImage, type: 'image/jpeg', name: 'pay.jpg' });
+        // POST /api/room/{roomId}/upload
 
         // 로컬 상태 업데이트
         if (myUser) {
@@ -643,6 +578,18 @@ export default function ChatScreen() {
     // ------------------------------------------------
     // [Renderers] 서브 컴포넌트 렌더링
     // ------------------------------------------------
+
+    // [수정] 로딩 중이어도 UI 틀은 보여주되, 인디케이터만 띄우기 위해 return 위치 조정 가능
+    // 현재는 전체 로딩 스크린 유지
+    if (isLoading) {
+        return (
+            <View style={[styles.container, { justifyContent: 'center', alignItems: 'center' }]}>
+                <ActivityIndicator size="large" color="#2A3F96" />
+                {/* [수정] 텍스트 수정 */}
+                <Text style={{ marginTop: 10, color: '#888' }}>데이터 불러오는 중...</Text>
+            </View>
+        );
+    }
     
     // 채팅 메시지 아이템 렌더링 (FlatList용)
     const renderMessageItem = ({ item, index }: { item: Message, index: number }) => {
@@ -1258,8 +1205,8 @@ const styles = StyleSheet.create({
         borderRadius: 12, 
         padding: 24, 
         alignItems: 'center', 
-        width: screenWidth - 60,
-        maxWidth: 360,
+        width: '85%',
+        maxWidth: 400,
         shadowColor: '#000',
         shadowOffset: { width: 0, height: 4 },
         shadowOpacity: 0.1,
@@ -1300,7 +1247,7 @@ const styles = StyleSheet.create({
     checkBtnText: { fontSize: 12, fontWeight: '400' },
 
     // Upload
-    uploadBox: { width: 290, height: 282, backgroundColor: '#F3F3F5', borderRadius: 8, justifyContent: 'center', alignItems: 'center', marginBottom: 20 },
+    uploadBox: { width: '90%', aspectRatio: 1, backgroundColor: '#F3F3F5', borderRadius: 8, justifyContent: 'center', alignItems: 'center', marginBottom: 20 },
 
     // Drawer
     backdrop: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(0,0,0,0.5)', zIndex: 1 },

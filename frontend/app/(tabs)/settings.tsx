@@ -7,6 +7,9 @@ import {
   ScrollView,
   Alert,
   ActivityIndicator,
+  Dimensions,
+  Platform,
+  PixelRatio,
 } from "react-native";
 import LogoutPopup from "../logout_popup";
 import { Ionicons } from "@expo/vector-icons";
@@ -16,6 +19,20 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import Constants from "expo-constants";
 
 const API_BASE_URL = Constants.expoConfig?.extra?.apiBaseUrl as string;
+
+// --- [Refactoring] 반응형 유틸리티 함수 ---
+const { width: SCREEN_WIDTH } = Dimensions.get("window");
+const SCALE_BASE_WIDTH = 375; // 디자인 기준 너비
+
+function normalize(size: number) {
+  const scale = SCREEN_WIDTH / SCALE_BASE_WIDTH;
+  const newSize = size * scale;
+  if (Platform.OS === "ios") {
+    return Math.round(PixelRatio.roundToNearestPixel(newSize));
+  } else {
+    return Math.round(PixelRatio.roundToNearestPixel(newSize)) - 1;
+  }
+}
 
 const SettingItem = ({
   title,
@@ -32,13 +49,18 @@ const SettingItem = ({
     style={styles.itemContainer}
     onPress={onPress}
     disabled={isProcessing}
+    activeOpacity={0.7}
   >
     {isProcessing ? (
       <ActivityIndicator size="small" color={textColor} />
     ) : (
       <Text style={[styles.itemText, { color: textColor }]}>{title}</Text>
     )}
-    <Ionicons name="chevron-forward" size={18} color="#8E8E93" />
+    <Ionicons
+      name="chevron-forward"
+      size={normalize(18)} // 아이콘 크기도 반응형 적용
+      color="#8E8E93"
+    />
   </TouchableOpacity>
 );
 
@@ -48,17 +70,15 @@ const SectionTitle = ({ title }: { title: string }) => (
 
 export default function SettlementScreen() {
   const router = useRouter();
-  const { logout, token, isProcessing: isLoggingOut } = useAuth(); // AuthContext 연동
+  const { logout, token, isProcessing: isLoggingOut } = useAuth();
   const [isPopupVisible, setIsPopupVisible] = useState(false);
-  const [isDeleting, setIsDeleting] = useState(false); // 회원탈퇴 로딩 상태
+  const [isDeleting, setIsDeleting] = useState(false);
 
   // 1. 로그아웃 확정 로직
   const handleLogoutConfirm = async () => {
     setIsPopupVisible(false);
     try {
       await logout();
-      // logout() 내부에서 처리가 완료되면 AuthContext 상태에 따라 자동으로 이동하거나
-      // 필요한 경우 아래와 같이 강제 이동을 수행합니다.
       router.replace("/login");
     } catch (error) {
       Alert.alert("오류", "로그아웃 중 문제가 발생했습니다.");
@@ -94,7 +114,7 @@ export default function SettlementScreen() {
       console.error("Delete account error:", error);
       Alert.alert(
         "오류",
-        (error as Error).message || "요청 중 문제가 발생했습니다."
+        (error as Error).message || "요청 중 문제가 발생했습니다.",
       );
     } finally {
       setIsDeleting(false);
@@ -113,7 +133,7 @@ export default function SettlementScreen() {
           style: "destructive",
           onPress: processDeleteAccount,
         },
-      ]
+      ],
     );
   };
 
@@ -178,49 +198,49 @@ export default function SettlementScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    paddingTop: "10%",
+    paddingTop: normalize(20),
     backgroundColor: "#152980",
   },
   header: {
-    height: "7%",
+    height: normalize(40),
     justifyContent: "center",
     alignItems: "center",
   },
   headerTitle: {
     color: "white",
-    fontSize: 20,
+    fontSize: normalize(20),
     fontWeight: "700",
   },
   contentWrapper: {
     flex: 1,
     backgroundColor: "#F8F8F8",
-    borderTopLeftRadius: 40,
-    borderTopRightRadius: 40,
-    marginTop: 20,
+    borderTopLeftRadius: normalize(40),
+    borderTopRightRadius: normalize(40),
+    marginTop: normalize(20),
     overflow: "hidden",
   },
   scrollContent: {
-    paddingHorizontal: 22,
-    paddingTop: 40,
-    paddingBottom: 100, // 하단 탭바 공간 확보
+    paddingHorizontal: normalize(22),
+    paddingTop: normalize(40),
+    paddingBottom: normalize(100), // 하단 탭바 높이에 맞춰 여유 공간 확보
   },
   sectionTitle: {
-    fontSize: 14,
+    fontSize: normalize(14),
     fontWeight: "700",
     color: "black",
-    marginBottom: 16,
-    marginLeft: 4,
+    marginBottom: normalize(16),
+    marginLeft: normalize(4),
   },
   itemContainer: {
     width: "100%",
-    height: 50,
+    height: normalize(50),
     backgroundColor: "white",
-    borderRadius: 20,
+    borderRadius: normalize(20),
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    paddingHorizontal: 17,
-    marginBottom: 16,
+    paddingHorizontal: normalize(17),
+    marginBottom: normalize(16),
     // 그림자 설정 (iOS)
     shadowColor: "#000",
     shadowOffset: { width: 0, height: 2 },
@@ -232,10 +252,10 @@ const styles = StyleSheet.create({
     borderColor: "rgba(0, 0, 0, 0.1)",
   },
   itemText: {
-    fontSize: 14,
+    fontSize: normalize(14),
     fontWeight: "700",
   },
   divider: {
-    height: 10,
+    height: normalize(10),
   },
 });

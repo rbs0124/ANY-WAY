@@ -16,17 +16,32 @@ import {
   TouchableWithoutFeedback,
   BackHandler,
   DeviceEventEmitter,
+  Dimensions,
+  PixelRatio,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 
+const { width: SCREEN_WIDTH } = Dimensions.get("window");
+const SCALE_BASE_WIDTH = 375; // 디자인 기준 너비 (iPhone X/11 Pro 등)
+
+function normalize(size: number) {
+  const scale = SCREEN_WIDTH / SCALE_BASE_WIDTH;
+  const newSize = size * scale;
+  if (Platform.OS === "ios") {
+    return Math.round(PixelRatio.roundToNearestPixel(newSize));
+  } else {
+    return Math.round(PixelRatio.roundToNearestPixel(newSize)) - 1;
+  }
+}
+
 // --- 상수 및 타입 정의 ---
-const card_margin = 20;
-const card_width = 145;
+const card_margin = normalize(20);
+const card_width = normalize(145);
 const card_total_width = card_width + card_margin;
-const trackWidth = 144;
-const dotSize = 8;
+const trackWidth = normalize(144);
+const dotSize = normalize(8);
 
 interface PartyItem {
   id: string;
@@ -197,20 +212,20 @@ const PartySection = ({
         const percentage = positionOnTrack / trackWidth;
         const newScrollX = Math.max(
           0,
-          Math.min(maxScrollValue, percentage * maxScrollValue)
+          Math.min(maxScrollValue, percentage * maxScrollValue),
         );
         scrollViewRef.current?.scrollTo({ x: newScrollX, animated: false });
       },
       onPanResponderRelease: () => {
         const nearestIndex = Math.round(
-          scrollXValue.current / card_total_width
+          scrollXValue.current / card_total_width,
         );
         scrollViewRef.current?.scrollTo({
           x: nearestIndex * card_total_width,
           animated: true,
         });
       },
-    })
+    }),
   ).current;
 
   const thumbWidth = scrollX.interpolate({
@@ -254,15 +269,14 @@ const PartySection = ({
         overScrollMode="never"
         onScroll={Animated.event(
           [{ nativeEvent: { contentOffset: { x: scrollX } } }],
-          { useNativeDriver: false }
+          { useNativeDriver: false },
         )}
         onLayout={(e) => setScrollViewWidth(e.nativeEvent.layout.width)}
         onContentSizeChange={(w) => setContentWidth(w)}
         scrollEventThrottle={16}
-        contentContainerStyle={{ paddingLeft: 12 }}
+        contentContainerStyle={{ paddingLeft: normalize(12) }}
       >
         {[1, 2, 3, 4, 5].map((i) => (
-          // 가로 카드는 데이터가 없으므로 임시 데이터 생성하여 전달
           <PartyCard
             key={i}
             onPress={() =>
@@ -270,7 +284,7 @@ const PartySection = ({
                 id: `h-${i}`,
                 time: "10:35",
                 author: "홍길동",
-                destination: destination, // 섹션의 목적지 전달
+                destination: destination,
               })
             }
           />
@@ -327,7 +341,6 @@ export default function TabIndexScreen() {
   const [recruitCount, setRecruitCount] = useState(4);
 
   const animationValue = useRef(new Animated.Value(0)).current;
-
   const fabOpacity = useRef(new Animated.Value(1)).current;
 
   const changeViewMode = (mode: "home" | "list") => {
@@ -394,7 +407,7 @@ export default function TabIndexScreen() {
 
   const onBlurTime = (type: "hour" | "minute") => {
     if (type === "hour") {
-      if (!hour) setHour("12"); // 비어있으면 기본값
+      if (!hour) setHour("12");
       else setHour(hour.padStart(2, "0"));
     } else {
       if (!minute) setMinute("00");
@@ -409,14 +422,13 @@ export default function TabIndexScreen() {
 
     setHour(h);
     setMinute(m);
-
     setModalVisible(true);
   };
 
   const handleMorePress = (
     title: string,
     destination: string,
-    color: string
+    color: string,
   ) => {
     setSelection({ title, destination, color });
     setViewMode("list");
@@ -432,7 +444,7 @@ export default function TabIndexScreen() {
   };
 
   const [joinModalVisible, setJoinModalVisible] = useState(false);
-  const [selectedParty, setSelectedParty] = useState<any>(null); // 선택된 파티 정보
+  const [selectedParty, setSelectedParty] = useState<any>(null);
 
   const handleCardPress = (item: any) => {
     setSelectedParty(item);
@@ -459,11 +471,11 @@ export default function TabIndexScreen() {
         roomId: selectedParty.id,
         title: selectedParty.destination || "채팅방",
         time: selectedParty.time,
-        departure_time: selectedParty.time,  // (백업용)
+        departure_time: selectedParty.time,
         maxParticipants: selectedParty.maxParticipants,
-        isMyPost: String(selectedParty.isMyPost), // boolean -> string 변환
-        hostId: selectedParty.author
-      }
+        isMyPost: String(selectedParty.isMyPost),
+        hostId: selectedParty.author,
+      },
     });
   };
 
@@ -481,25 +493,19 @@ export default function TabIndexScreen() {
 
   useEffect(() => {
     const backAction = () => {
-      // 1. 작성/참여 모달 처리 (기존 유지)
       if (modalVisible || joinModalVisible) {
         return false;
       }
-
-      // 2. 리스트 모드면 -> 홈으로 이동 (기존 유지)
       if (viewMode === "list") {
         changeViewMode("home");
-        return true; // 여기서 true를 반환하면 _layout의 핸들러는 실행되지 않음 (앱 종료 안 함)
+        return true;
       }
-
-      // 3. 홈 모드면 -> false 반환
-      // 여기서 false를 반환하면, 이벤트가 상위(_layout.tsx)로 넘어가서 "앱 종료 팝업"이 뜸
       return false;
     };
 
     const backHandler = BackHandler.addEventListener(
       "hardwareBackPress",
-      backAction
+      backAction,
     );
 
     return () => backHandler.remove();
@@ -512,7 +518,7 @@ export default function TabIndexScreen() {
         if (viewMode === "list") {
           changeViewMode("home");
         }
-      }
+      },
     );
     return () => subscription.remove();
   }, [viewMode]);
@@ -533,17 +539,16 @@ export default function TabIndexScreen() {
         roomId: `new_${Date.now()}`,
         title: destination,
         time: formattedTime,
-        departure_time: formattedTime,   
+        departure_time: formattedTime,
         maxParticipants: recruitCount,
         isMyPost: "true",
-        hostId: "ME"
-      }
+        hostId: "ME",
+      },
     });
   };
 
   return (
     <SafeAreaView style={styles.safeArea}>
-      {/* 1. 상단 공통 헤더 */}
       <View style={styles.header}>
         <Image
           style={styles.headerImage}
@@ -561,7 +566,6 @@ export default function TabIndexScreen() {
         />
       </View>
 
-      {/* 2. 콘텐츠 영역 (홈/리스트 전환) */}
       <View style={styles.contentContainer}>
         <Animated.View
           style={{
@@ -588,7 +592,7 @@ export default function TabIndexScreen() {
                 onMorePress={handleMorePress}
                 onCardPress={handleCardPress}
               />
-              <View style={{ height: 100 }} />
+              <View style={{ height: normalize(100) }} />
             </ScrollView>
             <AnimatedPressable
               style={[
@@ -620,7 +624,7 @@ export default function TabIndexScreen() {
                 >
                   <Ionicons
                     name="chevron-back"
-                    size={24}
+                    size={normalize(24)}
                     color="rgba(0,0,0,0.5)"
                   />
                 </Pressable>
@@ -684,12 +688,12 @@ export default function TabIndexScreen() {
               style={[
                 styles.popupContainer,
                 {
-                  opacity: animationValue, // 투명도 0 -> 1
+                  opacity: animationValue,
                   transform: [
                     {
                       scale: animationValue.interpolate({
                         inputRange: [0, 1],
-                        outputRange: [0.8, 1], // 0.8배 크기에서 1배로 커짐
+                        outputRange: [0.8, 1],
                       }),
                     },
                   ],
@@ -701,7 +705,7 @@ export default function TabIndexScreen() {
                 onPress={() => closeModalAnimated()}
                 hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
               >
-                <Ionicons name="close" size={24} color="black" />
+                <Ionicons name="close" size={normalize(24)} color="black" />
               </Pressable>
               <Text style={styles.popupTitle}>새로운 공고 작성</Text>
               <Text style={styles.popupSubText}>
@@ -711,8 +715,6 @@ export default function TabIndexScreen() {
 
               <View style={[styles.inputRow, { zIndex: 20 }]}>
                 <Text style={styles.inputLabel}>목적지</Text>
-
-                {/* 드롭다운 트리거 및 리스트를 감싸는 컨테이너 */}
                 <View style={{ flex: 1, position: "relative" }}>
                   <Pressable
                     style={styles.inputValueBox}
@@ -725,19 +727,18 @@ export default function TabIndexScreen() {
                           color: isDestinationOpen
                             ? "#152980"
                             : "rgba(0,0,0,0.7)",
-                        }, // 열렸을 때 색상 강조
+                        },
                       ]}
                     >
                       {destination}
                     </Text>
                     <Ionicons
                       name={isDestinationOpen ? "chevron-up" : "chevron-down"}
-                      size={16}
+                      size={normalize(16)}
                       color="#8E8E93"
                     />
                   </Pressable>
 
-                  {/* 드롭다운 리스트 (조건부 렌더링) */}
                   {isDestinationOpen && (
                     <View style={styles.destinationDropdown}>
                       {DESTINATIONS.map((item, index) => (
@@ -747,7 +748,6 @@ export default function TabIndexScreen() {
                             styles.destinationOption,
                             destination === item &&
                               styles.destinationOptionSelected,
-                            // 마지막 항목은 밑줄 제거
                             index === DESTINATIONS.length - 1 && {
                               borderBottomWidth: 0,
                             },
@@ -768,12 +768,10 @@ export default function TabIndexScreen() {
                           >
                             {item}
                           </Text>
-
-                          {/* 선택된 항목 체크 아이콘 표시 */}
                           {destination === item && (
                             <Ionicons
                               name="checkmark"
-                              size={14}
+                              size={normalize(14)}
                               color="#152980"
                             />
                           )}
@@ -785,11 +783,8 @@ export default function TabIndexScreen() {
               </View>
 
               <View style={[styles.inputRow, { zIndex: 10 }]}>
-                {/* zIndex는 드롭다운이 다른 요소를 가리지 않게 하기 위함 */}
                 <Text style={styles.inputLabel}>출발 시간</Text>
-
                 <View style={styles.timePickerRow}>
-                  {/* 시 (HH) */}
                   <TextInput
                     style={styles.timeInput}
                     value={hour}
@@ -801,8 +796,6 @@ export default function TabIndexScreen() {
                     placeholderTextColor="#999"
                     selectTextOnFocus
                   />
-
-                  {/* 분 (MM) */}
                   <TextInput
                     style={styles.timeInput}
                     value={minute}
@@ -821,15 +814,17 @@ export default function TabIndexScreen() {
                 <Text style={styles.inputLabel}>모집 인원</Text>
                 <View style={styles.participantPicker}>
                   <Pressable onPress={() => handleCountChange(-1)} hitSlop={5}>
-                    <Ionicons name="remove" size={14} color="#240D74" />
+                    <Ionicons
+                      name="remove"
+                      size={normalize(14)}
+                      color="#240D74"
+                    />
                   </Pressable>
-
                   <View style={styles.participantCircle}>
                     <Text style={styles.participantText}>{recruitCount}</Text>
                   </View>
-
                   <Pressable onPress={() => handleCountChange(1)} hitSlop={5}>
-                    <Ionicons name="add" size={14} color="#240D74" />
+                    <Ionicons name="add" size={normalize(14)} color="#240D74" />
                   </Pressable>
                 </View>
               </View>
@@ -876,7 +871,7 @@ export default function TabIndexScreen() {
                 onPress={() => closeJoinModalAnimated()}
                 hitSlop={10}
               >
-                <Ionicons name="close" size={24} color="black" />
+                <Ionicons name="close" size={normalize(24)} color="black" />
               </Pressable>
 
               <Text style={styles.popupTitle}>파티 참여하기</Text>
@@ -885,11 +880,10 @@ export default function TabIndexScreen() {
                 참여하시겠습니까?
               </Text>
 
-              {/* 요약 정보 표시 박스 */}
               <View
                 style={[
                   styles.inputRow,
-                  { marginTop: 10, justifyContent: "space-between" },
+                  { marginTop: normalize(10), justifyContent: "space-between" },
                 ]}
               >
                 <Text style={styles.inputLabel}>목적지</Text>
@@ -906,14 +900,18 @@ export default function TabIndexScreen() {
               <View
                 style={[
                   styles.inputRow,
-                  { marginTop: 8, justifyContent: "space-between" },
+                  { marginTop: normalize(8), justifyContent: "space-between" },
                 ]}
               >
                 <Text style={styles.inputLabel}>출발 시간</Text>
                 <Text
                   style={[
                     styles.inputValueText,
-                    { color: "black", fontSize: 14, fontWeight: "600" },
+                    {
+                      color: "black",
+                      fontSize: normalize(14),
+                      fontWeight: "600",
+                    },
                   ]}
                 >
                   {selectedParty?.time}
@@ -933,21 +931,22 @@ export default function TabIndexScreen() {
   );
 }
 
+// --- [Refactoring] Styles using normalize() ---
 const styles = StyleSheet.create({
   safeArea: { flex: 1, backgroundColor: "#152980" },
   header: { paddingBottom: "33%", position: "relative" },
   headerImage: {
     width: "45%",
-    height: 80,
+    height: normalize(80),
     position: "absolute",
     top: "0%",
     marginTop: "2%",
   },
   characterImage: {
     width: "45%",
-    borderRadius: 25,
+    borderRadius: normalize(25),
     position: "absolute",
-    bottom: -65,
+    bottom: normalize(-65),
     right: 0,
     opacity: 0.5,
   },
@@ -955,9 +954,9 @@ const styles = StyleSheet.create({
     flex: 1,
     height: "100%",
     backgroundColor: "#F8F8F8",
-    borderTopLeftRadius: 40,
-    borderTopRightRadius: 40,
-    paddingTop: 30,
+    borderTopLeftRadius: normalize(40),
+    borderTopRightRadius: normalize(40),
+    paddingTop: normalize(30),
   },
 
   // 섹션 & 카드 스타일
@@ -969,50 +968,62 @@ const styles = StyleSheet.create({
     width: "100%",
     position: "absolute",
     top: 0,
-    left: 25,
-    fontSize: 20,
+    left: normalize(25),
+    fontSize: normalize(20),
     fontWeight: "700",
     color: "rgba(0,0,0,0.85)",
   },
   sectionMoreButton: {
     position: "absolute",
-    right: 25,
+    right: normalize(25),
     top: 0,
-    width: 27,
-    height: 27,
-    borderRadius: 50,
+    width: normalize(27),
+    height: normalize(27),
+    borderRadius: normalize(50),
   },
   divider: {
     height: 1,
     backgroundColor: "#AEAEB2",
-    marginHorizontal: 25,
-    marginTop: 40,
-    marginBottom: 15,
+    marginHorizontal: normalize(25),
+    marginTop: normalize(40),
+    marginBottom: normalize(15),
   },
   card: {
     width: card_width,
     height: "95%",
     backgroundColor: "#FFE69D",
-    borderRadius: 20,
-    padding: 10,
+    borderRadius: normalize(20),
+    padding: normalize(10),
     marginLeft: card_margin / 2,
     marginRight: card_margin / 2,
     elevation: 3,
   },
   cardHeader: { flexDirection: "row", alignItems: "center", marginBottom: 2 },
-  cardIconSmall: { width: 12, height: 12, marginRight: 4 },
-  cardIconTiny: { width: 10, height: 10, marginRight: 4 },
-  cardHeaderText: { fontSize: 14, fontWeight: "700" },
-  cardSubHeaderText: { fontSize: 14 },
-  cardAuthor: { fontSize: 13, color: "rgba(0,0,0,0.6)", marginTop: 5 },
-  cardDescription: {
-    fontSize: 11,
+  cardIconSmall: {
+    width: normalize(12),
+    height: normalize(12),
+    marginRight: normalize(4),
+  },
+  cardIconTiny: {
+    width: normalize(10),
+    height: normalize(10),
+    marginRight: normalize(4),
+  },
+  cardHeaderText: { fontSize: normalize(14), fontWeight: "700" },
+  cardSubHeaderText: { fontSize: normalize(14) },
+  cardAuthor: {
+    fontSize: normalize(13),
     color: "rgba(0,0,0,0.6)",
-    marginTop: 3,
+    marginTop: normalize(5),
+  },
+  cardDescription: {
+    fontSize: normalize(11),
+    color: "rgba(0,0,0,0.6)",
+    marginTop: normalize(3),
     height: "50%",
   },
   cardTimestamp: {
-    fontSize: 11,
+    fontSize: normalize(11),
     textAlign: "right",
     color: "rgba(0,0,0,0.75)",
     fontWeight: "600",
@@ -1023,40 +1034,43 @@ const styles = StyleSheet.create({
 
   // 리스트 뷰 전용 스타일
   listHeader: {
-    paddingHorizontal: 22,
-    marginBottom: 10,
+    paddingHorizontal: normalize(22),
+    marginBottom: normalize(10),
     position: "relative",
     justifyContent: "center",
-    height: 50,
+    height: normalize(50),
   },
   backButton: { position: "absolute", left: "5%", top: "10%", zIndex: 10 },
   listTitle: {
-    fontSize: 20,
+    fontSize: normalize(20),
     fontWeight: "700",
-    paddingLeft: 35,
-    paddingRight: 50,
+    paddingLeft: normalize(35),
+    paddingRight: normalize(50),
   },
   listDivider: {
     height: 1,
     backgroundColor: "#AEAEB2",
     width: "100%",
-    marginTop: 15,
+    marginTop: normalize(15),
   },
-  listPadding: { paddingHorizontal: 22, paddingBottom: 30 },
+  listPadding: {
+    paddingHorizontal: normalize(22),
+    paddingBottom: normalize(30),
+  },
   cardWrapper: {
     width: "100%",
-    marginTop: 16,
+    marginTop: normalize(16),
     position: "relative",
     zIndex: 1,
   },
   detailCard: {
     width: "100%",
-    height: 57,
+    height: normalize(57),
     backgroundColor: "white",
-    borderRadius: 20,
+    borderRadius: normalize(20),
     flexDirection: "row",
     alignItems: "center",
-    paddingHorizontal: 15,
+    paddingHorizontal: normalize(15),
     shadowColor: "#000",
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.25,
@@ -1071,43 +1085,51 @@ const styles = StyleSheet.create({
   },
   myPostBadge: {
     position: "absolute",
-    top: -15,
-    right: -8,
-    width: 40,
-    height: 40,
+    top: normalize(-15),
+    right: normalize(-8),
+    width: normalize(40),
+    height: normalize(40),
     zIndex: 10,
     elevation: 10,
   },
   urgentCard: { backgroundColor: "#FFE69D" },
-  timeContainer: { width: 80 },
+  timeContainer: { width: normalize(80) },
   timeText: {
-    fontSize: 25,
+    fontSize: normalize(25),
     fontWeight: "700",
     color: "black",
     fontFamily: Platform.OS === "android" ? "sans-serif" : undefined,
     fontStyle: "italic",
     paddingBottom: "5%",
   },
-  infoContainer: { flex: 1, paddingLeft: 10 },
+  infoContainer: { flex: 1, paddingLeft: normalize(10) },
   recruitmentRow: { flexDirection: "row", alignItems: "center" },
-  smallIcon: { width: 12, height: 12, marginRight: 4 },
-  label: { fontSize: 10 },
-  countText: { fontSize: 10, fontWeight: "600" },
-  authorText: { fontSize: 10, color: "rgba(0,0,0,0.45)" },
+  smallIcon: {
+    width: normalize(12),
+    height: normalize(12),
+    marginRight: normalize(4),
+  },
+  label: { fontSize: normalize(10) },
+  countText: { fontSize: normalize(10), fontWeight: "600" },
+  authorText: { fontSize: normalize(10), color: "rgba(0,0,0,0.45)" },
   timestampContainer: {
     height: "100%",
     justifyContent: "center",
     paddingTop: "5%",
   },
-  detailTimestampText: { fontSize: 16, color: "#EE7130", fontWeight: "500" },
+  detailTimestampText: {
+    fontSize: normalize(16),
+    color: "#EE7130",
+    fontWeight: "500",
+  },
 
   // 배지 스타일
   urgentBadge: { position: "absolute", top: 0, right: 0 },
   redTriangle: {
     width: 0,
     height: 0,
-    borderRightWidth: 30,
-    borderTopWidth: 30,
+    borderRightWidth: normalize(30),
+    borderTopWidth: normalize(30),
     borderRightColor: "transparent",
     borderTopColor: "#DF1010",
   },
@@ -1117,7 +1139,7 @@ const styles = StyleSheet.create({
     width: trackWidth,
     height: dotSize,
     alignSelf: "center",
-    marginTop: 20,
+    marginTop: normalize(20),
     justifyContent: "center",
   },
   paginationTrack: {
@@ -1151,7 +1173,7 @@ const styles = StyleSheet.create({
   },
   fabHome: {
     position: "absolute",
-    bottom: "16%",
+    bottom: "19%",
     right: "6%",
     width: "14%",
     aspectRatio: 1,
@@ -1168,9 +1190,9 @@ const styles = StyleSheet.create({
     position: "absolute",
     right: "8%",
     top: 0,
-    width: 35,
-    height: 35,
-    borderRadius: 19,
+    width: normalize(35),
+    height: normalize(35),
+    borderRadius: normalize(19),
     backgroundColor: "#E0E0E0",
     shadowColor: "#000",
     shadowOffset: { width: 0, height: 2 },
@@ -1188,30 +1210,30 @@ const styles = StyleSheet.create({
   },
   timeTextInput: {
     flex: 1,
-    fontSize: 14,
+    fontSize: normalize(14),
     fontWeight: "500",
     color: "black",
-    paddingVertical: 5,
+    paddingVertical: normalize(5),
   },
   inputHelperText: {
-    fontSize: 10,
+    fontSize: normalize(10),
     color: "#999",
-    marginLeft: 10,
+    marginLeft: normalize(10),
   },
   modalOverlay: {
     flex: 1,
-    backgroundColor: "rgba(0, 0, 0, 0.4)", // 배경 어둡게
+    backgroundColor: "rgba(0, 0, 0, 0.4)",
     justifyContent: "center",
     alignItems: "center",
   },
   popupContainer: {
     width: "85%",
     backgroundColor: "#F8F8F8",
-    borderRadius: 12,
-    paddingHorizontal: 41,
-    paddingVertical: 18,
+    borderRadius: normalize(12),
+    paddingHorizontal: normalize(41),
+    paddingVertical: normalize(18),
     alignItems: "center",
-    gap: 14,
+    gap: normalize(14),
     shadowColor: "#000",
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.25,
@@ -1221,37 +1243,37 @@ const styles = StyleSheet.create({
   },
   closeIconButton: {
     position: "absolute",
-    top: 15,
-    right: 15,
+    top: normalize(15),
+    right: normalize(15),
     zIndex: 1,
   },
   popupTitle: {
     color: "#162A81",
-    fontSize: 16,
+    fontSize: normalize(16),
     fontWeight: "600",
     textAlign: "center",
   },
   popupSubText: {
     color: "rgba(0, 0, 0, 0.60)",
-    fontSize: 11,
+    fontSize: normalize(11),
     fontWeight: "500",
-    lineHeight: 16,
+    lineHeight: normalize(16),
     textAlign: "center",
   },
   inputRow: {
     width: "100%",
-    height: 45,
+    height: normalize(45),
     backgroundColor: "white",
-    borderRadius: 10,
+    borderRadius: normalize(10),
     borderWidth: 0.3,
     borderColor: "rgba(0, 0, 0, 0.7)",
     flexDirection: "row",
     alignItems: "center",
-    paddingHorizontal: 16,
+    paddingHorizontal: normalize(16),
   },
   inputLabel: {
-    width: 60,
-    fontSize: 12,
+    width: normalize(60),
+    fontSize: normalize(12),
     fontWeight: "600",
     color: "black",
   },
@@ -1262,17 +1284,17 @@ const styles = StyleSheet.create({
     alignItems: "center",
   },
   inputValueText: {
-    fontSize: 11,
+    fontSize: normalize(11),
     color: "rgba(0, 0, 0, 0.7)",
   },
   destinationDropdown: {
     position: "absolute",
-    top: 35,
-    left: -10,
+    top: normalize(35),
+    left: normalize(-10),
     right: 0,
     width: "110%",
     backgroundColor: "white",
-    borderRadius: 8,
+    borderRadius: normalize(8),
     borderWidth: 1,
     borderColor: "#E9E9E9",
     elevation: 5,
@@ -1286,8 +1308,8 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "center",
-    paddingVertical: 12,
-    paddingHorizontal: 15,
+    paddingVertical: normalize(12),
+    paddingHorizontal: normalize(15),
     borderBottomWidth: 0.5,
     borderBottomColor: "#f0f0f0",
   },
@@ -1295,20 +1317,20 @@ const styles = StyleSheet.create({
     backgroundColor: "#F0F4FF",
   },
   destinationOptionText: {
-    fontSize: 12,
+    fontSize: normalize(12),
     color: "#333",
   },
   timePickerRow: {
     flex: 1,
     flexDirection: "row",
     backgroundColor: "#E9E9E9",
-    borderRadius: 10,
-    height: 32,
+    borderRadius: normalize(10),
+    height: normalize(32),
     justifyContent: "flex-end",
     alignItems: "center",
   },
   timeInput: {
-    fontSize: 14,
+    fontSize: normalize(14),
     fontWeight: "500",
     color: "black",
     textAlign: "left",
@@ -1316,7 +1338,7 @@ const styles = StyleSheet.create({
     padding: 0,
   },
   timeValue: {
-    fontSize: 14,
+    fontSize: normalize(14),
     fontWeight: "500",
     color: "black",
   },
@@ -1324,44 +1346,44 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     backgroundColor: "#E9E9E9",
-    borderRadius: 40,
-    paddingHorizontal: 10,
-    height: 24,
+    borderRadius: normalize(40),
+    paddingHorizontal: normalize(10),
+    height: normalize(24),
     marginLeft: "auto",
-    gap: 4,
+    gap: normalize(4),
   },
   participantCircle: {
-    width: 18,
-    height: 18,
+    width: normalize(18),
+    height: normalize(18),
     backgroundColor: "#1F3179",
-    borderRadius: 9,
+    borderRadius: normalize(9),
     justifyContent: "center",
     alignItems: "center",
   },
   participantText: {
     color: "white",
-    fontSize: 10,
+    fontSize: normalize(10),
     fontWeight: "600",
   },
   popupActionRow: {
     width: "100%",
     alignItems: "center",
-    marginTop: 10,
+    marginTop: normalize(10),
   },
   submitButton: {
-    width: 180,
-    height: 45,
+    width: normalize(180),
+    height: normalize(45),
     backgroundColor: "#152980",
-    borderRadius: 10,
+    borderRadius: normalize(10),
     justifyContent: "center",
     alignItems: "center",
   },
   submitButtonText: {
     color: "white",
-    fontSize: 14,
+    fontSize: normalize(14),
     fontWeight: "600",
   },
   closeBtn: {
-    padding: 5,
+    padding: normalize(5),
   },
 });

@@ -6,32 +6,51 @@ import {
   TouchableOpacity,
   ScrollView,
   Platform,
-  ImageSourcePropType, // 이미지 타입 정의를 위해 추가
+  ImageSourcePropType,
+  Dimensions,
+  PixelRatio,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { Image } from "expo-image"; // expo-image 사용 (없다면 react-native의 Image로 대체 가능)
+import { Image } from "expo-image";
 
 // === PNG 파일 임포트 ===
 import NoticeIcon from "../../assets/icons/notice.png";
 import QuestionIcon from "../../assets/icons/question.png";
 import PolicyIcon from "../../assets/icons/policy.png";
 
+// --- [Refactoring] 반응형 유틸리티 함수 ---
+const { width: SCREEN_WIDTH } = Dimensions.get("window");
+const SCALE_BASE_WIDTH = 375; // 디자인 기준 너비
+
+function normalize(size: number) {
+  const scale = SCREEN_WIDTH / SCALE_BASE_WIDTH;
+  const newSize = size * scale;
+  if (Platform.OS === "ios") {
+    return Math.round(PixelRatio.roundToNearestPixel(newSize));
+  } else {
+    return Math.round(PixelRatio.roundToNearestPixel(newSize)) - 1;
+  }
+}
+
 // 고객센터 전용 리스트 아이템 컴포넌트
 const SupportItem = ({
   title,
-  iconSource, // png 파일 소스를 받음
+  iconSource,
   onPress,
 }: {
   title: string;
-  iconSource: ImageSourcePropType; // PNG 이미지 타입
+  iconSource: ImageSourcePropType;
   onPress?: () => void;
 }) => (
-  <TouchableOpacity style={styles.itemContainer} onPress={onPress}>
+  <TouchableOpacity
+    style={styles.itemContainer}
+    onPress={onPress}
+    activeOpacity={0.7}
+  >
     <View style={styles.leftSection}>
       <View style={styles.iconWrapper}>
-        {/* SVG 대신 Image 컴포넌트 사용 */}
         <Image
           source={iconSource}
           style={styles.iconImage}
@@ -40,7 +59,11 @@ const SupportItem = ({
       </View>
       <Text style={styles.itemText}>{title}</Text>
     </View>
-    <Ionicons name="chevron-forward" size={20} color="#8E8E93" />
+    <Ionicons
+      name="chevron-forward"
+      size={normalize(20)} // 아이콘 크기 반응형
+      color="#8E8E93"
+    />
   </TouchableOpacity>
 );
 
@@ -84,43 +107,45 @@ export default function CustomerSupportScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    paddingTop: "10%",
+    // [통일] 상단 여백 normalize(20)
+    paddingTop: normalize(20),
     backgroundColor: "#152980",
   },
   header: {
-    height: "7%",
+    // [통일] 헤더 높이 normalize(40)
+    height: normalize(40),
     justifyContent: "center",
     alignItems: "center",
   },
   headerTitle: {
     color: "white",
-    fontSize: 20,
+    fontSize: normalize(20),
     fontWeight: "700",
     fontFamily: Platform.OS === "ios" ? "Inter" : "sans-serif",
   },
   contentWrapper: {
     flex: 1,
     backgroundColor: "#F8F8F8",
-    borderTopLeftRadius: 40,
-    borderTopRightRadius: 40,
-    marginTop: 20,
+    borderTopLeftRadius: normalize(40),
+    borderTopRightRadius: normalize(40),
+    marginTop: normalize(20),
     overflow: "hidden",
   },
   scrollContent: {
-    paddingHorizontal: 22,
-    paddingTop: 42,
-    paddingBottom: 100,
+    paddingHorizontal: normalize(22),
+    paddingTop: normalize(42),
+    paddingBottom: normalize(100), // 하단 탭바 공간
   },
   itemContainer: {
     width: "100%",
-    height: 76,
+    height: normalize(76),
     backgroundColor: "white",
-    borderRadius: 20,
+    borderRadius: normalize(20),
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    paddingHorizontal: 15,
-    marginBottom: 16,
+    paddingHorizontal: normalize(15),
+    marginBottom: normalize(16),
     // 그림자 (iOS)
     shadowColor: "#000",
     shadowOffset: { width: 0, height: 2 },
@@ -136,20 +161,19 @@ const styles = StyleSheet.create({
     alignItems: "center",
   },
   iconWrapper: {
-    width: 36,
-    height: 36,
-    borderRadius: 10,
+    width: normalize(36),
+    height: normalize(36),
+    borderRadius: normalize(10),
     justifyContent: "center",
     alignItems: "center",
-    marginRight: 15,
+    marginRight: normalize(15),
   },
-  // [추가] PNG 아이콘 스타일
   iconImage: {
-    width: 30,
-    height: 30,
+    width: normalize(30),
+    height: normalize(30),
   },
   itemText: {
-    fontSize: 16,
+    fontSize: normalize(16),
     fontWeight: "700",
     color: "black",
   },

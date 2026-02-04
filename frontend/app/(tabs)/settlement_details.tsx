@@ -8,6 +8,9 @@ import {
   Animated,
   Modal,
   TouchableWithoutFeedback,
+  Dimensions,
+  Platform,
+  PixelRatio,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -88,6 +91,20 @@ const MOCK_DATA: SettlementData[] = [
   },
 ];
 
+// --- [Refactoring] 반응형 유틸리티 함수 ---
+const { width: SCREEN_WIDTH } = Dimensions.get("window");
+const SCALE_BASE_WIDTH = 375; // 디자인 기준 너비
+
+function normalize(size: number) {
+  const scale = SCREEN_WIDTH / SCALE_BASE_WIDTH;
+  const newSize = size * scale;
+  if (Platform.OS === "ios") {
+    return Math.round(PixelRatio.roundToNearestPixel(newSize));
+  } else {
+    return Math.round(PixelRatio.roundToNearestPixel(newSize)) - 1;
+  }
+}
+
 const SettlementDetailModal = ({
   visible,
   data,
@@ -149,7 +166,11 @@ const SettlementDetailModal = ({
                 style={styles.backButtonArea}
                 onPress={closeModalAnimated}
               >
-                <Ionicons name="close" size={24} color="rgba(0,0,0,0.4)" />
+                <Ionicons
+                  name="close"
+                  size={normalize(24)}
+                  color="rgba(0,0,0,0.4)"
+                />
               </Pressable>
 
               {/* 타이틀 */}
@@ -159,20 +180,29 @@ const SettlementDetailModal = ({
               <View style={styles.infoSection}>
                 <Text style={styles.sectionHeader}>운행 정보</Text>
 
-                <Text style={[styles.grayLabel, { top: 29 }]}>운행 경로</Text>
-                <Text style={[styles.infoValue, { top: 29 }]}>
+                <Text style={[styles.grayLabel, { top: normalize(29) }]}>
+                  운행 경로
+                </Text>
+                <Text style={[styles.infoValue, { top: normalize(29) }]}>
                   {data.route}
                 </Text>
 
-                <Text style={[styles.grayLabel, { top: 48 }]}>운행 시간</Text>
-                <Text style={[styles.infoValue, { top: 48 }]}>
+                <Text style={[styles.grayLabel, { top: normalize(48) }]}>
+                  운행 시간
+                </Text>
+                <Text style={[styles.infoValue, { top: normalize(48) }]}>
                   {data.startTime} - {data.endTime}
                 </Text>
 
-                <Text style={[styles.grayLabel, { top: 67, width: 60 }]}>
+                <Text
+                  style={[
+                    styles.grayLabel,
+                    { top: normalize(67), width: normalize(60) },
+                  ]}
+                >
                   탑승 인원
                 </Text>
-                <Text style={[styles.infoValue, { top: 67 }]}>
+                <Text style={[styles.infoValue, { top: normalize(67) }]}>
                   {data.passengersCount}
                 </Text>
               </View>
@@ -180,10 +210,15 @@ const SettlementDetailModal = ({
               {/* 2. 최종 금액 섹션 */}
               <View style={styles.amountSection}>
                 <Text style={styles.sectionHeader}>최종 금액</Text>
-                <Text style={[styles.grayLabel, { top: 29, width: 60 }]}>
+                <Text
+                  style={[
+                    styles.grayLabel,
+                    { top: normalize(29), width: normalize(60) },
+                  ]}
+                >
                   결제 금액
                 </Text>
-                <Text style={[styles.amountValue, { top: 29 }]}>
+                <Text style={[styles.amountValue, { top: normalize(29) }]}>
                   {data.amount}
                 </Text>
               </View>
@@ -193,9 +228,9 @@ const SettlementDetailModal = ({
                 <Text style={styles.sectionHeader}>탑승자 정보</Text>
                 <View
                   style={{
-                    marginTop: 10,
-                    marginLeft: 15,
-                    gap: 7,
+                    marginTop: normalize(10),
+                    marginLeft: normalize(15),
+                    gap: normalize(7),
                     width: "100%",
                   }}
                 >
@@ -231,14 +266,14 @@ const SettlementCard = ({
     <View style={styles.cardHeader}>
       <Ionicons
         name="calendar-outline"
-        size={16}
+        size={normalize(16)}
         color="black"
-        style={{ marginRight: 4 }}
+        style={{ marginRight: normalize(4) }}
       />
       <Text style={styles.dateText}>{item.date}</Text>
       <Ionicons
         name="chevron-forward"
-        size={24}
+        size={normalize(24)}
         color="#C7C7CC"
         style={styles.arrowIcon}
       />
@@ -312,39 +347,41 @@ export default function SettlementHistoryScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    paddingTop: "10%",
+    // [요청] container paddingTop: normalize(20) 적용
+    paddingTop: normalize(20),
     backgroundColor: "#152980",
   },
   header: {
-    height: "7%",
+    // [요청] header height: normalize(40) 적용
+    height: normalize(40),
     justifyContent: "center",
     alignItems: "center",
   },
   headerTitle: {
     color: "white",
-    fontSize: 20,
+    fontSize: normalize(20),
     fontWeight: "700",
   },
   contentWrapper: {
     flex: 1,
     backgroundColor: "#F8F8F8",
-    borderTopLeftRadius: 40,
-    borderTopRightRadius: 40,
-    marginTop: 20,
+    borderTopLeftRadius: normalize(40),
+    borderTopRightRadius: normalize(40),
+    marginTop: normalize(20),
     overflow: "hidden",
   },
   listContent: {
-    paddingHorizontal: 22,
-    paddingTop: "7%",
-    paddingBottom: "23%",
+    paddingHorizontal: normalize(22),
+    paddingTop: normalize(30), // '7%' 대체
+    paddingBottom: normalize(100), // '23%' 대체 (하단 탭바 고려)
   },
   cardContainer: {
     backgroundColor: "white",
-    borderRadius: 20,
+    borderRadius: normalize(20),
     borderWidth: 0.5,
     borderColor: "rgba(0, 0, 0, 0.2)",
-    padding: 16,
-    marginBottom: 20,
+    padding: normalize(16),
+    marginBottom: normalize(20),
     position: "relative",
     shadowColor: "#000",
     shadowOffset: { width: 0, height: 2 },
@@ -355,35 +392,35 @@ const styles = StyleSheet.create({
   cardHeader: {
     flexDirection: "row",
     alignItems: "center",
-    paddingBottom: 12,
+    paddingBottom: normalize(12),
   },
   dateText: {
-    fontSize: 16,
+    fontSize: normalize(16),
     fontWeight: "600",
     color: "black",
-    paddingLeft: 3,
+    paddingLeft: normalize(3),
   },
   cardBody: {
-    gap: 8,
+    gap: normalize(8),
   },
   detailRow: {
     flexDirection: "row",
     alignItems: "center",
   },
   label: {
-    width: 60,
-    fontSize: 13,
+    width: normalize(60),
+    fontSize: normalize(13),
     color: "#979797",
     fontWeight: "700",
     marginLeft: "10%",
   },
   value: {
-    fontSize: 13,
+    fontSize: normalize(13),
     color: "black",
     fontWeight: "500",
   },
   arrowIcon: {
-    paddingLeft: 2,
+    paddingLeft: normalize(2),
   },
   emptyContainer: {
     flex: 1,
@@ -393,7 +430,7 @@ const styles = StyleSheet.create({
   },
   emptyText: {
     color: "#7D7D7D",
-    fontSize: 24,
+    fontSize: normalize(24),
     fontWeight: "400",
     fontFamily: "Inter",
   },
@@ -406,29 +443,29 @@ const styles = StyleSheet.create({
   },
   popupContainer: {
     width: "80%",
-    height: 375,
+    height: normalize(375), // 모달 높이도 반응형으로
     justifyContent: "center",
     alignItems: "center",
   },
   backButtonArea: {
     position: "absolute",
-    top: 19,
-    right: 25,
+    top: normalize(19),
+    right: normalize(25),
     zIndex: 10,
   },
   detailTitle: {
     textAlign: "center",
-    marginTop: 20,
-    fontSize: 16,
+    marginTop: normalize(20),
+    fontSize: normalize(16),
     fontWeight: "700",
     color: "black",
   },
   whiteBox: {
     position: "absolute",
     width: "100%",
-    height: 375,
+    height: normalize(375),
     backgroundColor: "white",
-    borderRadius: 20,
+    borderRadius: normalize(20),
     borderWidth: 0.5,
     borderColor: "rgba(0,0,0,0.3)",
     shadowColor: "#000",
@@ -439,53 +476,53 @@ const styles = StyleSheet.create({
   },
   infoSection: {
     position: "absolute",
-    top: 60,
-    left: 20,
+    top: normalize(60),
+    left: normalize(20),
     width: "100%",
-    height: 89,
+    height: normalize(89),
   },
   amountSection: {
     position: "absolute",
-    top: 168,
-    left: 20,
+    top: normalize(168),
+    left: normalize(20),
     width: "100%",
-    height: 45,
+    height: normalize(45),
   },
   passengerSection: {
     position: "absolute",
-    top: 232,
-    left: 20,
+    top: normalize(232),
+    left: normalize(20),
     width: "100%",
-    height: 123,
+    height: normalize(123),
   },
   sectionHeader: {
-    fontSize: 14,
+    fontSize: normalize(14),
     fontWeight: "700",
     color: "black",
   },
   grayLabel: {
     position: "absolute",
-    left: 15,
-    fontSize: 12,
+    left: normalize(15),
+    fontSize: normalize(12),
     fontWeight: "500",
     color: "#979797",
   },
   infoValue: {
     position: "absolute",
-    right: 50,
-    fontSize: 12,
+    right: normalize(50),
+    fontSize: normalize(12),
     fontWeight: "500",
     color: "black",
   },
   amountValue: {
     position: "absolute",
-    right: 50,
-    fontSize: 12,
+    right: normalize(50),
+    fontSize: normalize(12),
     fontWeight: "500",
     color: "black",
   },
   passengerRow: {
-    fontSize: 12,
+    fontSize: normalize(12),
     fontWeight: "500",
     color: "black",
   },

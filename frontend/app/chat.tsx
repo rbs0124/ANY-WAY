@@ -2,7 +2,6 @@ import React, { useEffect, useRef, useState } from 'react';
 import {
     Alert,
     Animated,
-    Dimensions,
     FlatList,
     Image,
     Keyboard,
@@ -17,7 +16,11 @@ import {
     TouchableOpacity,
     TouchableWithoutFeedback,
     UIManager,
-    View
+    View,
+    ActivityIndicator,
+    useWindowDimensions,
+    Pressable,
+    Dimensions,
 } from 'react-native';
 
 // 3rd Party & Icons
@@ -37,8 +40,6 @@ if (Platform.OS === 'android' && UIManager.setLayoutAnimationEnabledExperimental
     UIManager.setLayoutAnimationEnabledExperimental(true);
 }
 
-const { width } = Dimensions.get('window');
-
 // ★ 내 학번 상수 (나중에 로그인 정보에서 가져와야 함)
 const MY_STUDENT_ID = "2024E7209";
 
@@ -53,6 +54,9 @@ interface User {
     time: string;               // 입장 시간
     status: '참여중' | '대기중';  // 참여 상태
     paydoneImage?: any;
+    isHost?: boolean; // 방장 여부
+    bank?: string;         
+    accountNumber?: string;
 }
 
 interface Message {
@@ -63,24 +67,9 @@ interface Message {
     time?: string;              // 전송 시간
 }
 
-// ====================================================
-// 2. Mock Data (샘플 데이터)
-// ====================================================
-const DUMMY_USER_POOL: User[] = [
-    { id: 1, name: '김철수', studentId: '2021E7304', isPaid: true, status: '참여중', time: '11:30' },
-    { id: 2, name: '이영희', studentId: 'MY_STUDENT_ID', isPaid: false, status: '참여중', time: '11:32', 
-        paydoneImage: null },
-    { id: 3, name: '박민준', studentId: '2021E7201', isPaid: false, status: '참여중', time: '11:35' },
-    { id: 4, name: '최지은', studentId: '2023E7089', isPaid: false, status: '대기중', time: '11:40' },
-];
-
-const INITIAL_MESSAGES: Message[] = [
-    { id: 'm1', type: 'user_left', userId: '2021E7304', content: '어디신가요??', time: '12:05' },
-    //{ id: 'm2', type: 'user_right', userId: '2027E7209', content: '안녕하세여', time: '12:06' },
-];
 
 // ====================================================
-// 3. Helper Component (애니메이션 모달)
+// 2. Helper Component (애니메이션 모달)
 // ====================================================
 const AnimatedModal = ({
     visible, 
@@ -93,7 +82,8 @@ const AnimatedModal = ({
     children: React.ReactNode;
     closeOnBackdrop?: boolean; //선택적 drop
 }) => {
-    const fadeAnim = useRef(new Animated.Value(0)).current; 
+    const { width, height } = useWindowDimensions();// 화면 크기 실시간으로 가져오기
+    const fadeAnim = useRef(new Animated.Value(0)).current;
 
     useEffect(() => {
         if (visible) {
@@ -107,22 +97,24 @@ const AnimatedModal = ({
 
     return (
         <Modal transparent visible={visible} onRequestClose={onClose} animationType="none">
-            <TouchableOpacity 
-                style={styles.modalOverlay} 
-                activeOpacity={1}
+            {/* 배경 클릭용 Pressable (width, height 강제 적용됨) */}
+            <Pressable 
+                style={[styles.modalOverlay, { width, height }]} // 실시간 크기 주입
                 onPress={closeOnBackdrop ? onClose : undefined} 
             >
-                <TouchableWithoutFeedback onPress={() => {}}>
+                {/* 내용 클릭 시 닫기 방지용 Pressable */}
+                <Pressable onPress={(e) => e.stopPropagation()} style={{ width: '100%', alignItems: 'center' }}>
                     <Animated.View
                         style={[{
                             alignItems: 'center', justifyContent: 'center', opacity: fadeAnim,
+                            width: '100%',
                             transform: [{ scale: fadeAnim.interpolate({ inputRange: [0, 1], outputRange: [0.95, 1] }) }],
                         }]}
                     >
                         {children}
                     </Animated.View>
-                </TouchableWithoutFeedback>
-            </TouchableOpacity>
+                </Pressable>
+            </Pressable>
         </Modal>
     );
 };
@@ -156,28 +148,34 @@ const calculateTimeDiff = (targetTime: string, now: Date) => {
 
 
 // ====================================================
-// 4. Main Component (ChatScreen)
+// 3. Main Component (ChatScreen)
 // ====================================================
 export default function ChatScreen() {
     const insets = useSafeAreaInsets();
     const router = useRouter();    
     const params = useLocalSearchParams(); // 홈 화면에서 넘겨준 데이터 받기
-    const { 
-        roomId, 
-        title, 
-        departureTime: paramTime, 
-        maxPeople: paramMaxPeople, 
-        hostId 
-    } = params;
+    
+    // API 호출 시 사용할 방 ID
+    const roomId = params.id;
 
-    // 방장 여부 자동 판별 (데이터 없으면 기본값 false)
-    // hostId가 있으면 비교하고, 없으면(테스트 등) false로 둠
-    const amIPayer = hostId ? (hostId === MY_STUDENT_ID) : true; // 일단 테스트 편하게 true로 (나중에 false로 변경)
+    // 1. 출발 시간: 'time' 또는 'departure_time' 중 들어온 값 사용
+    const incomingTime = (params.time || params.departure_time || "12:00") as string;
+    // 2. 최대 인원: 'maxParticipants' 또는 'max_participants' 중 들어온 값 사용
+    const incomingMax = Number(params.maxParticipants || params.max_participants || 4);
+    // 3. 방장 여부 판별: 'isMyPost'가 true면 방장(amIPayer)
+    const incomingIsMyPost = String(params.isMyPost) === 'true';
+    // 4. 방 제목 (목록에서는 destination, 등록에서는 destination 등)
+    const incomingTitle = (params.destination || params.title || "채팅방") as string;
+
+    // 방장 여부 확정
+    const amIPayer = incomingIsMyPost;
+
+    const { width } = useWindowDimensions();
 
     // ------------------------------------------------
     // [State] 상태 관리
     // ------------------------------------------------
-    
+
     // UI Refs (스크롤, 리스트, 애니메이션)
     const flatListRef = useRef<FlatList>(null);
     const slideAnim = useRef(new Animated.Value(width)).current;   // 사이드 메뉴
@@ -186,14 +184,13 @@ export default function ChatScreen() {
 
     // A. 기본 데이터
     // 넘겨받은 시간이 있으면 그걸 쓰고, 없으면 기본값 "12:00"
-    const [departureTime, setDepartureTime] = useState(paramTime as string || "12:00");
+    const [departureTime, setDepartureTime] = useState(incomingTime);
     const [remainingTime, setRemainingTime] = useState("");
     const [messages, setMessages] = useState<Message[]>([]);
+    const [users, setUsers] = useState<User[]>([]);
 
-    // 인원 수에 따른 초기 유저 세팅 (Mock Data 동적 생성)
-    // maxPeople이 3명이면 -> 3명만 보이게 자르기
-    const max = Number(paramMaxPeople) || 4; 
-    const [users, setUsers] = useState<User[]>(DUMMY_USER_POOL.slice(0, max));
+    const myUser = users.find(u => u.studentId === MY_STUDENT_ID); // 현재 접속한 '나' 찾기
+    const hostUser = users.find(u => u.isHost); // '방장' 찾기 (isHost가 true인 유저)
 
     // B. 흐름 제어 플래그
     const [isArrivalConfirmed, setIsArrivalConfirmed] = useState(false);        // 도착 확인 여부
@@ -202,8 +199,6 @@ export default function ChatScreen() {
 
     // C. 모달 가시성 (Visibility)
     const [isMenuOpen, setIsMenuOpen] = useState(false);                        // 사이드 메뉴
-    const [isInitialNoticeVisible, setInitialNoticeVisible] = useState(true);   // 초기 안내
-    const [isArrivalModalVisible, setArrivalModalVisible] = useState(false);    // 도착 알림
     
     // D. 역할별 모달 (방장/참여자)
     const [isPaymentInputVisible, setPaymentInputVisible] = useState(false);    // [방장] 금액 입력
@@ -227,24 +222,77 @@ export default function ChatScreen() {
     const [keyboardHeight, setKeyboardHeight] = useState(0); // 키보드 동기화 높이
     const [selectedImage, setSelectedImage] = useState<any>(null); // 이미지 확대 보기
 
-    const isAnyModalVisible = isInitialNoticeVisible || isArrivalModalVisible;
+    // G. 커스텀 알림 모달 상태 (Alert.alert 대체용)
+    const [alertConfig, setAlertConfig] = useState({
+        visible: false,
+        title: "",
+        content: "",
+        confirmText: "확인",
+        showCancel: false,      // 취소 버튼 필요할 때 true
+        onConfirm: () => {},    // 확인 눌렀을 때 할 일
+        onCancel: () => {},     // 취소 눌렀을 때 할 일
+    });
+
+    // [Helper] 커스텀 알림 띄우는 함수
+    const showCustomAlert = (
+        title: string, 
+        content: string, 
+        onConfirm?: () => void, 
+        showCancel: boolean = false, // 취소 버튼 필요하면 true로
+        onCancel?: () => void
+    ) => {
+        setAlertConfig({
+            visible: true,
+            title,
+            content,
+            confirmText: "확인",
+            showCancel,
+            onConfirm: () => {
+                if (onConfirm) onConfirm();
+                closeAlert();
+            },
+            onCancel: () => {
+                if (onCancel) onCancel();
+                closeAlert();
+            }
+        });
+    };
+
+    const closeAlert = () => {
+        setAlertConfig(prev => ({ ...prev, visible: false }));
+    };
 
     // I. 예외 처리용 모달 상태
     const [isForceExitVisible, setForceExitVisible] = useState(false); // 2시간 경과 강제 종료
     const [unpaidUsers, setUnpaidUsers] = useState<User[]>([]);      // 미입금자 리스트
 
+    // 로딩 상태 관리
+    const [isLoading, setIsLoading] = useState(true);
+
     // ------------------------------------------------
-    // [Effects] 생명주기 및 리스너
+    // [Effects]
     // ------------------------------------------------
+
+    // 화면 진입 시 초기 안내 팝업 자동 호출
+    useEffect(() => {
+        // 화면 뜨고 0.3초 뒤에 자연스럽게 등장
+        const timer = setTimeout(() => {
+            showCustomAlert(
+                "채팅방 이용 안내",
+                `출발시간이 지난 이후로는 결제 확인까지\n채팅방에서 퇴장하실 수 없습니다.\n출발시간까지 도착하지 못하실 경우,\n미리 말씀하시고 채팅방에서 퇴장해주세요.`
+            );
+        }, 300);
+        return () => clearTimeout(timer);
+    }, []);
 
     // 1. 사이드 메뉴 애니메이션
     useEffect(() => {
         Animated.timing(slideAnim, {
-            toValue: isMenuOpen ? width * 0 : width,
+            toValue: isMenuOpen ? 0 : width,
             duration: 300, 
             useNativeDriver: true,
         }).start();
-    }, [isMenuOpen]);
+    }, [isMenuOpen, width]);
 
     // 2. 카드 아이콘 파동 애니메이션 (무한 루프)
     useEffect(() => {
@@ -296,50 +344,67 @@ export default function ChatScreen() {
         // (간단히 예시)
         const diff = calculateTimeDiff(departureTime, now); 
         setRemainingTime(diff);
-    }, 1000); // 1초마다 갱신
 
-    return () => clearInterval(timer); // 화면 나가면 타이머 종료
-}, [departureTime]);
+        //시간이 다 됐고(00:00), 아직 도착 확인 안 했으면?
+            if (diff === "00:00" && !isArrivalConfirmed) {
+                clearInterval(timer); // 타이머 멈춤
+                
+                // 만능 모달 호출! (확인 누르면 도착 상태 true로 변경)
+                showCustomAlert(
+                    "출발시간 도착",
+                    "택시 탑승이 시작되었습니다.\n목적지에 도착하여 결제가 완료되면,\n방장님은 하단의 카드 버튼을 눌러\n최종 결제 금액을 입력해주세요!",
+                    () => setIsArrivalConfirmed(true) 
+                );
+            }
+        }, 1000);// 1초마다 갱신
 
-    // 5. [TODO] 학번/이름 및 참여자 리스트 (API Fetch)
-    // API 연동 전이므로 주석 처리하거나 나중에 활성화
-    /*
+        return () => clearInterval(timer); // 화면 나가면 타이머 종료
+    }, [departureTime, isArrivalConfirmed]);
+
+    // 파라미터가 늦게 도착해도 시간을 강제로 업데이트
     useEffect(() => {
-        const fetchParticipants = async () => {
+        if (incomingTime && incomingTime !== "12:00") {
+            setDepartureTime(incomingTime);
+        }
+    }, [incomingTime]);
+
+    {/*// 데이터 Fetch 및 소켓 연결(로딩중 일단 없앰)
+    useEffect(() => {
+        if (!roomId) return;
+
+        const initChatRoom = async () => {
+            setIsLoading(true);
             try {
-                const response = await fetch(`https://api.any-way.com/rooms/${roomId}/users`);
-                const data = await response.json();
-                setUsers(data); 
+                // TODO
+                // 1. [API] 방 정보(참여자 목록 users, 기존 대화 messages) 가져오기
+                // GET /api/room/{roomId}
+                // const res = await axios.get(`/rooms/${roomId}`);
+
+                // 2. 상태 업데이트
+                // setUsers(res.data.users); 
+                // setMessages(res.data.messages); 
+
+                // 3. (Mock 데이터 삭제됨) - 빈 배열 상태 유지중이므로 로딩 후 화면 확인을 위해 임시로 setIsLoading(false)만 수행
+                // 주의: res.data.users에는 방장의 계좌정보(bank, accountNumber)가 포함되어 있어야 함\
+
             } catch (error) {
-                console.error(error);
+                console.error("데이터 로딩 실패", error);
+                Alert.alert("오류", "채팅방 정보를 불러오는데 실패했습니다.");
+            } finally {
+                // [추가] 데이터 로딩이 끝났음을 표시 (성공/실패 상관없이)
+                setIsLoading(false);
             }
         };
-        // if (roomId) fetchParticipants(); // roomId 있을 때만 실행
-    }, [roomId]);
-    */
 
-    // 6. 실시간 입장/채팅 (Socket.io)
-    /*
-    useEffect(() => {
-        // 1. 소켓 연결
-        const socket = io("https://api.any-way.com");
+        initChatRoom();
 
-        // 2. 방 입장 알림 받기 (실시간)
-        socket.on("user_joined", (newUser) => {
-            // (1) 우측 바 참여자 목록에 추가
-            setUsers(prev => [...prev, newUser]); 
-            
-            // (2) "OOO님이 입장했습니다" 메시지 띄우기
-            const sysMsg = {
-                id: `sys_${Date.now()}`,
-                type: 'system_entry',
-                content: newUser.studentId // 학번만 넣기
-            };
-            setMessages(prev => [...prev, sysMsg]);
-        });
-        return () => socket.disconnect(); // 나갈 때 연결 끊기
-    }, []);
-    */
+        // TODO: [Socket] 소켓 연결
+        // const socket = io(SERVER_URL);
+        // socket.emit('join_room', roomId);
+        // socket.on('receive_message', (msg) => setMessages(prev => [...prev, msg]));
+        // return () => socket.disconnect();
+    }, [roomId]);*/}
+
 
     // ------------------------------------------------
     // [Handlers] 이벤트 핸들러
@@ -348,6 +413,10 @@ export default function ChatScreen() {
     // 메시지 전송
     const handleSendMessage = () => {
         if (!inputText.trim()) return;
+
+        // TODO: [API/Socket] 메시지 전송 로직 구현
+        // socket.emit('send_message', { roomId, content: inputText, userId: MY_STUDENT_ID ... });
+
         const now = new Date();
         const hours = now.getHours();
         const minutes = String(now.getMinutes()).padStart(2, '0');
@@ -372,7 +441,13 @@ export default function ChatScreen() {
     };
     
     // [방장] 금액 입력 완료 핸들러
-    const handlePaymentSubmit = () => { 
+    const handlePaymentSubmit = () => {
+        // 방장 정보가 로딩되지 않았으면 중단
+        if (!hostUser) {
+            showCustomAlert("알림", "참여자 정보를 불러오는 중입니다. \n잠시 후 다시 시도해주세요.");
+            return;
+        } 
+
         let hasError = false;
         if (!peopleCount) { 
             setPeopleError("인원 수를 확인해주세요"); hasError = true; 
@@ -386,14 +461,22 @@ export default function ChatScreen() {
 
         if (hasError) return;
 
+        // TODO: [API] 서버로 결제 정보(금액, 인원) 전송
+        // await axios.post(`/rooms/${roomId}/payment`, { price, count: peopleCount });
+
         setPaymentInputVisible(false); 
         setIsPriceSet(true); 
+
+        // 방장 정보가 없으면 에러 방지를 위해 기본값 처리
+        const hostName = hostUser?.name || "방장";
+        const hostBank = hostUser?.bank || "은행명";
+        const hostAccount = hostUser?.accountNumber || "계좌정보없음";
 
         const pricePerPerson = Math.floor(Number(price) / (peopleCount || 1));
         const sysMsg: Message = {
             id: `sys_pay_${Date.now()}`,
             type: 'system_notice',
-            content: `김철수님에게 ${pricePerPerson}원을 입금해 주세요!\n계좌번호: 3333-01-1234567, 카카오뱅크, 예금주 김철수`
+            content: `${hostName}님에게 ${pricePerPerson}원을 입금해 주세요!\n계좌번호: ${hostAccount}, ${hostBank}, 예금주 ${hostName}`
         };
         setMessages(prev => [...(prev || []), sysMsg]);
         
@@ -402,57 +485,74 @@ export default function ChatScreen() {
 
     // [방장] 입금 확인 토글
     const togglePaymentConfirm = (id: number) => { 
+        // TODO: [API] 특정 유저 입금 확인 상태 변경 요청
+        // PATCH /api/room/{roomId}/participant/{userId}/pay-status
         setUsers(prev => prev.map(u => u.id === id ? { ...u, isPaid: !u.isPaid } : u));
         setChecklistError("");
     };
 
     // [방장] 체크리스트 최종 완료
     const handleCheckListSubmit = () => { 
-        const targetUsers = users.slice(1, peopleCount || 4);
+        // 방장(자신)을 제외한 인원 필터링 로직 (실제 데이터에 맞게 조정 필요)
+        const targetUsers = users.filter(u => u.studentId !== MY_STUDENT_ID);
         const allPaid = targetUsers.every(u => u.isPaid);
 
         if (!allPaid) {
             setChecklistError("모든 인원의 입금을 확인해주세요");
             return;
-        } 
+        }
+
+        // TODO: [API] 정산 완료 요청 전송
+        // await axios.post(`/rooms/${roomId}/complete`);
+
         setCheckListVisible(false);
-        Alert.alert("알림", "정산이 완료되어 채팅방이 종료됩니다.", [
-            { text: "확인", onPress: () => router.replace("/") } 
-        ]);
+        showCustomAlert("정산 완료", "정산이 완료되어 채팅방이 종료됩니다.", 
+            () => router.replace("/") // 확인 누르면 실행될 함수
+        );
     };
 
     // [참여자] 업로드 제출
     const handleUploadSubmit = () => { 
+        // 내 정보가 로딩되지 않았으면 중단
+        if (!myUser) {
+            showCustomAlert("알림", "사용자 정보를 확인하는 중입니다.");
+            return;
+        }
         if (!uploadedImage) {
             setUploadError("사진을 업로드 해주세요");
             return;
         }
-        const myId = 2; // 내 아이디 (DUMMY_USER_POOL 기준)
-        const isReUpload = users.find(u => u.id === myId)?.paydoneImage; // 이미 업로드한 기록이 있는지 확인 (재업로드 여부 판단)
-        
-        // 1. 유저 데이터 업데이트 (이미지 덮어쓰기)
-        setUsers(prev => prev.map(u => u.id === myId ? { 
-            ...u, 
-            paydoneImage: { uri: uploadedImage }
-        } : u));
+       
+        const isReUpload = myUser?.paydoneImage;
+        const myName = myUser?.name || "알수없음";
+
+        // TODO: [API] 이미지 업로드 요청 (Multipart/form-data)
+        // const formData = new FormData();
+        // formData.append('image', { uri: uploadedImage, type: 'image/jpeg', name: 'pay.jpg' });
+        // POST /api/room/{roomId}/upload
+
+        // 로컬 상태 업데이트
+        if (myUser) {
+            setUsers(prev => prev.map(u => u.studentId === MY_STUDENT_ID ? { 
+                ...u, 
+                paydoneImage: { uri: uploadedImage }
+            } : u));
+        }
 
         setUploadError("");
         setUploadModalVisible(false); 
 
-        // 2. 분기 처리
+        // 분기 처리
         if (isReUpload) {
-            // [Case A] 재업로드(수정)인 경우 -> 메시지 전송 X, 알림만 띄움
-            Alert.alert("수정 완료", "입금 내역 이미지가 수정되었습니다.");
-            // 대기 모달은 굳이 또 안 띄워도 됨 (이미 대기 중일 테니)
+            showCustomAlert("수정 완료", "입금 내역 이미지가 수정되었습니다.");
         } else {
-            // [Case B] 최초 업로드인 경우 -> 메시지 전송 O, 대기 모달 O
             setWaitingConfirmModalVisible(true);
 
             // 시스템 알림 메시지 전송 (딱 한 번만)
             const sysNoticeMsg: Message = {
                 id: `sys_req_${Date.now()}`,
                 type: 'system_notice',
-                content: '이영희(나)님이 입금 내역을 등록했습니다.\n방장님은 확인 후 정산을 완료해주세요.'
+                content: `${myName}님이 입금 내역을 등록했습니다.\n방장님은 확인 후 정산을 완료해주세요.`
             };
             setMessages(prev => [...(prev || []), sysNoticeMsg]);
         }
@@ -478,6 +578,18 @@ export default function ChatScreen() {
     // ------------------------------------------------
     // [Renderers] 서브 컴포넌트 렌더링
     // ------------------------------------------------
+
+    // [수정] 로딩 중이어도 UI 틀은 보여주되, 인디케이터만 띄우기 위해 return 위치 조정 가능
+    // 현재는 전체 로딩 스크린 유지
+    if (isLoading) {
+        return (
+            <View style={[styles.container, { justifyContent: 'center', alignItems: 'center' }]}>
+                <ActivityIndicator size="large" color="#2A3F96" />
+                {/* [수정] 텍스트 수정 */}
+                <Text style={{ marginTop: 10, color: '#888' }}>데이터 불러오는 중...</Text>
+            </View>
+        );
+    }
     
     // 채팅 메시지 아이템 렌더링 (FlatList용)
     const renderMessageItem = ({ item, index }: { item: Message, index: number }) => {
@@ -568,75 +680,32 @@ export default function ChatScreen() {
     // ====================================================
     // 5. Return JSX (UI Structure)
     // ====================================================
+    // JSX 리턴 직전에 로딩 화면 처리
+    if (isLoading) {
+        return (
+            <View style={[styles.container, { justifyContent: 'center', alignItems: 'center' }]}>
+                <ActivityIndicator size="large" color="#2A3F96" />
+                <Text style={{ marginTop: 10, color: '#888' }}>채팅방 정보를 불러오는 중...</Text>
+            </View>
+        );
+    }
+
     return (
         <View style={styles.container}>
             <StatusBar barStyle="light-content" backgroundColor="transparent" translucent={true} />
             
             {/* --- Header --- */}
-            <View style={[styles.header, { paddingTop: insets.top }]}>
+            <View style={[styles.header, { paddingTop: insets.top > 0 ? insets.top : 20 }]}>
                 <TouchableOpacity onPress={() => router.back()} style={styles.iconButton}>
                     <Ionicons name="arrow-back" size={24} color="white" />
                 </TouchableOpacity>
 
-                {/* 테스트용: 방장 역할 버튼(헤더 타이틀) */}
-                <TouchableOpacity 
-                    onPress={() => {
-                        // 1. 아직 도착 안 했으면 -> 도착 팝업부터 띄움
-                        if (!isArrivalConfirmed) {
-                            setArrivalModalVisible(true);
-                            return;
-                        }
 
-                        // 2. 참여자 시뮬레이션
-                        if (!amIPayer) {
-                            if (isDepositRequestReceived) {
-                                // 여기서 "정상 종료"와 "강제 종료(미정산)"를 선택해서 테스트 가능하게 분기
-                                Alert.alert("종료 시나리오 선택", "어떤 상황을 테스트하시겠습니까?", [
-                                    {
-                                        text: "정상 종료 (모두 입금)",
-                                        onPress: () => {
-                                            setWaitingConfirmModalVisible(false); 
-                                            setCompleteModalVisible(true);        
-                                            setUsers(prev => prev.map(u => ({...u, isPaid: true})));
-                                        }
-                                    },
-                                    {
-                                        text: "강제 종료 (2시간 경과)",
-                                        style: "destructive",
-                                        onPress: () => {
-                                            setWaitingConfirmModalVisible(false);
-                                            // 미입금자 데이터 생성 (나 빼고 다 안 냄)
-                                            const notPaid = users.filter(u => u.id !== 2); // 예시 로직
-                                            setUnpaidUsers(notPaid);
-                                            setForceExitVisible(true); // 강제 종료 모달 ON
-                                        }
-                                    }
-                                ]);
-                                return;
-                            }
-
-                            // (Step 1) 결제 금액 설정 시뮬레이션
-                            const mockPrice = 12000;
-                            const mockPeople = 4;
-                            setPrice(String(mockPrice));
-                            setPeopleCount(mockPeople);
-                            setIsPriceSet(true); 
-                            const pricePerPerson = Math.floor(mockPrice / mockPeople);
-                            const sysMsg: Message = {
-                                id: `sys_pay_test_${Date.now()}`,
-                                type: 'system_notice',
-                                content: `김철수님에게 ${pricePerPerson}원을 입금해 주세요!\n계좌번호: 3333-01-1234567, 카카오뱅크, 예금주 김철수`
-                            };
-                            setMessages(prev => [...(prev || []), sysMsg]);
-                            setIsDepositRequestReceived(true);
-                            Alert.alert("테스트 모드", "방장이 결제(12,000원)를 완료했습니다.");
-                        }
-                    }}
-                >
+                <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
                     <Text style={styles.headerTitle}>
                         출발시간 [{departureTime}] | 남은시간 [{remainingTime}]
                     </Text>
-                </TouchableOpacity>
+                </View>
 
                 <TouchableOpacity 
                     style={styles.iconButton}
@@ -660,7 +729,7 @@ export default function ChatScreen() {
             />
 
             {/* --- Footer (Input) --- */}
-            <View style={{ backgroundColor: 'white', paddingBottom: keyboardHeight + insets.bottom + 10 }}>
+            <View style={{ backgroundColor: 'white', paddingBottom: keyboardHeight + (insets.bottom || 20) }}>
                 <View style={[styles.inputWrapper, { paddingBottom: 0 }]}>
 
                     {/* 도착 후 상황별 액션 버튼 */}
@@ -682,7 +751,7 @@ export default function ChatScreen() {
                                     else setPaymentInputVisible(true);
                                 } else {
                                     if (isDepositRequestReceived) setUploadModalVisible(true);
-                                    else Alert.alert("알림", "방장이 결제 금액을 입력 중입니다.\n잠시만 기다려주세요.");
+                                    else showCustomAlert("알림", "방장이 결제 금액을 입력 중입니다.\n잠시만 기다려주세요.");
                                 }
                             }}
                         >
@@ -736,18 +805,38 @@ export default function ChatScreen() {
             <Animated.View style={[styles.drawer, { transform: [{ translateX: slideAnim }], paddingTop: insets.top + 10 }]}>
                 {/* 1. 메뉴 헤더 */}
                 <View style={styles.drawerHeader}>
-                    <View style={{flexDirection:'row', alignItems:'center'}}>
-                        <Image 
-                            source={require('../assets/images/chatuser_icon.png')} 
-                            style={{width: 20, height: 20, marginRight: 5}}
-                            resizeMode='contain'
-                        />
-                        <Text style={styles.drawerTitle}>채팅방 참여자</Text>
-                    </View>
-                    <Text style={styles.drawerSubtitle}>현재 {users.length}명이 참여 중입니다</Text>
                     <TouchableOpacity style={styles.closeButton} onPress={() => setIsMenuOpen(false)}>
                         <Ionicons name="close" size={24} color="#0A0A0A" />
                     </TouchableOpacity>
+
+                    <View style={{flexDirection:'row', alignItems:'center', justifyContent: 'space-between', marginTop: 10}}>
+                        <View style={{flexDirection:'row', alignItems:'center'}}>
+                            <Image 
+                                source={require('../assets/images/chatuser_icon.png')} 
+                                style={{width: 20, height: 20, marginRight: 5}}
+                                resizeMode='contain'
+                            />
+                            <Text style={styles.drawerTitle}>채팅방 참여자</Text>
+                        </View>
+
+                        {/* 출발 전일 때만 보이는 나가기 버튼 */}
+                        {!isArrivalConfirmed && (
+                            <TouchableOpacity 
+                                style={styles.headerLeaveButton}
+                                onPress={() => {
+                                    showCustomAlert(
+                                        "나가기", 
+                                        "채팅방을 나가시겠습니까?", 
+                                        () => router.back(), // 확인(나가기) 눌렀을 때
+                                        true
+                                    );  
+                                }}
+                            >
+                                <Text style={styles.headerLeaveText}>채팅방 나가기</Text>
+                            </TouchableOpacity>
+                        )}
+                    </View>
+                    <Text style={styles.drawerSubtitle}>현재 {users.length}명이 참여 중입니다</Text>
                 </View>
 
                 {/* 2. 참여자 리스트 */}
@@ -789,125 +878,8 @@ export default function ChatScreen() {
                     <Text style={styles.footerText}>2. 최대 4명까지 참여 가능</Text>
                     <Text style={styles.footerText}>3. 결제는 1인이 진행합니다</Text>
                 </View>
-
-                {/* 4. 채팅방 나가기 버튼 (사이드 메뉴 맨 밑) */}
-                <TouchableOpacity 
-                    style={{
-                        flexDirection: 'row', 
-                        alignItems: 'center', 
-                        justifyContent: 'center',
-                        paddingVertical: 15,
-                        borderTopWidth: 1,
-                        borderTopColor: '#ddd',
-                        backgroundColor: '#fff', // 하단 고정 느낌
-                        marginBottom: 20 // safe area 고려
-                    }}
-                    onPress={() => {
-                        // 1. ID 동적 할당
-                        // AM_I_PAYER가 true면 방장(1), false면 참여자(2)라고 가정
-                        const myId = amIPayer ? 1 : 2;
-                        const me = users.find(u => u.id === myId);
-
-                        // 2. 퇴장 차단 조건 (수정됨)
-                        // 출발시간이 지났으면(isArrivalConfirmed), "정산 완료 모달"이 뜨기 전까진 퇴장 불가
-                        // -> 내가 돈을 냈더라도(isPaid) 방 전체 정산이 안 끝났으면 못 나감 (혹은 정책에 따라 다름)
-                        
-                        // [수정 전] 내가 돈 안 냈으면 못 나감
-                        // const isSettlementNeeded = isArrivalConfirmed && !me?.isPaid;
-
-                        // [수정 후 - 강력한 버전] 출발 확정됐으면 무조건 못 나감 (정산 완료 모달에서만 퇴장 가능)
-                        // 만약 개별 정산 후 퇴장을 허용하려면 위 [수정 전] 코드를 쓰되, isPaid 상태가 제대로 업데이트되는지 확인해야 함.
-
-                        if (isArrivalConfirmed) {
-                            // 아직 정산 완료 처리가 안 된 상태라면 (완료 모달이 안 떴거나, 로직상 완료가 아님)
-                            // 여기서는 간단히 "도착 확정 이후엔 무조건 차단" 메시지를 띄움
-                            Alert.alert("퇴장 불가", "현재 정산이 진행 중입니다.\n정산 완료 후 퇴장 가능합니다.");
-                        } else {
-                            Alert.alert("나가기", "채팅방을 나가시겠습니까?", [
-                                { text: "취소", style: "cancel" },
-                                { 
-                                    text: "나가기", 
-                                    style: "destructive", 
-                                    onPress: () => router.back() // 홈으로 이동
-                                }
-                            ]);
-                        }
-                    }}
-                >
-                    <Ionicons name="log-out-outline" size={24} color="#FF2121" style={{marginRight: 8}} />
-                    <Text style={{fontSize: 16, color: '#FF2121', fontWeight: '600'}}>채팅방 나가기</Text>
-                </TouchableOpacity>
             </Animated.View>
 
-            {/* 1. 안내 팝업 */}
-            <AnimatedModal visible={isInitialNoticeVisible} onClose={() => { /* 닫기 막음 (선택사항) */ }}>
-                <View style={styles.modalContainer}>
-                    <Text style={styles.modalTitle}>채팅방 이용 안내</Text>
-                    <Text style={styles.modalContent}>
-                        출발시간이 지난 이후로는 결제 확인까지{'\n'}채팅방에서 퇴장하실 수 없습니다.{'\n'}
-                        출발시간까지 도착하지 못하실 경우, {'\n'}미리 말씀하시고 채팅방에서 퇴장해주세요.
-                    </Text>
-                    
-                    <TouchableOpacity 
-                        style={styles.confirmButton} 
-                        onPress={() => {
-                            setInitialNoticeVisible(false); // 1. 팝업 닫기
-
-                            // 팝업이 닫히는 순간 메시지들 주입
-                            const initialChats: Message[] = [
-                                {
-                                    id: 'notice_1',
-                                    type: 'system_notice',
-                                    content: '앱사용안내문구팝업메시지앱사용안내문구팝업메시지앱사용안내문구팝업메시지앱사용안내문구팝업메시지앱사용안내문구팝업메시지앱사용안내문구팝업메시지앱사용안내문구팝업메시지앱사용안내문구팝업메시지앱사용안내문구팝업메시지'
-                                },
-                                {
-                                    id: 'sys_enter_1',
-                                    type: 'system_entry',
-                                    content: '2027E7209'
-                                },
-                                {
-                                    id: 'sys_enter_2',
-                                    type: 'system_entry',
-                                    content: '2027U3823'
-                                },
-                                { 
-                                    id: 'm1', 
-                                    type: 'user_left', 
-                                    userId: '2021E7304', 
-                                    content: '어디신가요??', 
-                                    time: '12:05' 
-                                },
-                            ];
-                            setMessages(initialChats);
-                        }}
-                    >
-                        <Text style={styles.confirmButtonText}>확인</Text>
-                    </TouchableOpacity>
-                </View>
-            </AnimatedModal>
-
-            {/* 2. 출발시간 도착 팝업 */}
-            <AnimatedModal 
-                visible={isArrivalModalVisible} 
-                onClose={() => setArrivalModalVisible(false)}
-                closeOnBackdrop={false}
-            >
-                <View style={styles.modalContainer}>
-                    <Text style={styles.modalTitle}>출발시간 도착</Text>
-                    <Text style={styles.modalContent}>
-                        <Text style={[styles.modalContent, {marginBottom: 4}]}>택시 탑승이 시작되었습니다.{'\n'}</Text>
-                        <Text style={styles.modalContent}>목적지에 도착하여 결제가 완료되면,{'\n'}방장님은 </Text>
-                        <Text style={{fontWeight:'bold', color:'#2A3F96'}}>하단의 카드 버튼</Text>
-                        <Text style={styles.modalContent}>을 눌러{'\n'}최종 결제 금액을 입력해주세요!</Text>
-                    </Text>
-                    <TouchableOpacity 
-                        style={styles.confirmButton}
-                        onPress={() => { setArrivalModalVisible(false); setIsArrivalConfirmed(true); }}
-                    >
-                        <Text style={styles.confirmButtonText}>확인</Text>
-                    </TouchableOpacity>
-                </View>
-            </AnimatedModal>
 
             {/* 3. [방장] 금액 입력 */}
             <AnimatedModal visible={isPaymentInputVisible} onClose={() => setPaymentInputVisible(false)}>
@@ -952,8 +924,12 @@ export default function ChatScreen() {
 
                         <View style={styles.yellowBox}>
                             <Text style={styles.yellowTitle}>입금 받을 계좌</Text>
-                            <Text style={styles.yellowText}>카카오뱅크 3333-01-1234567</Text>
-                            <Text style={styles.yellowText}>홍길동</Text>
+                            <Text style={styles.yellowText}>
+                                {hostUser?.bank || "은행"} {hostUser?.accountNumber || "계좌번호 로딩중"}
+                            </Text>
+                            <Text style={styles.yellowText}>
+                                {hostUser?.name || "예금주"}
+                            </Text>
                         </View>
 
                         <TouchableOpacity style={styles.confirmButton} onPress={handlePaymentSubmit}>
@@ -978,7 +954,7 @@ export default function ChatScreen() {
                                         style={{padding: 4, marginLeft: 6}}
                                         onPress={() => {
                                             if (u.paydoneImage) setSelectedImage(u.paydoneImage);
-                                            else Alert.alert("알림", "아직 업로드된 입금 내역이 없습니다.");
+                                            else showCustomAlert("알림", "아직 업로드된 입금 내역이 없습니다.");
                                         }}
                                     >
                                         <Image 
@@ -1011,7 +987,7 @@ export default function ChatScreen() {
                     <Text style={styles.modalSubtitle}>입금 완료 후 화면을 캡처해 업로드 해주세요.</Text>
                     {/* --- 로직 변수 계산 --- */}
                     {(() => {
-                        const myUser = users.find(u => u.id === 2);
+                        const myUser = users.find(u => u.studentId === MY_STUDENT_ID);
                         const hasExisting = !!myUser?.paydoneImage;     // 기존에 올린 게 있나?
                         const isNewSelected = !!uploadedImage;          // 방금 새로 골랐나?
 
@@ -1129,9 +1105,42 @@ export default function ChatScreen() {
                     </TouchableOpacity>
                 </View>
             </AnimatedModal>
+
+            {/* 9. Alert 대체용 공용 모달 */}
+            <AnimatedModal 
+                visible={alertConfig.visible} 
+                onClose={closeAlert}
+            >
+                <View style={[styles.modalContainer, {width:width-40, maxWidth:340}]}>
+                    <Text style={styles.modalTitle}>{alertConfig.title}</Text>
+                    <Text style={styles.modalContent}>{alertConfig.content}</Text>
+                    
+                    <View style={{flexDirection: 'row', justifyContent: 'space-between', width: '100%'}}>
+                        {/* 취소 버튼 (옵션) */}
+                        {alertConfig.showCancel && (
+                            <TouchableOpacity 
+                                style={[styles.confirmButton, { backgroundColor: '#F3F3F5', marginRight: 8, flex: 1 }]} 
+                                onPress={alertConfig.onCancel}
+                            >
+                                <Text style={[styles.confirmButtonText, { color: '#666' }]}>취소</Text>
+                            </TouchableOpacity>
+                        )}
+
+                        {/* 확인 버튼 */}
+                        <TouchableOpacity 
+                            style={[styles.confirmButton, alertConfig.showCancel && { flex: 1 }]} 
+                            onPress={alertConfig.onConfirm}
+                        >
+                            <Text style={styles.confirmButtonText}>{alertConfig.confirmText}</Text>
+                        </TouchableOpacity>
+                    </View>
+                </View>
+            </AnimatedModal>
         </View>
     );
 }
+
+const screenWidth = Dimensions.get('window').width;
 
 // ====================================================
 // 6. 스타일 정의 (Styles)
@@ -1146,7 +1155,7 @@ const styles = StyleSheet.create({
 
     // Chat Area
     chatContainer: { flex: 1, backgroundColor: 'white' },
-    scrollContent: { paddingTop: 16, paddingHorizontal: 17, paddingBottom: 40 },
+    scrollContent: { paddingTop: 16, paddingHorizontal: 17, paddingBottom: 0 },
     noticeBox: { backgroundColor: '#E5E5E5', borderRadius: 18, paddingVertical: 10, paddingHorizontal: 16, marginBottom: 16, alignSelf: 'center', maxWidth: '90%' },
     noticeText: { color: '#1E2941', fontSize: 12, lineHeight: 18, textAlign: 'center' },
 
@@ -1179,15 +1188,34 @@ const styles = StyleSheet.create({
     actionButtonText: { color: 'white', fontSize: 14, fontWeight: '600' },
     disabledButton: { width: '100%', height: 40, backgroundColor: '#ccc', borderRadius: 8, justifyContent: 'center', alignItems: 'center' },
     disabledButtonText: { color: '#666', fontSize: 14 },
-    confirmButton: { width: '100%', backgroundColor: '#2A3F96', borderRadius: 8, paddingVertical: 11, alignItems: 'center' },
-    confirmButtonText: { color: 'white', fontSize: 14, fontWeight: '400' },
+    confirmButton: { width: '100%', backgroundColor: '#2A3F96', borderRadius: 8, paddingVertical: 12, alignItems: 'center' },
+    confirmButtonText: { color: 'white', fontSize: 14, fontWeight: 'bold' },
 
     // Modals
-    modalOverlay: { flex: 1, backgroundColor: 'rgba(0, 0, 0, 0.5)', justifyContent: 'center', alignItems: 'center' },
-    modalContainer: { width: 340, backgroundColor: 'white', borderRadius: 12, padding: 25, alignItems: 'center', elevation: 5 },
-    modalTitle: { fontSize: 18, fontWeight: '700', color: '#1E2941', marginBottom: 8, textAlign: 'center' },
+   modalOverlay: {
+        position: 'absolute', // 웹 호환성 유지
+        top: 0, left: 0,
+        backgroundColor: 'rgba(0, 0, 0, 0.50)', 
+        justifyContent: 'center', 
+        alignItems: 'center',
+        zIndex: 999
+    },
+    modalContainer: { 
+        backgroundColor: 'white', 
+        borderRadius: 12, 
+        padding: 24, 
+        alignItems: 'center', 
+        width: '85%',
+        maxWidth: 400,
+        shadowColor: '#000',
+        shadowOffset: { width: 0, height: 4 },
+        shadowOpacity: 0.1,
+        shadowRadius: 6,
+        elevation: 5,
+     },
+    modalTitle: { fontSize: 18, fontWeight: '600', color: '#1E2941', marginBottom: 8, textAlign: 'center', },
     modalSubtitle: { fontSize: 14, color: 'rgba(0,0,0,0.7)', textAlign: 'center', marginBottom: 16, lineHeight: 21 },
-    modalContent: { fontSize: 15, color: '#666', textAlign: 'center', marginBottom: 20 },
+    modalContent: { fontSize: 15, color: '#666', textAlign: 'center', marginBottom: 20, lineHeight: 21 },
     modalContentText: { fontSize: 16, color: '#333', textAlign: 'center', marginBottom: 4 },
 
     // Forms
@@ -1219,7 +1247,7 @@ const styles = StyleSheet.create({
     checkBtnText: { fontSize: 12, fontWeight: '400' },
 
     // Upload
-    uploadBox: { width: 290, height: 282, backgroundColor: '#F3F3F5', borderRadius: 8, justifyContent: 'center', alignItems: 'center', marginBottom: 20 },
+    uploadBox: { width: '90%', aspectRatio: 1, backgroundColor: '#F3F3F5', borderRadius: 8, justifyContent: 'center', alignItems: 'center', marginBottom: 20 },
 
     // Drawer
     backdrop: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(0,0,0,0.5)', zIndex: 1 },
@@ -1227,7 +1255,7 @@ const styles = StyleSheet.create({
     drawerHeader: { marginTop: 30, marginBottom: 15 },
     drawerTitle: { fontSize: 17, fontWeight: 'bold', color: '#1E2941', marginLeft: 8 },
     drawerSubtitle: { fontSize: 15, color: 'rgba(0,0,0,0.6)', marginTop: 4 },
-    closeButton: { position: 'absolute', right: 0, top: 0 },
+    closeButton: { position: 'absolute', right: 1, top: -40 },
     userCard: { backgroundColor: 'white', borderRadius: 15, padding: 15, marginBottom: 10, shadowColor: "#000", shadowOffset: {width:0, height:2}, shadowOpacity: 0.08, shadowRadius: 4, elevation: 3, borderWidth:1, borderColor:'#f5f5f5' },
     userCardId: { fontSize: 16, fontWeight: '600', color: '#1E2941' },
     userCardName: { fontSize: 16, color: '#555', marginTop: 4 },
@@ -1235,6 +1263,24 @@ const styles = StyleSheet.create({
     statusText: { fontSize: 15, fontWeight: '600' },
     joinTime: { fontSize: 14, color: '#888', marginTop: 12, fontWeight: '400' },
     menuFooter: { marginTop: 20, paddingTop: 20, borderTopWidth: 1, borderTopColor: '#ddd', marginBottom: 40 },
-    footerTitle: { fontSize: 15, color: '#555', marginBottom: 8, fontWeight: '700' },
-    footerText: { fontSize: 15, color: '#666', lineHeight: 22, marginBottom: 2 },
+    footerTitle: { fontSize: 16, color: '#555', marginBottom: 8, fontWeight: '700' },
+    footerText: { fontSize: 16, color: '#666', lineHeight: 22, marginBottom: 2 },
+    headerLeaveButton: {
+        // width: '100%', // 필요 시 주석 해제 (보통 버튼은 내용물 크기에 맞춤)
+        // height: '100%', // React Native에서는 고정 높이보다 padding 사용 권장
+        backgroundColor: 'rgba(0, 0, 0, 0.10)',
+        borderRadius: 6,
+        paddingHorizontal: 12,
+        paddingVertical: 4,
+        justifyContent: 'center',
+        alignItems: 'center',
+        marginLeft: 10,
+    },
+    headerLeaveText: {
+        color: 'rgba(0, 0, 0, 0.60)',
+        fontSize: 16,
+        fontWeight: '400',
+        // fontFamily: 'Inter', // 'Inter' 폰트가 앱에 설치되어 있어야 적용됨 (없으면 기본 폰트)
+        lineHeight: 24,
+    },
 });

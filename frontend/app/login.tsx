@@ -56,7 +56,7 @@ export default function LoginScreen() {
     */
   };
 
-  const handleSignup = () => router.push("/register");
+  const handleSignup = () => router.push("/agreement");
   const handleFindPassword = () => router.push("/password?mode=find");
 
   return (

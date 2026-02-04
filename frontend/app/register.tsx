@@ -188,7 +188,7 @@ export default function RegisterScreen() {
               email: email,
               auth_code: authCode,
             }),
-          }
+          },
         );
         const data = await response.json();
         if (response.ok) {
@@ -196,7 +196,7 @@ export default function RegisterScreen() {
           setStep(3);
         } else {
           setAuthCodeError(
-            data.error || "※ 인증코드가 올바르지 않거나 만료되었습니다."
+            data.error || "※ 인증코드가 올바르지 않거나 만료되었습니다.",
           );
         }
       } catch (error) {
@@ -298,7 +298,7 @@ export default function RegisterScreen() {
     rightElement?: React.ReactNode,
     isLastInputOfStep: boolean = false,
     secureTextEntry: boolean = false,
-    onSubmitEditing?: () => void
+    onSubmitEditing?: () => void,
   ) => (
     <View style={[styles.inputWrapper, !editable && styles.disabledInput]}>
       <Text style={styles.inputLabel}>{label}</Text>
@@ -379,7 +379,7 @@ export default function RegisterScreen() {
                             </Text>
                           </TouchableOpacity>,
                           true,
-                          undefined
+                          undefined,
                         )}
                         <InfoText message={emailError} type="error" />
                       </>
@@ -393,7 +393,7 @@ export default function RegisterScreen() {
                           () => {},
                           "",
                           "email-address",
-                          false
+                          false,
                         )}
                         <InfoText message={emailError} type="error" />
                         <View style={styles.inputGap} />
@@ -416,7 +416,7 @@ export default function RegisterScreen() {
                           >
                             {formatTime(timer)}
                           </Text>,
-                          true
+                          true,
                         )}
                         <InfoText message={authCodeError} type="error" />
                         <View style={styles.linkContainer}>
@@ -451,7 +451,7 @@ export default function RegisterScreen() {
                           () => {},
                           "",
                           "email-address",
-                          false
+                          false,
                         )}
                         <InfoText message={emailError} type="error" />
                         <View style={styles.inputGap} />
@@ -462,7 +462,7 @@ export default function RegisterScreen() {
                           () => {},
                           "",
                           "number-pad",
-                          false
+                          false,
                         )}
                         <View style={styles.inputGap} />
                         {renderInput(
@@ -479,7 +479,7 @@ export default function RegisterScreen() {
                           undefined,
                           false,
                           false,
-                          () => passwordRef.current?.focus()
+                          () => passwordRef.current?.focus(),
                         )}
                         <InfoText message={studentIdError} type="error" />
                         <View style={styles.inputGap} />
@@ -513,7 +513,7 @@ export default function RegisterScreen() {
 
                           false,
                           !showPassword,
-                          () => passwordConfirmRef.current?.focus()
+                          () => passwordConfirmRef.current?.focus(),
                         )}
                         <InfoText
                           message={
@@ -537,7 +537,7 @@ export default function RegisterScreen() {
                           undefined,
                           true,
                           true,
-                          undefined
+                          undefined,
                         )}
                         <InfoText message={passwordConfirmError} type="error" />
                         <View style={styles.inputGap} />

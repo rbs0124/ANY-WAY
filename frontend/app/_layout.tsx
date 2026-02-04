@@ -73,6 +73,7 @@ const InitialLayout = () => {
         >
           <Stack.Screen name="index" />
           <Stack.Screen name="login" />
+          <Stack.Screen name="agreement" />
           <Stack.Screen name="register" />
           <Stack.Screen name="registerSuccess" />
           <Stack.Screen

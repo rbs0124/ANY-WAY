@@ -101,8 +101,8 @@ class PasswordResetCode(models.Model):
         db_table = "users_passwordresetcode"
         indexes = [
             models.Index(
-                fields=["user", "-created_at"],
-                name="idx_prc_user_created",
+                fields=["status", "departure_time"],
+                name="idx_announcement_status_time",
             )
         ]
 
@@ -110,6 +110,9 @@ class PasswordResetCode(models.Model):
         return f"PasswordResetCode(user={self.user}, code={self.code}, created_at={self.created_at})"
 
 
+# ===============================
+# UserNotificationSettings
+# ===============================
 class UserNotificationSettings(models.Model):
     """유저의 알림 설정을 저장하는 모델."""
 

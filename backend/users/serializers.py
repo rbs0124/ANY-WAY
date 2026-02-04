@@ -67,7 +67,6 @@ class UserRegistrationSerializer(serializers.ModelSerializer):
             password=validated_data["password"],
             nickname=validated_data["nickname"],
         )
-        return user
 
 
 class EmailSerializer(serializers.Serializer):

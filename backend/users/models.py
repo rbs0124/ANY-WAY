@@ -101,8 +101,8 @@ class PasswordResetCode(models.Model):
         db_table = "users_passwordresetcode"
         indexes = [
             models.Index(
-                fields=["status", "departure_time"],
-                name="idx_announcement_status_time",
+                fields=["user", "-created_at"], 
+                name="idx_prc_user_created"
             )
         ]
 

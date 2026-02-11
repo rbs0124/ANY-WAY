@@ -170,7 +170,8 @@ export default function ChatScreen() {
     // 방장 여부 확정
     const amIPayer = incomingIsMyPost;
 
-    const { width } = useWindowDimensions();
+    // 화면 크기 가져오기
+    const { width, height } = useWindowDimensions();
 
     // ------------------------------------------------
     // [State] 상태 관리
@@ -405,7 +406,6 @@ export default function ChatScreen() {
         // return () => socket.disconnect();
     }, [roomId]);*/}
 
-
     // ------------------------------------------------
     // [Handlers] 이벤트 핸들러
     // ------------------------------------------------
@@ -522,7 +522,7 @@ export default function ChatScreen() {
             setUploadError("사진을 업로드 해주세요");
             return;
         }
-       
+        
         const isReUpload = myUser?.paydoneImage;
         const myName = myUser?.name || "알수없음";
 
@@ -585,7 +585,6 @@ export default function ChatScreen() {
         return (
             <View style={[styles.container, { justifyContent: 'center', alignItems: 'center' }]}>
                 <ActivityIndicator size="large" color="#2A3F96" />
-                {/* [수정] 텍스트 수정 */}
                 <Text style={{ marginTop: 10, color: '#888' }}>데이터 불러오는 중...</Text>
             </View>
         );
@@ -690,16 +689,26 @@ export default function ChatScreen() {
         );
     }
 
+    // [반응형 스타일 계산]
+    const commonHorizontalPadding = width * 0.04; // 숫자가 커질수록 안쪽으로 모임
+    const inputHeight = Math.max(48, height * 0.055);
+
+
     return (
         <View style={styles.container}>
             <StatusBar barStyle="light-content" backgroundColor="transparent" translucent={true} />
             
             {/* --- Header --- */}
-            <View style={[styles.header, { paddingTop: insets.top > 0 ? insets.top : 20 }]}>
+            <View style={[
+                styles.header, 
+                { 
+                    paddingTop: insets.top > 0 ? insets.top : 20,
+                    paddingHorizontal: commonHorizontalPadding
+                }
+            ]}>
                 <TouchableOpacity onPress={() => router.back()} style={styles.iconButton}>
                     <Ionicons name="arrow-back" size={24} color="white" />
                 </TouchableOpacity>
-
 
                 <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
                     <Text style={styles.headerTitle}>
@@ -721,9 +730,8 @@ export default function ChatScreen() {
                 data={messages}
                 renderItem={renderMessageItem}
                 keyExtractor={item => item.id}
-                style={styles.chatContainer}
-                contentContainerStyle={styles.scrollContent}
-                // 채팅 추가/키보드 오픈 시 즉시 하단으로 이동
+                style={[styles.chatContainer, { flex: 1 }]}
+                contentContainerStyle={{ paddingTop: 16, paddingBottom: 0, paddingHorizontal: commonHorizontalPadding }}
                 onContentSizeChange={() => flatListRef.current?.scrollToEnd({ animated: false })}
                 onLayout={() => flatListRef.current?.scrollToEnd({ animated: false })}
             />
@@ -742,7 +750,7 @@ export default function ChatScreen() {
                     )}
 
                     {/* 입력창 & 카드 아이콘 */}
-                    <View style={styles.inputContainer}>
+                    <View style={[styles.inputContainer, { height: inputHeight }]}>
                         <TouchableOpacity
                             style={styles.cardIconBox}
                             onPress={() => {
@@ -1111,7 +1119,7 @@ export default function ChatScreen() {
                 visible={alertConfig.visible} 
                 onClose={closeAlert}
             >
-                <View style={[styles.modalContainer, {width:width-40, maxWidth:340}]}>
+                <View style={[styles.modalContainer, {width: width * 0.85, maxWidth:340}]}>
                     <Text style={styles.modalTitle}>{alertConfig.title}</Text>
                     <Text style={styles.modalContent}>{alertConfig.content}</Text>
                     
@@ -1149,18 +1157,46 @@ const styles = StyleSheet.create({
     container: { flex: 1, backgroundColor: 'white' },
     
     // Header
-    header: { backgroundColor: '#2A3F96', flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 21, paddingBottom: 10, elevation: 4, shadowColor: "#000", shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.2, shadowRadius: 2 },
+    header: { 
+        backgroundColor: '#2A3F96', 
+        flexDirection: 'row', 
+        alignItems: 'center', 
+        justifyContent: 'space-between', 
+        paddingBottom: 10, 
+        elevation: 4, 
+        shadowColor: "#000", 
+        shadowOffset: { width: 0, height: 2 }, 
+        shadowOpacity: 0.2, 
+        shadowRadius: 2 
+    },
     headerTitle: { color: 'white', fontSize: 15, fontWeight: '500' },
     iconButton: { padding: 4 },
 
     // Chat Area
     chatContainer: { flex: 1, backgroundColor: 'white' },
     scrollContent: { paddingTop: 16, paddingHorizontal: 17, paddingBottom: 0 },
-    noticeBox: { backgroundColor: '#E5E5E5', borderRadius: 18, paddingVertical: 10, paddingHorizontal: 16, marginBottom: 16, alignSelf: 'center', maxWidth: '90%' },
+    
+    noticeBox: { 
+        backgroundColor: '#E5E5E5', 
+        borderRadius: 18, 
+        paddingVertical: 10, 
+        paddingHorizontal: 16, 
+        marginBottom: 16, 
+        alignSelf: 'center', 
+        maxWidth: '90%' 
+    },
     noticeText: { color: '#1E2941', fontSize: 12, lineHeight: 18, textAlign: 'center' },
 
     // Messages
-    systemMessagePill: { backgroundColor: '#E5E5E5', borderRadius: 20, paddingVertical: 8, paddingHorizontal: 10, marginBottom: 12, alignSelf: 'center', width: '55%' },
+    systemMessagePill: { 
+        backgroundColor: '#E5E5E5', 
+        borderRadius: 20, 
+        paddingVertical: 8, 
+        paddingHorizontal: 10, 
+        marginBottom: 12, 
+        alignSelf: 'center', 
+        width: '55%' 
+    },
     systemMessageText: { color: 'rgba(0, 0, 0, 0.60)', fontSize: 12, textAlign: 'center' },
     
     leftMessageWrapper: { marginBottom: 16, alignSelf: 'flex-start', maxWidth: '75%' },
@@ -1179,7 +1215,15 @@ const styles = StyleSheet.create({
 
     // Input Bar
     inputWrapper: { backgroundColor: 'white', paddingHorizontal: 18, paddingTop: 8 },
-    inputContainer: { height: 48, flexDirection: 'row', alignItems: 'center', borderWidth: 1, borderColor: '#1E2941', borderRadius: 8, paddingHorizontal: 10, backgroundColor: 'white' },
+    inputContainer: { 
+        flexDirection: 'row', 
+        alignItems: 'center', 
+        borderWidth: 1, 
+        borderColor: '#1E2941', 
+        borderRadius: 8, 
+        paddingHorizontal: 10, 
+        backgroundColor: 'white' 
+    },
     input: { flex: 1, color: '333', fontSize: 14 },
     cardIconBox: { marginRight: 8, justifyContent: 'center', height: '100%' },
 
@@ -1280,7 +1324,6 @@ const styles = StyleSheet.create({
         color: 'rgba(0, 0, 0, 0.60)',
         fontSize: 16,
         fontWeight: '400',
-        // fontFamily: 'Inter', // 'Inter' 폰트가 앱에 설치되어 있어야 적용됨 (없으면 기본 폰트)
         lineHeight: 24,
     },
 });

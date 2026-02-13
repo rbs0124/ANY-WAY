@@ -32,6 +32,10 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 // Local Components
 import CardIcon from '@/components/Credit_card';
 
+import io from 'socket.io-client';
+import Constants from 'expo-constants';
+import axios from 'axios';
+
 // ====================================================
 // 0. 전역 설정 (Global Config)
 // ====================================================
@@ -47,24 +51,28 @@ const MY_STUDENT_ID = "2024E7209";
 // 1. 타입 정의 (Types)
 // ====================================================
 interface User {
-    id: number;
-    name: string;
-    studentId: string;
-    isPaid: boolean;            // 입금 확인 여부
-    time: string;               // 입장 시간
-    status: '참여중' | '대기중';  // 참여 상태
-    paydoneImage?: any;
-    isHost?: boolean; // 방장 여부
-    bank?: string;         
-    accountNumber?: string;
+    id: number;             // ChatParticipant의 ID
+    userId?: number;        // 실제 User 테이블의 ID (정산 확인 요청 때 필요)
+    name: string;           // nickname
+    studentId: string;      // 학번
+    role: "OWNER" | "MEMBER";
+    settlementStatus: string; // transfer_status (WAITING, CONFIRMED 등)
+    isPaid: boolean;        // 프론트 UI용 (settlementStatus === 'CONFIRMED'일 때 true)
+    time: string;           // 입장 시간 (HH:mm)
+    status: '참여중' | '대기중'; 
+    paydoneImage?: string;  // 이미지 URL
+    isHost: boolean;        // role === 'OWNER'
+    bank?: string;          // 백엔드에 요청 필요
+    accountNumber?: string; // 백엔드에 요청 필요
 }
 
 interface Message {
     id: string;
-    type: 'system_notice' | 'system_entry' | 'user_left' | 'user_right'; // 메시지 종류 구분
-    content: string;            // 메시지 내용
-    userId?: string;            // 보낸 사람 학번
-    time?: string;              // 전송 시간
+    type: 'system_notice' | 'system_entry' | 'user_left' | 'user_right';
+    content: string;
+    senderName: string;     // 보낸 사람 이름
+    userId: number;         // 프론트 로직 호환용
+    time: string;           // HH:mm
 }
 
 
@@ -82,7 +90,7 @@ const AnimatedModal = ({
     children: React.ReactNode;
     closeOnBackdrop?: boolean; //선택적 drop
 }) => {
-    const { width, height } = useWindowDimensions();// 화면 크기 실시간으로 가져오기
+    const { width, height } = useWindowDimensions();
     const fadeAnim = useRef(new Animated.Value(0)).current;
 
     useEffect(() => {
@@ -97,7 +105,6 @@ const AnimatedModal = ({
 
     return (
         <Modal transparent visible={visible} onRequestClose={onClose} animationType="none">
-            {/* 배경 클릭용 Pressable (width, height 강제 적용됨) */}
             <Pressable 
                 style={[styles.modalOverlay, { width, height }]} // 실시간 크기 주입
                 onPress={closeOnBackdrop ? onClose : undefined} 
@@ -119,30 +126,17 @@ const AnimatedModal = ({
     );
 };
 
-// 시간 계산 함수
 const calculateTimeDiff = (targetTime: string, now: Date) => {
     if (!targetTime) return "00:00";
-    
-    // "12:30" 같은 문자열을 숫자 12, 30으로 쪼개기
     const [targetHour, targetMinute] = targetTime.split(':').map(Number);
     const targetDate = new Date();
     targetDate.setHours(targetHour, targetMinute, 0, 0);
-
-    // 현재 시간과 비교 (밀리초 단위)
     let diffMs = targetDate.getTime() - now.getTime();
-    
-    // 시간이 지났으면 00:00 표시
     if (diffMs < 0) return "00:00"; 
-
-    // 시, 분, 초 계산
     const diffMin = Math.floor((diffMs / 1000 / 60) % 60);
     const diffSec = Math.floor((diffMs / 1000) % 60);
     const diffHour = Math.floor(diffMs / 1000 / 60 / 60);
-
-    // 1시간 이상 남았으면 "01:23:45", 아니면 "23:45" 형식으로 리턴
-    if (diffHour > 0) {
-        return `${String(diffHour).padStart(2, '0')}:${String(diffMin).padStart(2, '0')}:${String(diffSec).padStart(2, '0')}`;
-    }
+    if (diffHour > 0) {return `${String(diffHour).padStart(2, '0')}:${String(diffMin).padStart(2, '0')}:${String(diffSec).padStart(2, '0')}`;}
     return `${String(diffMin).padStart(2, '0')}:${String(diffSec).padStart(2, '0')}`;
 };
 
@@ -154,129 +148,199 @@ export default function ChatScreen() {
     const insets = useSafeAreaInsets();
     const router = useRouter();    
     const params = useLocalSearchParams(); // 홈 화면에서 넘겨준 데이터 받기
+    const { width, height } = useWindowDimensions();
     
-    // API 호출 시 사용할 방 ID
+    // API & Socket 설정
+    const API_URL = Constants.expoConfig?.extra?.apiBaseUrl || ""; 
+    const SOCKET_URL = API_URL.replace('/api', '');
     const roomId = params.id;
 
-    // 1. 출발 시간: 'time' 또는 'departure_time' 중 들어온 값 사용
+    
+
     const incomingTime = (params.time || params.departure_time || "12:00") as string;
-    // 2. 최대 인원: 'maxParticipants' 또는 'max_participants' 중 들어온 값 사용
-    const incomingMax = Number(params.maxParticipants || params.max_participants || 4);
-    // 3. 방장 여부 판별: 'isMyPost'가 true면 방장(amIPayer)
     const incomingIsMyPost = String(params.isMyPost) === 'true';
-    // 4. 방 제목 (목록에서는 destination, 등록에서는 destination 등)
-    const incomingTitle = (params.destination || params.title || "채팅방") as string;
 
-    // 방장 여부 확정
-    const amIPayer = incomingIsMyPost;
+    // --- State 관리 ---
+    const [isLoading, setIsLoading] = useState(true);
+    const [socket, setSocket] = useState<any>(null); // 소켓 객체 저장
 
-    // 화면 크기 가져오기
-    const { width, height } = useWindowDimensions();
-
-    // ------------------------------------------------
-    // [State] 상태 관리
-    // ------------------------------------------------
-
-    // UI Refs (스크롤, 리스트, 애니메이션)
-    const flatListRef = useRef<FlatList>(null);
-    const slideAnim = useRef(new Animated.Value(width)).current;   // 사이드 메뉴
-    const rippleScale = useRef(new Animated.Value(1)).current;     // 카드 파동 크기
-    const rippleOpacity = useRef(new Animated.Value(0.8)).current; // 카드 파동 투명도
-
-    // A. 기본 데이터
-    // 넘겨받은 시간이 있으면 그걸 쓰고, 없으면 기본값 "12:00"
-    const [departureTime, setDepartureTime] = useState(incomingTime);
-    const [remainingTime, setRemainingTime] = useState("");
-    const [messages, setMessages] = useState<Message[]>([]);
+    // 데이터 관련
     const [users, setUsers] = useState<User[]>([]);
+    const [messages, setMessages] = useState<Message[]>([]);
+    const [departureTime, setDepartureTime] = useState((params.time || "12:00") as string);
+    const [remainingTime, setRemainingTime] = useState("");
+    const [amIPayer, setAmIPayer] = useState(incomingIsMyPost); // 나중에 데이터 로딩 후 확정
 
-    const myUser = users.find(u => u.studentId === MY_STUDENT_ID); // 현재 접속한 '나' 찾기
-    const hostUser = users.find(u => u.isHost); // '방장' 찾기 (isHost가 true인 유저)
+    // 유저 편의 변수
+    const myUser = users.find(u => u.studentId === MY_STUDENT_ID);
+    const hostUser = users.find(u => u.isHost);
 
-    // B. 흐름 제어 플래그
-    const [isArrivalConfirmed, setIsArrivalConfirmed] = useState(false);        // 도착 확인 여부
-    const [isPriceSet, setIsPriceSet] = useState(false);                        // 가격 설정 완료 여부
-    const [isDepositRequestReceived, setIsDepositRequestReceived] = useState(false); // 입금 요청 수신 여부
+    // 상태 플래그
+    const [isArrivalConfirmed, setIsArrivalConfirmed] = useState(false);
+    const [isPriceSet, setIsPriceSet] = useState(false);
+    const [isDepositRequestReceived, setIsDepositRequestReceived] = useState(false);
 
-    // C. 모달 가시성 (Visibility)
-    const [isMenuOpen, setIsMenuOpen] = useState(false);                        // 사이드 메뉴
-    
-    // D. 역할별 모달 (방장/참여자)
-    const [isPaymentInputVisible, setPaymentInputVisible] = useState(false);    // [방장] 금액 입력
-    const [isCheckListVisible, setCheckListVisible] = useState(false);          // [방장] 체크리스트
-    const [isUploadModalVisible, setUploadModalVisible] = useState(false);      // [참여자] 업로드
-    const [isWaitingConfirmModalVisible, setWaitingConfirmModalVisible] = useState(false); // [참여자] 대기
-    const [isCompleteModalVisible, setCompleteModalVisible] = useState(false);  // [공통] 완료
+    // 모달 가시성
+    const [isMenuOpen, setIsMenuOpen] = useState(false);
+    const [isPaymentInputVisible, setPaymentInputVisible] = useState(false);
+    const [isCheckListVisible, setCheckListVisible] = useState(false);
+    const [isUploadModalVisible, setUploadModalVisible] = useState(false);
+    const [isWaitingConfirmModalVisible, setWaitingConfirmModalVisible] = useState(false);
+    const [isCompleteModalVisible, setCompleteModalVisible] = useState(false);
+    const [isForceExitVisible, setForceExitVisible] = useState(false);
+    const [unpaidUsers, setUnpaidUsers] = useState<User[]>([]);
 
-    // E. 입력 데이터 & 에러 처리
+    // 입력 값
     const [peopleCount, setPeopleCount] = useState<number | null>(null);
-    const [price, setPrice] = useState(""); 
-    const [inputText, setInputText] = useState(""); 
+    const [price, setPrice] = useState("");
+    const [inputText, setInputText] = useState("");
     const [uploadedImage, setUploadedImage] = useState<string | null>(null);
-    
-    const [peopleError, setPeopleError] = useState(""); 
+    const [selectedImage, setSelectedImage] = useState<any>(null);
+
+    // 에러 메시지
+    const [peopleError, setPeopleError] = useState("");
     const [priceError, setPriceError] = useState("");
     const [uploadError, setUploadError] = useState("");
     const [checklistError, setChecklistError] = useState("");
 
-    // F. 키보드 & 이미지 뷰어
-    const [keyboardHeight, setKeyboardHeight] = useState(0); // 키보드 동기화 높이
-    const [selectedImage, setSelectedImage] = useState<any>(null); // 이미지 확대 보기
+    // UI 애니메이션 Refs
+    const flatListRef = useRef<FlatList>(null);
+    const slideAnim = useRef(new Animated.Value(width)).current;
+    const rippleScale = useRef(new Animated.Value(1)).current;
+    const rippleOpacity = useRef(new Animated.Value(0.8)).current;
+    const [keyboardHeight, setKeyboardHeight] = useState(0);
 
-    // G. 커스텀 알림 모달 상태 (Alert.alert 대체용)
+    // 커스텀 Alert
     const [alertConfig, setAlertConfig] = useState({
-        visible: false,
-        title: "",
-        content: "",
-        confirmText: "확인",
-        showCancel: false,      // 취소 버튼 필요할 때 true
-        onConfirm: () => {},    // 확인 눌렀을 때 할 일
-        onCancel: () => {},     // 취소 눌렀을 때 할 일
+        visible: false, title: "", content: "", confirmText: "확인", showCancel: false,
+        onConfirm: () => {}, onCancel: () => {},
     });
 
-    // [Helper] 커스텀 알림 띄우는 함수
-    const showCustomAlert = (
-        title: string, 
-        content: string, 
-        onConfirm?: () => void, 
-        showCancel: boolean = false, // 취소 버튼 필요하면 true로
-        onCancel?: () => void
-    ) => {
+    const closeAlert = () => setAlertConfig(prev => ({ ...prev, visible: false }));
+
+    const showCustomAlert = (title: string, content: string, onConfirm?: () => void, showCancel = false, onCancel?: () => void) => {
         setAlertConfig({
-            visible: true,
-            title,
-            content,
-            confirmText: "확인",
-            showCancel,
-            onConfirm: () => {
-                if (onConfirm) onConfirm();
-                closeAlert();
-            },
-            onCancel: () => {
-                if (onCancel) onCancel();
-                closeAlert();
-            }
+            visible: true, title, content, confirmText: "확인", showCancel,
+            onConfirm: () => { if (onConfirm) onConfirm(); setAlertConfig(p => ({ ...p, visible: false })); },
+            onCancel: () => { if (onCancel) onCancel(); setAlertConfig(p => ({ ...p, visible: false })); }
         });
     };
-
-    const closeAlert = () => {
-        setAlertConfig(prev => ({ ...prev, visible: false }));
-    };
-
-    // I. 예외 처리용 모달 상태
-    const [isForceExitVisible, setForceExitVisible] = useState(false); // 2시간 경과 강제 종료
-    const [unpaidUsers, setUnpaidUsers] = useState<User[]>([]);      // 미입금자 리스트
-
-    // 로딩 상태 관리
-    const [isLoading, setIsLoading] = useState(true);
 
     // ------------------------------------------------
     // [Effects]
     // ------------------------------------------------
+    useEffect(() => {
+        if (!roomId) return;
+
+        let socket: any = null;
+
+        const fetchDataAndConnect = async () => {
+            setIsLoading(true);
+            try {
+                // 1. 방 정보 및 참여자 목록 가져오기
+                const roomRes = await axios.get(`${API_URL}/chat/rooms/${roomId}/`);
+                const roomData = roomRes.data;
+
+                // 2. 과거 메시지 내역 가져오기
+                const msgRes = await axios.get(`${API_URL}/chat/rooms/${roomId}/messages/`);
+                const msgData = msgRes.data.results || msgRes.data;
+
+                // 3. 백엔드 데이터를 프론트 User 형식으로 변환 (매핑)
+                const mappedUsers: User[] = roomData.participants.map((p: any) => ({
+                    id: p.id,       // 참여자 ID
+                    userId: p.user, // 유저 고유 ID (정산 확인용)
+                    name: p.nickname,
+                    studentId: p.user_student_id || "학번미상", // ★ 백엔드 필드명 확인 필요
+                    role: p.role,
+                    settlementStatus: p.settlement_status,
+                    // 백엔드 상태가 '확인됨'이면 isPaid를 true로
+                    isPaid: p.settlement_status === "CONFIRMED" || p.settlement_status === "CONFIRMED_BY_PAYER",
+                    isHost: p.role === "OWNER",
+                    status: p.left_at ? '대기중' : '참여중',
+                    time: p.joined_at ? p.joined_at.substring(11, 16) : "00:00",
+                    // ★ 백엔드에 요청 필요 (없으면 기본값)
+                    bank: p.bank_name || "은행정보없음", 
+                    accountNumber: p.account_number || "계좌정보없음",
+                    // 이미지가 있다면 full URL로 변환 필요할 수 있음
+                    paydoneImage: p.transfer_proof_image || null 
+                }));
+                setUsers(mappedUsers);
+
+                // 4. 내 역할(방장 여부) 설정
+                const me = mappedUsers.find(u => u.studentId === MY_STUDENT_ID);
+                setAmIPayer(me?.isHost || false);
+
+                // 5. 채팅방 상태 동기화 (이미 정산 중이면 UI 반영)
+                if (roomData.room_status === "SETTLEMENT_IN_PROGRESS" || roomData.room_status === "SETTLED") {
+                    setIsArrivalConfirmed(true);
+                    setIsPriceSet(true); // 이미 금액 입력된 상태로 간주
+                    // 금액 정보가 API에 있다면 setPrice(roomData.settlement.total_amount) 등 추가 필요
+                }
+
+                // 6. 메시지 변환
+                const mappedMessages: Message[] = msgData.map((m: any) => ({
+                    id: m.id.toString(),
+                    type: m.is_system_message ? 'system_notice' : 
+                          (m.sender_name === me?.name ? 'user_right' : 'user_left'),
+                    content: m.content,
+                    senderName: m.sender_name,
+                    userId: m.sender_name, // ID 대용
+                    time: m.sent_at ? m.sent_at.substring(11, 16) : "방금"
+                }));
+                setMessages(mappedMessages);
+
+                // 7. 소켓 연결
+                socket = io(SOCKET_URL, { transports: ['websocket'], path: '/socket.io' });
+
+                setSocket(socket);
+
+                socket.on('connect', () => {
+                    console.log('소켓 연결 성공');
+                    socket.emit('join', { room_id: roomId });
+                });
+
+                // 실시간 메시지 수신
+                socket.on('message', (newMsg: any) => {
+                    const formattedMsg: Message = {
+                        id: newMsg.id?.toString() || Date.now().toString(),
+                        type: newMsg.is_system_message ? 'system_notice' : 'user_left',
+                        content: newMsg.content,
+                        senderName: newMsg.sender_name,
+                        userId: newMsg.sender_name,
+                        time: newMsg.sent_at ? newMsg.sent_at.substring(11, 16) : "방금"
+                    };
+                    setMessages(prev => [...prev, formattedMsg]);
+                });
+
+                // 정산 상태 변경 알림 (백엔드가 이 이벤트를 쏴준다면)
+                socket.on('settlement_update', (data: any) => {
+                    // 여기서 setUsers를 통해 isPaid 상태 등을 갱신하면 베스트
+                    // fetchDataAndConnect(); // 혹은 데이터를 다시 불러오기
+                });
+
+            } catch (error) {
+                console.error("데이터 로딩 실패:", error);
+            } finally {
+                setIsLoading(false);
+            }
+        };
+
+        fetchDataAndConnect();
+
+        return () => { if (socket) socket.disconnect(); };
+    }, [roomId]);
+
+    // 초기 안내 팝업
+    useEffect(() => {
+        const timer = setTimeout(() => {
+            showCustomAlert("채팅방 이용 안내", `출발시간이 지난 이후로는 결제 확인까지 \n채팅방에서 퇴장하실 수 없습니다.\n출발시간까지 도착하지 못하실 경우,\n미리 말씀하시고 채팅방에서 퇴장해주세요.`);
+        }, 300);
+        return () => clearTimeout(timer);
+    }, []);
+
 
     // 화면 진입 시 초기 안내 팝업 자동 호출
     useEffect(() => {
-        // 화면 뜨고 0.3초 뒤에 자연스럽게 등장
         const timer = setTimeout(() => {
             showCustomAlert(
                 "채팅방 이용 안내",
@@ -337,30 +401,43 @@ export default function ChatScreen() {
         };
     }, [insets.bottom]);
 
-    // 4. 남은 시간 실시간 계산 (Timer Logic)
+    // 4. 남은 시간 실시간 계산 및 2시간 경과 체크
     useEffect(() => {
-    const timer = setInterval(() => {
-        const now = new Date();
-        // departureTime(예: "14:30")을 Date 객체로 변환해서 차이 계산하는 로직 필요
-        // (간단히 예시)
-        const diff = calculateTimeDiff(departureTime, now); 
-        setRemainingTime(diff);
+        const timer = setInterval(() => {
+            const now = new Date();
+            const diff = calculateTimeDiff(departureTime, now); 
+            setRemainingTime(diff);
 
-        //시간이 다 됐고(00:00), 아직 도착 확인 안 했으면?
+            // 출발 시간이 되면 알림 띄우기
             if (diff === "00:00" && !isArrivalConfirmed) {
-                clearInterval(timer); // 타이머 멈춤
-                
-                // 만능 모달 호출! (확인 누르면 도착 상태 true로 변경)
                 showCustomAlert(
                     "출발시간 도착",
                     "택시 탑승이 시작되었습니다.\n목적지에 도착하여 결제가 완료되면,\n방장님은 하단의 카드 버튼을 눌러\n최종 결제 금액을 입력해주세요!",
                     () => setIsArrivalConfirmed(true) 
                 );
             }
-        }, 1000);// 1초마다 갱신
+
+            // 2시간 경과 시 강제 종료
+            if (departureTime) {
+                const [h, m] = departureTime.split(':').map(Number);
+                const depDate = new Date();
+                depDate.setHours(h, m, 0, 0);
+                
+                // 현재 시간이 출발 시간보다 2시간(ms 단위) 이상 지났다면
+                if (now.getTime() - depDate.getTime() > 2 * 60 * 60 * 1000) {
+                    clearInterval(timer); // 타이머 멈춤
+                    
+                    // 미입금자 색출 로직
+                    const badUsers = users.filter(u => !u.isPaid && !u.isHost);
+                    setUnpaidUsers(badUsers);
+                    setForceExitVisible(true);
+                }
+            }
+
+        }, 1000); // 1초마다 갱신
 
         return () => clearInterval(timer); // 화면 나가면 타이머 종료
-    }, [departureTime, isArrivalConfirmed]);
+    }, [departureTime, isArrivalConfirmed, users]); 
 
     // 파라미터가 늦게 도착해도 시간을 강제로 업데이트
     useEffect(() => {
@@ -410,152 +487,163 @@ export default function ChatScreen() {
     // [Handlers] 이벤트 핸들러
     // ------------------------------------------------
 
-    // 메시지 전송
-    const handleSendMessage = () => {
+   // 1. 메시지 전송
+    const handleSendMessage = async () => {
         if (!inputText.trim()) return;
-
-        // TODO: [API/Socket] 메시지 전송 로직 구현
-        // socket.emit('send_message', { roomId, content: inputText, userId: MY_STUDENT_ID ... });
-
-        const now = new Date();
-        const hours = now.getHours();
-        const minutes = String(now.getMinutes()).padStart(2, '0');
-        const timeNow = `${hours}:${minutes}`;
-        const newMsg: Message = {
-            id: Date.now().toString(),
-            type: 'user_right',
-            userId: MY_STUDENT_ID,
-            content: inputText,
-            time: timeNow
-        };
-        setMessages(prev => [...(prev || []), newMsg]);
-        setInputText("");
+        try {
+            // API 호출
+            const res = await axios.post(`${API_URL}/chat/rooms/${roomId}/messages/`, {
+                content: inputText
+            });
+            
+            // 성공 시 UI 즉시 업데이트
+            const now = new Date();
+            const timeNow = `${String(now.getHours()).padStart(2,'0')}:${String(now.getMinutes()).padStart(2,'0')}`;
+            const newMsg: Message = {
+                id: res.data.id?.toString() || Date.now().toString(),
+                type: 'user_right',
+                content: inputText,
+                senderName: myUser?.name || "나",
+                userId: myUser?.id || 0, // myUser가 있으면 그 사람의 id(숫자)를 넣고, 없으면 0(임시 숫자)을 넣음
+                time: timeNow
+            };
+            setMessages(prev => [...prev, newMsg]);
+            setInputText("");
+        } catch (error) {
+            console.error(error);
+            Alert.alert("전송 실패", "메시지를 보내지 못했습니다.");
+        }
     };
 
-    // [참여자] 버튼 핸들러 (입금 확인/업로드)
+    // 2. [참여자] 입금 인증샷 업로드 버튼 클릭
     const handleParticipantButton = () => {
         if(!amIPayer && !isDepositRequestReceived) setIsDepositRequestReceived(true);
-
-        setUploadedImage(null); // 모달 열 때마다 '새로 고른 이미지'는 리셋
+        setUploadedImage(null);
         setUploadModalVisible(true);
     };
     
-    // [방장] 금액 입력 완료 핸들러
-    const handlePaymentSubmit = () => {
-        // 방장 정보가 로딩되지 않았으면 중단
-        if (!hostUser) {
-            showCustomAlert("알림", "참여자 정보를 불러오는 중입니다. \n잠시 후 다시 시도해주세요.");
+    // 3. [방장] 금액 입력 완료 (정산 시작)
+    const handlePaymentSubmit = async () => {
+        if (!peopleCount || peopleCount !== users.length) {
+            setPeopleError(`현재 인원(${users.length}명)과 동일하게 설정해주세요`);
             return;
-        } 
+        }
+        if (!price || isNaN(Number(price))) {
+            setPriceError("올바른 금액을 입력해주세요");
+            return;
+        }
 
-        let hasError = false;
-        if (!peopleCount) { 
-            setPeopleError("인원 수를 확인해주세요"); hasError = true; 
-        } else if (peopleCount !== users.length) {
-            setPeopleError(`현재 참여 인원(${users.length}명)과 똑같이 설정해주세요`); hasError = true;
-        } else { setPeopleError(""); }
+        try {
+            // ★ 백엔드 [정산 시작] API 호출
+            await axios.post(`${API_URL}/chat/rooms/${roomId}/settlement/start/`, {
+                total_amount: Number(price),
+            });
 
-        if (!price) { setPriceError("결제 금액을 확인해주세요"); hasError = true; } 
-        else if (isNaN(Number(price)) || Number(price) <= 0) { setPriceError("올바른 결제 금액을 입력해주세요"); hasError = true; } 
-        else { setPriceError(""); }
+            setPaymentInputVisible(false);
+            setIsPriceSet(true); // UI 변경
+            
+            // 시스템 메시지 추가 (프론트에서 선반영)
+            const pricePerPerson = Math.floor(Number(price) / peopleCount);
+            const sysMsg: Message = {
+                id: `sys_pay_${Date.now()}`,
+                type: 'system_notice',
+                content: `정산이 시작되었습니다.\n1인당 ${pricePerPerson}원을 입금해주세요.`,
+                senderName: "SYSTEM",
+                userId: -1,
+                time: "방금"
+            };
+            setMessages(prev => [...prev, sysMsg]);
+            if (!amIPayer) setIsDepositRequestReceived(true);
 
-        if (hasError) return;
+        } catch (error) {
+            console.error(error);
+            Alert.alert("오류", "정산을 시작하지 못했습니다.");
+        }
+    };
+    
 
-        // TODO: [API] 서버로 결제 정보(금액, 인원) 전송
-        // await axios.post(`/rooms/${roomId}/payment`, { price, count: peopleCount });
+    // 4. [참여자] 입금 인증샷 전송
+    const handleUploadSubmit = async () => {
+        if (!uploadedImage) {
+            setUploadError("사진을 선택해주세요");
+            return;
+        }
 
-        setPaymentInputVisible(false); 
-        setIsPriceSet(true); 
+        try {
+            const formData = new FormData();
+            const fileData = {
+                uri: uploadedImage,
+                type: 'image/jpeg',
+                name: 'payment_proof.jpg',
+            } as any; 
+            
+            formData.append('image', fileData);
 
-        // 방장 정보가 없으면 에러 방지를 위해 기본값 처리
-        const hostName = hostUser?.name || "방장";
-        const hostBank = hostUser?.bank || "은행명";
-        const hostAccount = hostUser?.accountNumber || "계좌정보없음";
+            // ★ 백엔드 [인증샷 업로드] API 호출
+            await axios.post(`${API_URL}/chat/rooms/${roomId}/settlement/upload-proof/`, formData, {
+                headers: { 'Content-Type': 'multipart/form-data' },
+            });
 
-        const pricePerPerson = Math.floor(Number(price) / (peopleCount || 1));
-        const sysMsg: Message = {
-            id: `sys_pay_${Date.now()}`,
-            type: 'system_notice',
-            content: `${hostName}님에게 ${pricePerPerson}원을 입금해 주세요!\n계좌번호: ${hostAccount}, ${hostBank}, 예금주 ${hostName}`
-        };
-        setMessages(prev => [...(prev || []), sysMsg]);
+            // 성공 시 처리
+            if (myUser) {
+                setUsers(prev => prev.map(u => u.studentId === MY_STUDENT_ID ? { 
+                    ...u, 
+                    paydoneImage: uploadedImage // 로컬 미리보기용
+                } : u));
+            }
+            setUploadModalVisible(false);
+            setWaitingConfirmModalVisible(true); // 대기 모달 띄움
+
+        } catch (error) {
+            console.error(error);
+            Alert.alert("실패", "사진 업로드에 실패했습니다.");
+        }
+    };
+
+    // 5. [방장] 입금 확인 처리
+    const togglePaymentConfirm = async (targetUserId: number) => {
+        // targetId는 ChatParticipant의 ID
+        // 백엔드가 target_user_id(User테이블 ID)를 요구하는지, participant_id를 요구하는지 확인 필요
+        // 여기선 participant_id를 보낸다고 가정 (또는 users에서 찾아서 user_id를 보냄)
         
-        if (!amIPayer) setIsDepositRequestReceived(true);
+        const targetUser = users.find(u => u.id === targetUserId);
+        if (!targetUser) return;
+
+        try {
+            // ★ [입금 확인] API 호출
+            // SettlementShare의 상태를 CONFIRMED로 변경
+            await axios.post(`${API_URL}/chat/rooms/${roomId}/settlement/confirm/`, {
+                share_id: targetUserId // 혹은 targetUser.userId (백엔드 스펙에 맞춤)
+            });
+
+            // UI 업데이트 (API 성공 시)
+            setUsers(prev => prev.map(u => u.id === targetUserId ? { ...u, isPaid: true } : u));
+            setChecklistError("");
+        } catch (error) {
+            console.error(error);
+            Alert.alert("오류", "입금 확인 처리에 실패했습니다.");
+        }
     };
 
-    // [방장] 입금 확인 토글
-    const togglePaymentConfirm = (id: number) => { 
-        // TODO: [API] 특정 유저 입금 확인 상태 변경 요청
-        // PATCH /api/room/{roomId}/participant/{userId}/pay-status
-        setUsers(prev => prev.map(u => u.id === id ? { ...u, isPaid: !u.isPaid } : u));
-        setChecklistError("");
-    };
-
-    // [방장] 체크리스트 최종 완료
-    const handleCheckListSubmit = () => { 
+    // 6. [방장] 최종 정산 완료
+    const handleCheckListSubmit = () => {
+        const others = users.filter(u => !u.isHost);
+        const allPaid = others.every(u => u.isPaid);
         // 방장(자신)을 제외한 인원 필터링 로직 (실제 데이터에 맞게 조정 필요)
-        const targetUsers = users.filter(u => u.studentId !== MY_STUDENT_ID);
-        const allPaid = targetUsers.every(u => u.isPaid);
+        //const targetUsers = users.filter(u => u.studentId !== MY_STUDENT_ID);
+        //const allPaid = targetUsers.every(u => u.isPaid);
 
         if (!allPaid) {
             setChecklistError("모든 인원의 입금을 확인해주세요");
             return;
         }
 
-        // TODO: [API] 정산 완료 요청 전송
-        // await axios.post(`/rooms/${roomId}/complete`);
-
-        setCheckListVisible(false);
-        showCustomAlert("정산 완료", "정산이 완료되어 채팅방이 종료됩니다.", 
-            () => router.replace("/") // 확인 누르면 실행될 함수
-        );
-    };
-
-    // [참여자] 업로드 제출
-    const handleUploadSubmit = () => { 
-        // 내 정보가 로딩되지 않았으면 중단
-        if (!myUser) {
-            showCustomAlert("알림", "사용자 정보를 확인하는 중입니다.");
-            return;
-        }
-        if (!uploadedImage) {
-            setUploadError("사진을 업로드 해주세요");
-            return;
-        }
+        // 필요하다면 정산 완료 API 호출 추가
+        // await axios.post(...)
         
-        const isReUpload = myUser?.paydoneImage;
-        const myName = myUser?.name || "알수없음";
-
-        // TODO: [API] 이미지 업로드 요청 (Multipart/form-data)
-        // const formData = new FormData();
-        // formData.append('image', { uri: uploadedImage, type: 'image/jpeg', name: 'pay.jpg' });
-        // POST /api/room/{roomId}/upload
-
-        // 로컬 상태 업데이트
-        if (myUser) {
-            setUsers(prev => prev.map(u => u.studentId === MY_STUDENT_ID ? { 
-                ...u, 
-                paydoneImage: { uri: uploadedImage }
-            } : u));
-        }
-
-        setUploadError("");
-        setUploadModalVisible(false); 
-
-        // 분기 처리
-        if (isReUpload) {
-            showCustomAlert("수정 완료", "입금 내역 이미지가 수정되었습니다.");
-        } else {
-            setWaitingConfirmModalVisible(true);
-
-            // 시스템 알림 메시지 전송 (딱 한 번만)
-            const sysNoticeMsg: Message = {
-                id: `sys_req_${Date.now()}`,
-                type: 'system_notice',
-                content: `${myName}님이 입금 내역을 등록했습니다.\n방장님은 확인 후 정산을 완료해주세요.`
-            };
-            setMessages(prev => [...(prev || []), sysNoticeMsg]);
-        }
+        // 정산 완료 처리 후 홈으로
+        setCheckListVisible(false);
+        showCustomAlert("정산 완료", "정산이 완료되어 채팅방이 종료됩니다.", () => router.replace("/"));
     };
 
     // 갤러리 열기 핸들러
@@ -894,7 +982,7 @@ export default function ChatScreen() {
                 <TouchableWithoutFeedback onPress={Keyboard.dismiss}> 
                     <View style={styles.modalContainer}>
                         <Text style={styles.modalTitle}>최종 결제 금액 입력</Text>
-                        <Text style={styles.modalSubtitle}>택시 요금을 결제하신 금액을 입력해주세요.</Text>
+                        <Text style={styles.modalSubtitle}>결제하신 택시 요금을 입력해주세요.</Text>
 
                         <View style={styles.section}>
                             <Text style={styles.label}>인원 수</Text>
@@ -988,6 +1076,15 @@ export default function ChatScreen() {
                 </View>
             </AnimatedModal>
 
+            <Modal visible={!!selectedImage} transparent={true} onRequestClose={() => setSelectedImage(null)}>
+                <View style={{flex:1, backgroundColor:'black', justifyContent:'center'}}>
+                    <TouchableOpacity style={{position:'absolute', top:50, right:20}} onPress={() => setSelectedImage(null)}>
+                        <Ionicons name="close" size={30} color="white"/>
+                    </TouchableOpacity>
+                    {selectedImage && <Image source={{ uri: selectedImage }} style={{width:'100%', height:'80%'}} resizeMode="contain"/>}
+                </View>
+            </Modal>
+
             {/* 5. [참여자] 업로드 */}
             <AnimatedModal visible={isUploadModalVisible} onClose={() => setUploadModalVisible(false)}>
                 <View style={styles.modalContainer}>
@@ -1000,8 +1097,8 @@ export default function ChatScreen() {
                         const isNewSelected = !!uploadedImage;          // 방금 새로 골랐나?
 
                         // 화면에 보여줄 이미지 결정 (새거 우선, 없으면 기존거)
-                        const displayImage = isNewSelected ? { uri: uploadedImage } : myUser?.paydoneImage;
-
+                        const displayImage = isNewSelected ? { uri: uploadedImage } : myUser?.paydoneImage ? { uri: myUser.paydoneImage } : null
+ 
                         // 버튼 텍스트 & 기능 결정
                         let btnText = "업로드";
                         let btnAction = handleUploadSubmit;

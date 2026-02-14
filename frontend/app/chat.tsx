@@ -246,10 +246,10 @@ export default function ChatScreen() {
                         id: 1,
                         userId: 101,
                         name: "김민서(나)",
-                        studentId: MY_STUDENT_ID, // ★ 나
+                        studentId: MY_STUDENT_ID,
                         role: "OWNER", // 방장 테스트할 땐 OWNER, 멤버일 땐 MEMBER로 바꾸기
                         settlementStatus: "WAITING",
-                        isPaid: false,
+                        isPaid: true, // 방장은 기본적으로 입금 완료 상태로 시작
                         status: '참여중',
                         time: "12:30",
                         isHost: true, // role이랑 맞춰야 함
@@ -268,8 +268,8 @@ export default function ChatScreen() {
                         status: '참여중',
                         time: "12:35",
                         isHost: false,
-                        bank: "",
-                        accountNumber: "",
+                        bank: "국민은행",
+                        accountNumber: "123-456-789",
                         paydoneImage: "https://images.unsplash.com/photo-1554080353-a576cf803bda?ixlib=rb-4.0.3&auto=format&fit=crop&w=1000&q=80"
                     }
                 ];
@@ -296,6 +296,9 @@ export default function ChatScreen() {
                 socket = io(...);
                 */
                 // ---------------------------------------------------------
+
+                // 정산 요청을 이미 받은 상태로 강제 설정
+                setIsDepositRequestReceived(true);
 
             } catch (error) {
                 console.error("에러:", error);
@@ -585,7 +588,9 @@ export default function ChatScreen() {
             console.log("(가짜) 메시지 전송 성공:", inputText);
             
             // 성공 시 UI 즉시 업데이트
-            const now = new Date();
+            const departureTime = new Date(); 
+            departureTime.setHours(departureTime.getHours() - 3);
+            //const now = new Date();
             const timeNow = `${String(now.getHours()).padStart(2,'0')}:${String(now.getMinutes()).padStart(2,'0')}`;
             const newMsg: Message = {
                 //id: res.data.id?.toString() || Date.now().toString(),
@@ -700,7 +705,16 @@ export default function ChatScreen() {
                 } : u));
             }
             setUploadModalVisible(false);
-            setWaitingConfirmModalVisible(true); // 대기 모달 띄움
+            setWaitingConfirmModalVisible(true);
+
+            // ★ [추가] 3초 뒤에 방장이 확인해준 척하기
+            setTimeout(() => {
+                setWaitingConfirmModalVisible(false); // 대기 팝업 닫고
+                setCompleteModalVisible(true);        // "입금 확인 완료" 팝업 띄우기
+                
+                // 내 상태도 '입금 완료'로 업데이트
+                setUsers(prev => prev.map(u => u.studentId === MY_STUDENT_ID ? { ...u, isPaid: true } : u));
+            }, 3000);
 
         } catch (error) {
             console.error(error);
@@ -1033,8 +1047,11 @@ export default function ChatScreen() {
                             <Text style={styles.drawerTitle}>채팅방 참여자</Text>
                         </View>
 
-                        {/* 출발 전일 때만 보이는 나가기 버튼 */}
-                        {!isArrivalConfirmed && (
+                        {/* 나가기 버튼 활성화 */}
+                        {( 
+                            !isArrivalConfirmed ||          // 출발 전이거나
+                            (myUser?.isPaid && !amIPayer)   // 입금 확인을 받은 멤버거나
+                        ) && (
                             <TouchableOpacity 
                                 style={styles.headerLeaveButton}
                                 onPress={() => {
@@ -1229,7 +1246,7 @@ export default function ChatScreen() {
                         } else if (hasExisting) {
                             // 2. 기존 사진만 있고, 새거 안 골랐으면 -> "수정하기" 버튼 (갤러리 오픈)
                             btnText = "이미지 수정하기";
-                            btnAction = pickImage; // ★ 핵심: 버튼 누르면 갤러리 열림
+                            btnAction = pickImage; // 버튼 누르면 갤러리 열림
                         }
                         // 3. 아무것도 없으면 -> "업로드" 버튼 (누르면 에러 메시지)
 
@@ -1268,9 +1285,9 @@ export default function ChatScreen() {
 
             {/* 6. [공통] 대기/완료 팝업 */}
             <AnimatedModal visible={isWaitingConfirmModalVisible} onClose={() => setWaitingConfirmModalVisible(false)}>
-                <View style={styles.modalContainer}>
+                <View style={[styles.modalContainer, { paddingVertical: 20 }]}>
                     <Text style={styles.modalTitle}>최종 결제 금액 입금 확인</Text>
-                    <View style={{marginVertical: 20}}>
+                    <View style={{ marginVertical: 12, alignItems: "center" }}>
                         <Text style={[styles.modalContent, {marginBottom: 4}]}>최종 결제자의 확인이 완료될 때까지</Text>
                         <Text style={styles.modalContent}>잠시만 기다려주세요</Text>
                     </View>
@@ -1281,9 +1298,9 @@ export default function ChatScreen() {
             </AnimatedModal>
 
             <AnimatedModal visible={isCompleteModalVisible} onClose={() => setCompleteModalVisible(false)}>
-                    <View style={styles.modalContainer}>
+                    <View style={[styles.modalContainer, { paddingVertical: 20 }]}>
                         <Text style={styles.modalTitle}>최종 결제 금액 입금 확인</Text>
-                        <View style={{marginVertical: 20}}>
+                        <View style={{ marginVertical: 12, alignItems: "center" }}>
                             <Text style={styles.modalContentText}>입금이 확인되었습니다.</Text>
                             <Text style={styles.modalContentText}>채팅방에서 퇴장하실 수 있습니다.</Text>
                         </View>
@@ -1296,6 +1313,11 @@ export default function ChatScreen() {
             {/* 8. [예외] 2시간 경과 강제 종료 및 미입금자 리스트 */}
             <AnimatedModal visible={isForceExitVisible} onClose={() => {}} closeOnBackdrop={false}>
                 <View style={styles.modalContainer}>
+
+                    {unpaidUsers.length > 0 ? (
+                        // Case A: 경고 엔딩 (미입금자 존재)
+                        <>
+
                     <Ionicons name="alert-circle" size={48} color="#FF2121" style={{marginBottom:10}} />
                     <Text style={[styles.modalTitle, {color:'#FF2121'}]}>정산 시간 초과 (2시간)</Text>
                     <Text style={styles.modalSubtitle}>
@@ -1306,9 +1328,9 @@ export default function ChatScreen() {
                     {/* 미입금자 리스트 표시 */}
                     <View style={{width:'100%', backgroundColor:'#FFF2F2', padding:15, borderRadius:8, marginBottom:20}}>
                         <Text style={{fontSize:14, fontWeight:'bold', color:'#FF2121', marginBottom:8}}>🚨 미입금자 명단</Text>
-                        {unpaidUsers.length > 0 ? unpaidUsers.map(u => (
+                        {unpaidUsers.map(u => (
                             <Text key={u.id} style={{fontSize:14, color:'#333'}}>• {u.name} ({u.studentId})</Text>
-                        )) : <Text style={{fontSize:14, color:'#333'}}>없음 (오류)</Text>}
+                        ))}
                     </View>
 
                     <TouchableOpacity 
@@ -1317,6 +1339,29 @@ export default function ChatScreen() {
                     >
                         <Text style={styles.confirmButtonText}>확인 및 홈으로</Text>
                     </TouchableOpacity>
+                </>
+            ) : (
+                    // Case B: 전원 정산 완료
+                        <>
+                            <Ionicons name="checkmark-circle" size={48} color="#2A3F96" style={{marginBottom:10}} />
+                            <Text style={[styles.modalTitle, {color:'#2A3F96'}]}>정산 완료 및 종료</Text>
+                            <Text style={styles.modalSubtitle}>
+                                모든 인원의 정산이 완료되었습니다.{'\n'}
+                                이용해 주셔서 감사합니다!
+                            </Text>
+
+                            <View style={{width:'100%', backgroundColor:'#F0F2FF', padding:15, borderRadius:8, marginBottom:20, alignItems:'center'}}>
+                                <Text style={{fontSize:14, color:'#2A3F96', fontWeight:'500'}}> 정산이 완료된 방입니다.</Text>
+                            </View>
+
+                            <TouchableOpacity 
+                                style={[styles.confirmButton, {backgroundColor:'#2A3F96'}]} 
+                                onPress={() => router.replace("/")}
+                            >
+                                <Text style={styles.confirmButtonText}>홈으로 돌아가기</Text>
+                            </TouchableOpacity>
+                        </>
+                    )}
                 </View>
             </AnimatedModal>
 

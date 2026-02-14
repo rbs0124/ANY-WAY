@@ -31,7 +31,7 @@
       "reactCompiler": true
     },
     "extra": {
-      "apiBaseUrl": "http://192.168.123.105:8000"
+      "apiBaseUrl": "http://100.72.113.50:8080/api"
     },
     "splash": {
       "image": "./assets/images/splash.png",

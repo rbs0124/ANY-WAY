@@ -60,7 +60,7 @@ interface User {
     isPaid: boolean;        // 프론트 UI용 (settlementStatus === 'CONFIRMED'일 때 true)
     time: string;           // 입장 시간 (HH:mm)
     status: '참여중' | '대기중'; 
-    paydoneImage?: string;  // 이미지 URL
+    paydoneImage?: string | null;  // 이미지 URL
     isHost: boolean;        // role === 'OWNER'
     bank?: string;          // 백엔드에 요청 필요
     accountNumber?: string; // 백엔드에 요청 필요
@@ -71,7 +71,7 @@ interface Message {
     type: 'system_notice' | 'system_entry' | 'user_left' | 'user_right';
     content: string;
     senderName: string;     // 보낸 사람 이름
-    userId: number;         // 프론트 로직 호환용
+    userId: number | string;         // 프론트 로직 호환용
     time: string;           // HH:mm
 }
 
@@ -229,7 +229,88 @@ export default function ChatScreen() {
     // ------------------------------------------------
     // [Effects]
     // ------------------------------------------------
+    // [Effects] 데이터 로딩 (테스트용 Mock 모드)
     useEffect(() => {
+        // if (!roomId) return; // 테스트할 땐 이것도 잠시 꺼둬도 됨
+
+        const fetchDataAndConnect = async () => {
+            setIsLoading(true);
+            try {
+                // ---------------------------------------------------------
+                // [테스트용] 서버 없이 가짜 데이터 강제 주입
+                // ---------------------------------------------------------
+                
+                // 1. 가짜 유저 데이터 (내 학번이랑 똑같이 맞춰야 방장/멤버 테스트 가능)
+                const mockUsers: User[] = [
+                    {
+                        id: 1,
+                        userId: 101,
+                        name: "김민서(나)",
+                        studentId: MY_STUDENT_ID, // ★ 나
+                        role: "OWNER", // 방장 테스트할 땐 OWNER, 멤버일 땐 MEMBER로 바꾸기
+                        settlementStatus: "WAITING",
+                        isPaid: false,
+                        status: '참여중',
+                        time: "12:30",
+                        isHost: true, // role이랑 맞춰야 함
+                        bank: "카카오뱅크",
+                        accountNumber: "3333-01-2345678",
+                        paydoneImage: null
+                    },
+                    {
+                        id: 2,
+                        userId: 102,
+                        name: "이민서",
+                        studentId: "2020E1234",
+                        role: "MEMBER",
+                        settlementStatus: "WAITING",
+                        isPaid: false,
+                        status: '참여중',
+                        time: "12:35",
+                        isHost: false,
+                        bank: "",
+                        accountNumber: "",
+                        paydoneImage: "https://images.unsplash.com/photo-1554080353-a576cf803bda?ixlib=rb-4.0.3&auto=format&fit=crop&w=1000&q=80"
+                    }
+                ];
+                setUsers(mockUsers);
+
+                // 2. 가짜 메시지 데이터
+                const mockMessages: Message[] = [
+                    { id: '1', type: 'system_entry', content: '김민서', senderName: 'SYSTEM', userId: 'SYSTEM', time: '12:30' },
+                    { id: '2', type: 'user_right', content: '안녕하세요! 방장입니다.', senderName: '김민서', userId: '김민서', time: '12:31' },
+                    { id: '3', type: 'user_left', content: '넵 안녕하세요~ 입금 대기중입니다.', senderName: '이민서', userId: '이민서', time: '12:32' },
+                ];
+                setMessages(mockMessages);
+
+                // 3. 내 권한 설정 (목 데이터 기반)
+                const me = mockUsers.find(u => u.studentId === MY_STUDENT_ID);
+                setAmIPayer(me?.isHost || false);
+
+                // ---------------------------------------------------------
+                // [API 호출]
+                /*
+                const roomRes = await axios.get(...);
+                const msgRes = await axios.get(...);
+                // ... (매핑 로직) ...
+                socket = io(...);
+                */
+                // ---------------------------------------------------------
+
+            } catch (error) {
+                console.error("에러:", error);
+            } finally {
+                // 로딩을 껴야 화면이 보임
+                setIsLoading(false);
+            }
+        };
+
+        fetchDataAndConnect();
+
+        // 소켓 해제도 잠시 주석
+        // return () => { if (newSocket) newSocket.disconnect(); };
+    }, [roomId]);
+    /*useEffect(() => {
         if (!roomId) return;
 
         let socket: any = null;
@@ -328,7 +409,7 @@ export default function ChatScreen() {
         fetchDataAndConnect();
 
         return () => { if (socket) socket.disconnect(); };
-    }, [roomId]);
+    }, [roomId]); */
 
     // 초기 안내 팝업
     useEffect(() => {
@@ -491,16 +572,24 @@ export default function ChatScreen() {
     const handleSendMessage = async () => {
         if (!inputText.trim()) return;
         try {
+            // ============================================================
+            // [테스트용] 서버 전송 부분 주석 처리 (서버 없어도 메시지 추가되게)
+            // ============================================================
             // API 호출
-            const res = await axios.post(`${API_URL}/chat/rooms/${roomId}/messages/`, {
+            /*const res = await axios.post(`${API_URL}/chat/rooms/${roomId}/messages/`, {
                 content: inputText
             });
+            */
+            // ============================================================
+
+            console.log("(가짜) 메시지 전송 성공:", inputText);
             
             // 성공 시 UI 즉시 업데이트
             const now = new Date();
             const timeNow = `${String(now.getHours()).padStart(2,'0')}:${String(now.getMinutes()).padStart(2,'0')}`;
             const newMsg: Message = {
-                id: res.data.id?.toString() || Date.now().toString(),
+                //id: res.data.id?.toString() || Date.now().toString(),
+                id: Date.now().toString(),
                 type: 'user_right',
                 content: inputText,
                 senderName: myUser?.name || "나",
@@ -533,21 +622,33 @@ export default function ChatScreen() {
             return;
         }
 
+        const currentHost = users.find(u => u.isHost) || myUser; // 방장 정보 찾기
+        const hostName = currentHost?.name || "방장";
+        const hostBank = currentHost?.bank || "은행정보없음";
+        const hostAccount = currentHost?.accountNumber || "계좌정보없음";
+
         try {
+            // ============================================================
+            // [테스트용] 서버 통신 부분 주석 처리 (서버 없어도 넘어가게)
             // ★ 백엔드 [정산 시작] API 호출
-            await axios.post(`${API_URL}/chat/rooms/${roomId}/settlement/start/`, {
+            // ============================================================
+            /* await axios.post(`${API_URL}/chat/rooms/${roomId}/settlement/start/`, {
                 total_amount: Number(price),
             });
+            */
+            // ============================================================
+
+            console.log(" (가짜) 정산 시작 API 호출 성공. 금액:", price);
 
             setPaymentInputVisible(false);
             setIsPriceSet(true); // UI 변경
             
             // 시스템 메시지 추가 (프론트에서 선반영)
-            const pricePerPerson = Math.floor(Number(price) / peopleCount);
+            const pricePerPerson = Math.floor(Number(price) / (peopleCount || 1));
             const sysMsg: Message = {
                 id: `sys_pay_${Date.now()}`,
                 type: 'system_notice',
-                content: `정산이 시작되었습니다.\n1인당 ${pricePerPerson}원을 입금해주세요.`,
+                content: `${hostName}님에게 ${pricePerPerson}원을 입금해 주세요!\n계좌번호: ${hostAccount}, ${hostBank}, 예금주 ${hostName}`,
                 senderName: "SYSTEM",
                 userId: -1,
                 time: "방금"
@@ -570,7 +671,10 @@ export default function ChatScreen() {
         }
 
         try {
-            const formData = new FormData();
+            // ============================================================
+            // [테스트용] 서버 통신 부분 주석 처리 (서버 없어도 넘어가게)
+            // ============================================================
+            /* const formData = new FormData();
             const fileData = {
                 uri: uploadedImage,
                 type: 'image/jpeg',
@@ -579,10 +683,14 @@ export default function ChatScreen() {
             
             formData.append('image', fileData);
 
-            // ★ 백엔드 [인증샷 업로드] API 호출
             await axios.post(`${API_URL}/chat/rooms/${roomId}/settlement/upload-proof/`, formData, {
                 headers: { 'Content-Type': 'multipart/form-data' },
             });
+            */
+            // ============================================================
+
+            // 성공했다고 가정하고 로컬 화면 업데이트
+            console.log("(가짜) 업로드 성공:", uploadedImage);
 
             // 성공 시 처리
             if (myUser) {
@@ -609,6 +717,15 @@ export default function ChatScreen() {
         const targetUser = users.find(u => u.id === targetUserId);
         if (!targetUser) return;
 
+        console.log(`(가짜) 유저 ${targetUserId}번 입금 확인 처리됨`);
+
+        // 서버 응답 없이 내 화면에서만 강제로 '입금 완료(파란색)'로 변경
+        setUsers(prev => prev.map(u => u.id === targetUserId ? { ...u, isPaid: true } : u));
+        
+        // 체크리스트 에러 메시지 초기화
+        setChecklistError("");
+
+        /*
         try {
             // ★ [입금 확인] API 호출
             // SettlementShare의 상태를 CONFIRMED로 변경
@@ -623,6 +740,7 @@ export default function ChatScreen() {
             console.error(error);
             Alert.alert("오류", "입금 확인 처리에 실패했습니다.");
         }
+        */
     };
 
     // 6. [방장] 최종 정산 완료
@@ -1036,7 +1154,7 @@ export default function ChatScreen() {
             </AnimatedModal>
 
             {/* 4. [방장] 체크리스트 */}
-            <AnimatedModal visible={isCheckListVisible} onClose={() => setCheckListVisible(false)}>
+            <AnimatedModal visible={isCheckListVisible && !selectedImage} onClose={() => setCheckListVisible(false)}>
                 <View style={styles.modalContainer}>
                     <Text style={styles.modalTitle}>최종 결제 금액 입금 확인</Text>
                     <Text style={styles.modalSubtitle}>입금 내역 확인 후 체크리스트를 표시해 주세요.</Text>
@@ -1049,6 +1167,7 @@ export default function ChatScreen() {
                                     <TouchableOpacity
                                         style={{padding: 4, marginLeft: 6}}
                                         onPress={() => {
+                                            console.log("🔍 이미지 버튼 클릭됨 데이터:", u.paydoneImage); // 로그 확인용
                                             if (u.paydoneImage) setSelectedImage(u.paydoneImage);
                                             else showCustomAlert("알림", "아직 업로드된 입금 내역이 없습니다.");
                                         }}
@@ -1172,17 +1291,7 @@ export default function ChatScreen() {
                             <Text style={styles.confirmButtonText}>확인</Text>
                         </TouchableOpacity>
                     </View>
-            </AnimatedModal>
-
-            {/* 7. [공통] 이미지 확대 모달 */}
-            <Modal visible={!!selectedImage} transparent={true} onRequestClose={() => setSelectedImage(null)}>
-                <View style={{flex:1, backgroundColor:'black', justifyContent:'center', alignItems:'center'}}>
-                    <TouchableOpacity style={{position:'absolute', top: 50, right: 20, zIndex:1}} onPress={() => setSelectedImage(null)}>
-                        <Ionicons name="close" size={30} color="white" />
-                    </TouchableOpacity>
-                    {selectedImage && <Image source={selectedImage} style={{width: '100%', height: '80%'}} resizeMode="contain" />}
-                </View>
-            </Modal>
+            </AnimatedModal>            
 
             {/* 8. [예외] 2시간 경과 강제 종료 및 미입금자 리스트 */}
             <AnimatedModal visible={isForceExitVisible} onClose={() => {}} closeOnBackdrop={false}>
@@ -1241,6 +1350,36 @@ export default function ChatScreen() {
                     </View>
                 </View>
             </AnimatedModal>
+
+            {selectedImage && (
+                <View 
+                    style={{
+                        position: 'absolute', 
+                        top: 0, left: 0, right: 0, bottom: 0, // 전체 화면 덮기
+                        backgroundColor: 'rgba(0,0,0,0.9)', 
+                        zIndex: 9999, // 체크리스트보다 무조건 위에 뜨게 함
+                        elevation: 9999, // 안드로이드용 z-index
+                        justifyContent: 'center', 
+                        alignItems: 'center'
+                    }}
+                >
+                    {/* 닫기 버튼 */}
+                    <TouchableOpacity 
+                        style={{position:'absolute', top: 50, right: 20, zIndex:10000, padding:10}} 
+                        onPress={() => setSelectedImage(null)}
+                    >
+                        <Ionicons name="close" size={40} color="white" />
+                    </TouchableOpacity>
+                    
+                    {/* 이미지 영역 */}
+                    <Image 
+                        source={{ uri: String(selectedImage) }} 
+                        style={{width: '90%', height: '70%', borderRadius: 8}} 
+                        resizeMode="contain" 
+                        onError={(e) => console.log("이미지 로드 실패:", e.nativeEvent.error)}
+                    />
+                </View>
+            )}
         </View>
     );
 }

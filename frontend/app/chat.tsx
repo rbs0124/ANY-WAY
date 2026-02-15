@@ -44,7 +44,7 @@ if (Platform.OS === 'android' && UIManager.setLayoutAnimationEnabledExperimental
     UIManager.setLayoutAnimationEnabledExperimental(true);
 }
 
-// ★ 내 학번 상수 (나중에 로그인 정보에서 가져와야 함)
+// TODO: 나중에 로그인 정보(Context/Redux)에서 실제 학번 가져오도록 수정 필요
 const MY_STUDENT_ID = "2024E7209";
 
 // ====================================================
@@ -153,7 +153,7 @@ export default function ChatScreen() {
     // API & Socket 설정
     const API_URL = Constants.expoConfig?.extra?.apiBaseUrl || ""; 
     const SOCKET_URL = API_URL.replace('/api', '');
-    const roomId = params.id;
+    const roomId = params.id || params.roomId;
 
     
 
@@ -229,136 +229,66 @@ export default function ChatScreen() {
     // ------------------------------------------------
     // [Effects]
     // ------------------------------------------------
-    // [Effects] 데이터 로딩 (테스트용 Mock 모드)
     useEffect(() => {
-        // if (!roomId) return; // 테스트할 땐 이것도 잠시 꺼둬도 됨
-
-        const fetchDataAndConnect = async () => {
-            setIsLoading(true);
-            try {
-                // ---------------------------------------------------------
-                // [테스트용] 서버 없이 가짜 데이터 강제 주입
-                // ---------------------------------------------------------
-                
-                // 1. 가짜 유저 데이터 (내 학번이랑 똑같이 맞춰야 방장/멤버 테스트 가능)
-                const mockUsers: User[] = [
-                    {
-                        id: 1,
-                        userId: 101,
-                        name: "김민서(나)",
-                        studentId: MY_STUDENT_ID,
-                        role: "OWNER", // 방장 테스트할 땐 OWNER, 멤버일 땐 MEMBER로 바꾸기
-                        settlementStatus: "WAITING",
-                        isPaid: true, // 방장은 기본적으로 입금 완료 상태로 시작
-                        status: '참여중',
-                        time: "12:30",
-                        isHost: true, // role이랑 맞춰야 함
-                        bank: "카카오뱅크",
-                        accountNumber: "3333-01-2345678",
-                        paydoneImage: null
-                    },
-                    {
-                        id: 2,
-                        userId: 102,
-                        name: "이민서",
-                        studentId: "2020E1234",
-                        role: "MEMBER",
-                        settlementStatus: "WAITING",
-                        isPaid: false,
-                        status: '참여중',
-                        time: "12:35",
-                        isHost: false,
-                        bank: "국민은행",
-                        accountNumber: "123-456-789",
-                        paydoneImage: "https://images.unsplash.com/photo-1554080353-a576cf803bda?ixlib=rb-4.0.3&auto=format&fit=crop&w=1000&q=80"
-                    }
-                ];
-                setUsers(mockUsers);
-
-                // 2. 가짜 메시지 데이터
-                const mockMessages: Message[] = [
-                    { id: '1', type: 'system_entry', content: '김민서', senderName: 'SYSTEM', userId: 'SYSTEM', time: '12:30' },
-                    { id: '2', type: 'user_right', content: '안녕하세요! 방장입니다.', senderName: '김민서', userId: '김민서', time: '12:31' },
-                    { id: '3', type: 'user_left', content: '넵 안녕하세요~ 입금 대기중입니다.', senderName: '이민서', userId: '이민서', time: '12:32' },
-                ];
-                setMessages(mockMessages);
-
-                // 3. 내 권한 설정 (목 데이터 기반)
-                const me = mockUsers.find(u => u.studentId === MY_STUDENT_ID);
-                setAmIPayer(me?.isHost || false);
-
-                // ---------------------------------------------------------
-                // [API 호출]
-                /*
-                const roomRes = await axios.get(...);
-                const msgRes = await axios.get(...);
-                // ... (매핑 로직) ...
-                socket = io(...);
-                */
-                // ---------------------------------------------------------
-
-                // 정산 요청을 이미 받은 상태로 강제 설정
-                setIsDepositRequestReceived(true);
-
-            } catch (error) {
-                console.error("에러:", error);
-            } finally {
-                // 로딩을 껴야 화면이 보임
-                setIsLoading(false);
-            }
-        };
-
-        fetchDataAndConnect();
-
-        // 소켓 해제도 잠시 주석
-        // return () => { if (newSocket) newSocket.disconnect(); };
-    }, [roomId]);
-    /*useEffect(() => {
-        if (!roomId) return;
+    if (!roomId) {
+        console.error("오류", "방 정보를 불러올 수 없습니다.");
+        setIsLoading(false);
+        router.back();
+        return;
+    }
 
         let socket: any = null;
 
         const fetchDataAndConnect = async () => {
             setIsLoading(true);
             try {
+                console.log("API 호출 시작:", `${API_URL}/chat/rooms/${roomId}/`); // 로그 추가
                 // 1. 방 정보 및 참여자 목록 가져오기
                 const roomRes = await axios.get(`${API_URL}/chat/rooms/${roomId}/`);
                 const roomData = roomRes.data;
 
                 // 2. 과거 메시지 내역 가져오기
                 const msgRes = await axios.get(`${API_URL}/chat/rooms/${roomId}/messages/`);
-                const msgData = msgRes.data.results || msgRes.data;
+                const msgData = Array.isArray(msgRes.data) ? msgRes.data : (msgRes.data.results || []);
 
                 // 3. 백엔드 데이터를 프론트 User 형식으로 변환 (매핑)
-                const mappedUsers: User[] = roomData.participants.map((p: any) => ({
-                    id: p.id,       // 참여자 ID
-                    userId: p.user, // 유저 고유 ID (정산 확인용)
-                    name: p.nickname,
-                    studentId: p.user_student_id || "학번미상", // ★ 백엔드 필드명 확인 필요
-                    role: p.role,
-                    settlementStatus: p.settlement_status,
-                    // 백엔드 상태가 '확인됨'이면 isPaid를 true로
-                    isPaid: p.settlement_status === "CONFIRMED" || p.settlement_status === "CONFIRMED_BY_PAYER",
-                    isHost: p.role === "OWNER",
-                    status: p.left_at ? '대기중' : '참여중',
-                    time: p.joined_at ? p.joined_at.substring(11, 16) : "00:00",
-                    // ★ 백엔드에 요청 필요 (없으면 기본값)
-                    bank: p.bank_name || "은행정보없음", 
-                    accountNumber: p.account_number || "계좌정보없음",
-                    // 이미지가 있다면 full URL로 변환 필요할 수 있음
-                    paydoneImage: p.transfer_proof_image || null 
-                }));
+                const mappedUsers: User[] = roomData.participants.map((p: any) => {
+                    // 정산 정보(Shares)에서 내 상태 찾기
+                    const myShare = roomData.settlement?.shares?.find(
+                        (s: any) => s.participant_nickname === p.nickname
+                    );
+                    
+                    return {
+                        id: p.id,            // 참여자 ID (PK)
+                        name: p.nickname,    
+                        studentId: p.student_id || p.nickname, // [임시] 학번 필드 없음 -> 닉네임으로 대체
+                        role: p.role,
+                        settlementStatus: myShare ? myShare.transfer_status : "WAITING",// 정산 상태 매핑
+                        isPaid: myShare ? myShare.is_confirmed : false,
+                        isHost: p.role === "OWNER",
+                        status: p.can_leave ? '참여중' : '대기중', 
+                        time: "00:00",       // [임시] 입장 시간 정보 없음 -> 기본값 처리
+                        bank: "정보없음",    // [임시] 은행 정보 없음 -> 기본값 처리
+                        accountNumber: "",  // [임시] 계좌번호 정보 없음 -> 기본값 처리
+                        paydoneImage: myShare?.transfer_proof_image || null // [임시] 이미지 URL 없음 -> null
+                    };
+                });
                 setUsers(mappedUsers);
 
                 // 4. 내 역할(방장 여부) 설정
-                const me = mappedUsers.find(u => u.studentId === MY_STUDENT_ID);
+                const me = mappedUsers.find(u => u.studentId === MY_STUDENT_ID) || mappedUsers[0];
                 setAmIPayer(me?.isHost || false);
 
                 // 5. 채팅방 상태 동기화 (이미 정산 중이면 UI 반영)
-                if (roomData.room_status === "SETTLEMENT_IN_PROGRESS" || roomData.room_status === "SETTLED") {
+                const status = roomData.room_status;
+                if (status === "SETTLEMENT_IN_PROGRESS" || status === "SETTLED") {
                     setIsArrivalConfirmed(true);
                     setIsPriceSet(true); // 이미 금액 입력된 상태로 간주
-                    // 금액 정보가 API에 있다면 setPrice(roomData.settlement.total_amount) 등 추가 필요
+                    
+                    // 총 금액 업데이트
+                    if (roomData.settlement) {
+                        setPrice(String(roomData.settlement.total_amount)); 
+                    }
                 }
 
                 // 6. 메시지 변환
@@ -378,11 +308,6 @@ export default function ChatScreen() {
 
                 setSocket(socket);
 
-                socket.on('connect', () => {
-                    console.log('소켓 연결 성공');
-                    socket.emit('join', { room_id: roomId });
-                });
-
                 // 실시간 메시지 수신
                 socket.on('message', (newMsg: any) => {
                     const formattedMsg: Message = {
@@ -396,23 +321,18 @@ export default function ChatScreen() {
                     setMessages(prev => [...prev, formattedMsg]);
                 });
 
-                // 정산 상태 변경 알림 (백엔드가 이 이벤트를 쏴준다면)
-                socket.on('settlement_update', (data: any) => {
-                    // 여기서 setUsers를 통해 isPaid 상태 등을 갱신하면 베스트
-                    // fetchDataAndConnect(); // 혹은 데이터를 다시 불러오기
-                });
-
             } catch (error) {
                 console.error("데이터 로딩 실패:", error);
             } finally {
-                setIsLoading(false);
+                console.log("로딩 종료"); // 성공하든 실패하든 무조건 실행
+                setIsLoading(false); 
             }
         };
 
         fetchDataAndConnect();
 
         return () => { if (socket) socket.disconnect(); };
-    }, [roomId]); */
+    }, [roomId]);
 
     // 초기 안내 팝업
     useEffect(() => {
@@ -508,7 +428,7 @@ export default function ChatScreen() {
                 depDate.setHours(h, m, 0, 0);
                 
                 // 현재 시간이 출발 시간보다 2시간(ms 단위) 이상 지났다면
-                if (now.getTime() - depDate.getTime() > 2 * 60 * 60 * 1000) {
+                if (users.length > 0 && (now.getTime() - depDate.getTime() > 2 * 60 * 60 * 1000)) {
                     clearInterval(timer); // 타이머 멈춤
                     
                     // 미입금자 색출 로직
@@ -530,43 +450,6 @@ export default function ChatScreen() {
         }
     }, [incomingTime]);
 
-    {/*// 데이터 Fetch 및 소켓 연결(로딩중 일단 없앰)
-    useEffect(() => {
-        if (!roomId) return;
-
-        const initChatRoom = async () => {
-            setIsLoading(true);
-            try {
-                // TODO
-                // 1. [API] 방 정보(참여자 목록 users, 기존 대화 messages) 가져오기
-                // GET /api/room/{roomId}
-                // const res = await axios.get(`/rooms/${roomId}`);
-
-                // 2. 상태 업데이트
-                // setUsers(res.data.users); 
-                // setMessages(res.data.messages); 
-
-                // 3. (Mock 데이터 삭제됨) - 빈 배열 상태 유지중이므로 로딩 후 화면 확인을 위해 임시로 setIsLoading(false)만 수행
-                // 주의: res.data.users에는 방장의 계좌정보(bank, accountNumber)가 포함되어 있어야 함\
-
-            } catch (error) {
-                console.error("데이터 로딩 실패", error);
-                Alert.alert("오류", "채팅방 정보를 불러오는데 실패했습니다.");
-            } finally {
-                // [추가] 데이터 로딩이 끝났음을 표시 (성공/실패 상관없이)
-                setIsLoading(false);
-            }
-        };
-
-        initChatRoom();
-
-        // TODO: [Socket] 소켓 연결
-        // const socket = io(SERVER_URL);
-        // socket.emit('join_room', roomId);
-        // socket.on('receive_message', (msg) => setMessages(prev => [...prev, msg]));
-        // return () => socket.disconnect();
-    }, [roomId]);*/}
-
     // ------------------------------------------------
     // [Handlers] 이벤트 핸들러
     // ------------------------------------------------
@@ -575,34 +458,12 @@ export default function ChatScreen() {
     const handleSendMessage = async () => {
         if (!inputText.trim()) return;
         try {
-            // ============================================================
-            // [테스트용] 서버 전송 부분 주석 처리 (서버 없어도 메시지 추가되게)
-            // ============================================================
-            // API 호출
-            /*const res = await axios.post(`${API_URL}/chat/rooms/${roomId}/messages/`, {
+            await axios.post(`${API_URL}/chat/rooms/${roomId}/messages/`, {
                 content: inputText
             });
-            */
-            // ============================================================
 
-            console.log("(가짜) 메시지 전송 성공:", inputText);
-            
-            // 성공 시 UI 즉시 업데이트
-            const departureTime = new Date(); 
-            departureTime.setHours(departureTime.getHours() - 3);
-            //const now = new Date();
-            const timeNow = `${String(now.getHours()).padStart(2,'0')}:${String(now.getMinutes()).padStart(2,'0')}`;
-            const newMsg: Message = {
-                //id: res.data.id?.toString() || Date.now().toString(),
-                id: Date.now().toString(),
-                type: 'user_right',
-                content: inputText,
-                senderName: myUser?.name || "나",
-                userId: myUser?.id || 0, // myUser가 있으면 그 사람의 id(숫자)를 넣고, 없으면 0(임시 숫자)을 넣음
-                time: timeNow
-            };
-            setMessages(prev => [...prev, newMsg]);
             setInputText("");
+            
         } catch (error) {
             console.error(error);
             Alert.alert("전송 실패", "메시지를 보내지 못했습니다.");
@@ -633,17 +494,11 @@ export default function ChatScreen() {
         const hostAccount = currentHost?.accountNumber || "계좌정보없음";
 
         try {
-            // ============================================================
-            // [테스트용] 서버 통신 부분 주석 처리 (서버 없어도 넘어가게)
-            // ★ 백엔드 [정산 시작] API 호출
-            // ============================================================
-            /* await axios.post(`${API_URL}/chat/rooms/${roomId}/settlement/start/`, {
+            // 백엔드 [정산 시작] API 호출
+            await axios.post(`${API_URL}/chat/rooms/${roomId}/settlement/start/`, {
                 total_amount: Number(price),
+                participant_ids: users.map(u => u.id)
             });
-            */
-            // ============================================================
-
-            console.log(" (가짜) 정산 시작 API 호출 성공. 금액:", price);
 
             setPaymentInputVisible(false);
             setIsPriceSet(true); // UI 변경
@@ -676,10 +531,7 @@ export default function ChatScreen() {
         }
 
         try {
-            // ============================================================
-            // [테스트용] 서버 통신 부분 주석 처리 (서버 없어도 넘어가게)
-            // ============================================================
-            /* const formData = new FormData();
+            const formData = new FormData();
             const fileData = {
                 uri: uploadedImage,
                 type: 'image/jpeg',
@@ -688,14 +540,10 @@ export default function ChatScreen() {
             
             formData.append('image', fileData);
 
+            // [API] 입금 인증샷 업로드
             await axios.post(`${API_URL}/chat/rooms/${roomId}/settlement/upload-proof/`, formData, {
                 headers: { 'Content-Type': 'multipart/form-data' },
             });
-            */
-            // ============================================================
-
-            // 성공했다고 가정하고 로컬 화면 업데이트
-            console.log("(가짜) 업로드 성공:", uploadedImage);
 
             // 성공 시 처리
             if (myUser) {
@@ -707,15 +555,6 @@ export default function ChatScreen() {
             setUploadModalVisible(false);
             setWaitingConfirmModalVisible(true);
 
-            // ★ [추가] 3초 뒤에 방장이 확인해준 척하기
-            setTimeout(() => {
-                setWaitingConfirmModalVisible(false); // 대기 팝업 닫고
-                setCompleteModalVisible(true);        // "입금 확인 완료" 팝업 띄우기
-                
-                // 내 상태도 '입금 완료'로 업데이트
-                setUsers(prev => prev.map(u => u.studentId === MY_STUDENT_ID ? { ...u, isPaid: true } : u));
-            }, 3000);
-
         } catch (error) {
             console.error(error);
             Alert.alert("실패", "사진 업로드에 실패했습니다.");
@@ -724,14 +563,6 @@ export default function ChatScreen() {
 
     // 5. [방장] 입금 확인 처리
     const togglePaymentConfirm = async (targetUserId: number) => {
-        // targetId는 ChatParticipant의 ID
-        // 백엔드가 target_user_id(User테이블 ID)를 요구하는지, participant_id를 요구하는지 확인 필요
-        // 여기선 participant_id를 보낸다고 가정 (또는 users에서 찾아서 user_id를 보냄)
-        
-        const targetUser = users.find(u => u.id === targetUserId);
-        if (!targetUser) return;
-
-        console.log(`(가짜) 유저 ${targetUserId}번 입금 확인 처리됨`);
 
         // 서버 응답 없이 내 화면에서만 강제로 '입금 완료(파란색)'로 변경
         setUsers(prev => prev.map(u => u.id === targetUserId ? { ...u, isPaid: true } : u));
@@ -739,12 +570,11 @@ export default function ChatScreen() {
         // 체크리스트 에러 메시지 초기화
         setChecklistError("");
 
-        /*
+        
         try {
-            // ★ [입금 확인] API 호출
-            // SettlementShare의 상태를 CONFIRMED로 변경
+            // [API] 입금 확인 처리
             await axios.post(`${API_URL}/chat/rooms/${roomId}/settlement/confirm/`, {
-                share_id: targetUserId // 혹은 targetUser.userId (백엔드 스펙에 맞춤)
+                share_id: targetUserId // 혹은 targetUser.userId (백엔드 스펙에 맞춤) [todo: API 스펙 확인 후 조정 필요]
             });
 
             // UI 업데이트 (API 성공 시)
@@ -754,7 +584,7 @@ export default function ChatScreen() {
             console.error(error);
             Alert.alert("오류", "입금 확인 처리에 실패했습니다.");
         }
-        */
+        
     };
 
     // 6. [방장] 최종 정산 완료
@@ -978,8 +808,14 @@ export default function ChatScreen() {
                                     if (isPriceSet) setCheckListVisible(true);
                                     else setPaymentInputVisible(true);
                                 } else {
-                                    if (isDepositRequestReceived) setUploadModalVisible(true);
-                                    else showCustomAlert("알림", "방장이 결제 금액을 입력 중입니다.\n잠시만 기다려주세요.");
+                                    // 1. 정산 요청을 받았을 때만 업로드 모달을 띄움
+                                    if (isDepositRequestReceived) {
+                                        handleParticipantButton();
+                                    } 
+                                    // 2. 아직 정산 요청 안 왔으면 알림 띄움
+                                    else {
+                                        showCustomAlert("알림", "방장이 결제 금액을 입력 중입니다.\n잠시만 기다려주세요.");
+                                    }
                                 }
                             }}
                         >
@@ -1030,7 +866,10 @@ export default function ChatScreen() {
             )}
 
             {/* 오른쪽에서 스르륵 나오는 서랍(Drawer) */}
-            <Animated.View style={[styles.drawer, { transform: [{ translateX: slideAnim }], paddingTop: insets.top + 10 }]}>
+            <Animated.View 
+                style={[styles.drawer, { transform: [{ translateX: slideAnim }], paddingTop: insets.top + 10 }]}
+                pointerEvents={isMenuOpen ? 'auto' : 'none'} // 메뉴가 열렸을 때만 터치 가능
+            >
                 {/* 1. 메뉴 헤더 */}
                 <View style={styles.drawerHeader}>
                     <TouchableOpacity style={styles.closeButton} onPress={() => setIsMenuOpen(false)}>
@@ -1184,7 +1023,6 @@ export default function ChatScreen() {
                                     <TouchableOpacity
                                         style={{padding: 4, marginLeft: 6}}
                                         onPress={() => {
-                                            console.log("🔍 이미지 버튼 클릭됨 데이터:", u.paydoneImage); // 로그 확인용
                                             if (u.paydoneImage) setSelectedImage(u.paydoneImage);
                                             else showCustomAlert("알림", "아직 업로드된 입금 내역이 없습니다.");
                                         }}
@@ -1349,10 +1187,6 @@ export default function ChatScreen() {
                                 모든 인원의 정산이 완료되었습니다.{'\n'}
                                 이용해 주셔서 감사합니다!
                             </Text>
-
-                            <View style={{width:'100%', backgroundColor:'#F0F2FF', padding:15, borderRadius:8, marginBottom:20, alignItems:'center'}}>
-                                <Text style={{fontSize:14, color:'#2A3F96', fontWeight:'500'}}> 정산이 완료된 방입니다.</Text>
-                            </View>
 
                             <TouchableOpacity 
                                 style={[styles.confirmButton, {backgroundColor:'#2A3F96'}]} 

@@ -299,7 +299,8 @@ class ChatRoomViewSet(viewsets.ModelViewSet):
                 {"detail": "이 채팅방에는 아직 정산 정보가 없습니다."},
                 status=status.HTTP_404_NOT_FOUND,
             )
-        serializer = SettlementSerializer(settlement)
+        # request 컨텍스트를 넘겨서 ImageField 등이 절대 URL로 직렬화될 수 있도록 합니다.
+        serializer = SettlementSerializer(settlement, context={"request": request})
         return Response(serializer.data, status=status.HTTP_200_OK)
 
     @action(detail=True, methods=["post"], url_path="settlement/force-close")

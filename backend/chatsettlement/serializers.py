@@ -26,9 +26,13 @@ class ChatParticipantSerializer(serializers.ModelSerializer):
         fields = [
             "id",
             "nickname",
+            "student_id",
+            "bank_name",
+            "account_number",
             "role",
             "can_leave",
             "settlement_status",
+            "joined_at",
         ]
 
 
@@ -44,6 +48,8 @@ class SettlementShareSerializer(serializers.ModelSerializer):
     )
     # is_confirmed는 해당 사용자의 정산이 완료(결제자 확인)되었는지 여부입니다.
     is_confirmed = serializers.SerializerMethodField()
+    # transfer_proof_image는 입금 캡처 이미지의 URL(또는 경로)을 제공합니다.
+    transfer_proof_image = serializers.ImageField(read_only=True)
 
     class Meta:
         # 직렬화할 모델 클래스를 나타내는 변수입니다.
@@ -55,6 +61,7 @@ class SettlementShareSerializer(serializers.ModelSerializer):
             "amount",
             "transfer_status",
             "is_confirmed",
+            "transfer_proof_image",
         ]
 
     def get_is_confirmed(self, obj) -> bool:

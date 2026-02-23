@@ -118,6 +118,13 @@ class ChatParticipant(models.Model):
     )
     # nickname은 채팅방에서 표시될 참여자의 닉네임을 저장하는 문자열 필드입니다.
     nickname = models.CharField(max_length=50)
+    # student_id는 참여자의 학번 스냅샷을 저장하는 필드입니다.
+    # 실제 users 테이블과는 별도로, 채팅방 생성 시점의 정보를 남기기 위한 용도입니다.
+    student_id = models.CharField(max_length=20, null=True, blank=True)
+    # bank_name는 참여자의 은행명을 저장하는 필드입니다.
+    bank_name = models.CharField(max_length=50, null=True, blank=True)
+    # account_number는 참여자의 계좌번호를 저장하는 필드입니다.
+    account_number = models.CharField(max_length=100, null=True, blank=True)
     # role은 참여자의 역할(방장/동승자)을 나타내는 문자열 필드입니다.
     role = models.CharField(
         max_length=16,

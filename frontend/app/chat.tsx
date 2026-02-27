@@ -267,7 +267,7 @@ export default function ChatScreen() {
     const [unpaidUsers, setUnpaidUsers] = useState<User[]>([]);      // 미입금자 리스트
 
     // 로딩 상태 관리
-    const [isLoading, setIsLoading] = useState(true);
+    const [isLoading, setIsLoading] = useState(false);
 
     // ------------------------------------------------
     // [Effects]

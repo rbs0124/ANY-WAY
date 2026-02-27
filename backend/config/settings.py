@@ -32,7 +32,7 @@ DEBUG = True
 # ALLOWED_HOSTS: 이 Django 서버에 접근을 허용할 호스트(도메인 또는 IP) 목록입니다.
 # DEBUG = True 일 때는 기본적으로 ['localhost', '127.0.0.1']이 허용됩니다.
 # 배포 시에는 실제 서비스 도메인을 추가해야 합니다. (예: ['taxi.example.com'])
-ALLOWED_HOSTS = []
+ALLOWED_HOSTS = ["*"]
 
 
 # --- 3. 애플리케이션 정의 ---
@@ -50,11 +50,15 @@ INSTALLED_APPS = [
     # 서드파티(Third-party) 앱 (외부 라이브러리)
     "rest_framework",  # Django REST Framework (DRF), API 개발의 핵심
     "django_filters",  # django-filter: DRF에서 필터링 기능 제공
+    "corsheaders",  # CORS 설정
+    "drf_spectacular",  # API 문서화
     # 로컬 앱 (우리가 직접 개발하는 앱)
     "users",  # 사용자 앱 (user 관련 기능 담당)
     "posts",  # 공고 앱 (post 관련 기능 담당)
     "notifications",  # 알림기능(추가)
     "support",  # 고객지원(추가)
+    "settlements",  # 정산 기능
+    "chatsettlement",  # 채팅 정산 기능
 ]
 
 
@@ -64,6 +68,7 @@ INSTALLED_APPS = [
 # 그리고 응답(Response)이 브라우저로 가기 전에 거치는 처리 단계들입니다.
 # 순서가 중요합니다.
 MIDDLEWARE = [
+    "corsheaders.middleware.CorsMiddleware",  # CORS 설정 (맨 위 권장)
     "django.middleware.security.SecurityMiddleware",  # 보안 관련 미들웨어
     "django.contrib.sessions.middleware.SessionMiddleware",  # 세션 처리
     "django.middleware.common.CommonMiddleware",  # 공통 설정 (예: URL 끝에 / 추가)
@@ -189,6 +194,12 @@ REST_FRAMEWORK = {
     "DEFAULT_AUTHENTICATION_CLASSES": [
         "rest_framework_simplejwt.authentication.JWTAuthentication",
     ],
+    # DEFAULT_THROTTLE_RATES: API 요청 제한 속도 설정
+    "DEFAULT_THROTTLE_RATES": {
+        "anon": "100/day",
+        "user": "1000/day",
+        "login": "5/min",
+    },
 }
 
 # --- 14. 커스텀 유저 모델 설정 ---

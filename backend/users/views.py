@@ -18,7 +18,7 @@ from posts.models import Post
 from posts.serializers import PostSerializer
 
 from .emails import send_password_reset_code_email
-from .models import PasswordResetCode, UserNotificationSettings
+from .models import PasswordResetCode, UserNotificationSettings, EmailVerification
 from .serializers import (
     AccountDeleteSerializer,
     ConfirmPasswordSerializer,
@@ -120,16 +120,17 @@ class SignupEmailSendView(APIView):
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
-        if email == "admin@gs.anyang.ac.kr":
+        if User.objects.filter(email=email).exists():
             return Response(
-                {"error": "이미 가입된 이메일입니다. (테스트)"},
+                {"error": "이미 가입된 이메일입니다."},
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
         auth_code = get_random_string(length=6, allowed_chars="0123456789")
-        request.session[f"signup_code_{email}"] = auth_code
-        request.session[f"signup_code_time_{email}"] = timezone.now().timestamp()
-        request.session.set_expiry(300)  # 5분 만료
+        EmailVerification.objects.update_or_create(
+            email=email,
+            defaults={'code': auth_code, 'created_at': timezone.now(), 'is_verified': False}
+        )
 
         print(f"Signup Code for {email}: {auth_code}")
 
@@ -161,38 +162,19 @@ class SignupCodeVerifyView(APIView):
                 {"message": "인증에 성공했습니다. (테스트)"}, status=status.HTTP_200_OK
             )
 
-        # 세션에서 인증코드 확인
-        stored_code = request.session.get(f"signup_code_{email}")
-        code_time = request.session.get(f"signup_code_time_{email}")
+        verification = EmailVerification.objects.filter(email=email).last()
 
-        if not stored_code or not code_time:
-            return Response(
-                {"error": "인증코드가 만료되었거나 존재하지 않습니다."},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
+        if not verification or verification.code != str(auth_code):
+            return Response({"error": "인증코드가 올바르지 않습니다."}, status=400)
 
-        # 만료 시간 확인 (5분)
-        if timezone.now().timestamp() - code_time > 300:
-            request.session.pop(f"signup_code_{email}", None)
-            request.session.pop(f"signup_code_time_{email}", None)
-            return Response(
-                {"error": "인증코드가 만료되었습니다."},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
+        if verification.is_expired():
+            return Response({"error": "인증코드가 만료되었습니다."}, status=400)
 
-        # 인증코드 검증
-        if str(stored_code) != str(auth_code):
-            return Response(
-                {"error": "인증코드가 올바르지 않습니다."},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
+        # 인증 성공 처리
+        verification.is_verified = True
+        verification.save()
 
-        # 인증 성공
-        request.session[f"signup_verified_{email}"] = True
-        request.session.pop(f"signup_code_{email}", None)
-        request.session.pop(f"signup_code_time_{email}", None)
-
-        return Response({"message": "인증에 성공했습니다."}, status=status.HTTP_200_OK)
+        return Response({"message": "인증에 성공했습니다."}, status=200)
 
 
 class SignupFinalView(APIView):
@@ -216,15 +198,9 @@ class SignupFinalView(APIView):
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
-        # 이메일 인증 완료 확인 (세션이 있는 경우 체크)
-        if hasattr(request, "session") and not request.session.get(
-            f"signup_verified_{email}"
-        ):
-            pass
-            # return Response(
-            #     {"error": "이메일 인증을 먼저 완료해주세요."},
-            #     status=status.HTTP_400_BAD_REQUEST,
-            # )
+        verify_check = EmailVerification.objects.filter(email=email, is_verified=True).exists()
+        if not verify_check:
+            return Response({"error": "이메일 인증이 완료되지 않았습니다."}, status=400)
 
         # 이메일 중복 확인
         if User.objects.filter(email__iexact=email).exists():

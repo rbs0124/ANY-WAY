@@ -186,7 +186,7 @@ export default function RegisterScreen() {
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({
               email: email,
-              auth_code: authCode,
+              code: authCode.trim(),
             }),
           },
         );
@@ -195,8 +195,14 @@ export default function RegisterScreen() {
           setAuthCode("");
           setStep(3);
         } else {
+          // 서버 터미널이나 브라우저 콘솔(F12)을 꼭 확인하세요!
+          console.error("Verification 400 Error Data:", data);
+
+          // 서버에서 내려주는 구체적인 에러 메시지가 있다면 우선 표시
+          const errorMsg =
+            data.error || data.detail || (data.code && data.code[0]);
           setAuthCodeError(
-            data.error || "※ 인증코드가 올바르지 않거나 만료되었습니다.",
+            errorMsg || "※ 인증코드가 올바르지 않거나 만료되었습니다.",
           );
         }
       } catch (error) {

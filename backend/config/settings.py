@@ -33,6 +33,7 @@ DEBUG = True
 # DEBUG = True 일 때는 기본적으로 ['localhost', '127.0.0.1']이 허용됩니다.
 # 배포 시에는 실제 서비스 도메인을 추가해야 합니다. (예: ['taxi.example.com'])
 ALLOWED_HOSTS = ["*"]
+CORS_ALLOW_ALL_ORIGINS = True
 
 
 # --- 3. 애플리케이션 정의 ---

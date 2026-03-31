@@ -132,3 +132,16 @@ class UserNotificationSettings(models.Model):
 
     def __str__(self):
         return f"{self.user.email}'s Notification Settings"
+
+class EmailVerification(models.Model):
+    email = models.EmailField(verbose_name="이메일")
+    code = models.CharField(max_length=6, verbose_name="인증코드")
+    created_at = models.DateTimeField(auto_now_add=True, verbose_name="생성시간")
+    is_verified = models.BooleanField(default=False, verbose_name="인증여부")
+
+    def is_expired(self):
+        # 5분 지나면 만료
+        return timezone.now() > self.created_at + timedelta(minutes=5)
+
+    def __str__(self):
+        return f"{self.email} - {self.code}"

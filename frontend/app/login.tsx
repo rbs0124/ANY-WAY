@@ -27,12 +27,9 @@ export default function LoginScreen() {
   const { login, isProcessing } = useAuth();
 
   const handleLogin = async () => {
-    router.replace("/(tabs)");
-
-    /* // 나중에 백엔드 연결 시 사용할 로직 (주석 유지)
     if (isProcessing) return;
 
-    if (!email || !password) {
+    if (!email.trim() || !password) {
       Alert.alert("입력 오류", "이메일과 비밀번호를 모두 입력해주세요.");
       return;
     }
@@ -40,7 +37,15 @@ export default function LoginScreen() {
     try {
       const result = await login(email, password, autoLogin);
 
-      if (!result.success) {
+      if (result.success) {
+        if (result.persistFailed) {
+          Alert.alert(
+            "알림",
+            "로그인은 되었지만 자동 로그인 정보를 기기에 저장하지 못했습니다. 기기 저장소 권한을 확인하거나, 잠시 후 다시 시도해 주세요."
+          );
+        }
+        router.replace("/(tabs)");
+      } else {
         Alert.alert(
           "로그인 실패",
           result.error || "아이디 또는 비밀번호가 올바르지 않습니다."
@@ -53,7 +58,6 @@ export default function LoginScreen() {
         "로그인 중 문제가 발생했습니다. (서버/네트워크 확인)"
       );
     }
-    */
   };
 
   const handleSignup = () => router.push("/agreement");

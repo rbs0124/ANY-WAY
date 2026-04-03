@@ -5,6 +5,7 @@ Django settings for config project.
 
 """
 
+from datetime import timedelta
 from pathlib import Path
 
 from dotenv import load_dotenv
@@ -203,11 +204,38 @@ REST_FRAMEWORK = {
     },
 }
 
-# --- 14. 커스텀 유저 모델 설정 ---
+# --- 14. JWT (Simple JWT) ---
+# .env 예: JWT_ACCESS_TOKEN_LIFETIME=60 (분), JWT_REFRESH_TOKEN_LIFETIME=7 (일)
+
+
+def _env_int(name: str, default: int) -> int:
+    try:
+        raw = os.environ.get(name)
+        if raw is None or raw == "":
+            return default
+        return int(raw)
+    except (TypeError, ValueError):
+        return default
+
+
+SIMPLE_JWT = {
+    "ACCESS_TOKEN_LIFETIME": timedelta(
+        minutes=_env_int("JWT_ACCESS_TOKEN_LIFETIME", 60)
+    ),
+    "REFRESH_TOKEN_LIFETIME": timedelta(
+        days=_env_int("JWT_REFRESH_TOKEN_LIFETIME", 7)
+    ),
+    "ROTATE_REFRESH_TOKENS": False,
+    "BLACKLIST_AFTER_ROTATION": False,
+    "AUTH_HEADER_TYPES": ("Bearer",),
+}
+
+
+# --- 15. 커스텀 유저 모델 설정 ---
 # 'users' 앱의 'User' 모델을 통합 인증 모델로 사용합니다.
 AUTH_USER_MODEL = "users.User"
 
-# --- 15. 이메일 설정 (추가) ---
+# --- 16. 이메일 설정 (추가) ---
 EMAIL_BACKEND = os.environ.get(
     "EMAIL_BACKEND", "django.core.mail.backends.smtp.EmailBackend"
 )

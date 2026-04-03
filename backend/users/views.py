@@ -1,7 +1,5 @@
 import random
 import re
-from typing import Any
-
 from django.contrib.auth import get_user_model
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
@@ -17,7 +15,7 @@ from rest_framework_simplejwt.views import TokenObtainPairView
 from posts.models import Post
 from posts.serializers import PostSerializer
 
-from .emails import send_password_reset_code_email
+from .emails import send_password_reset_code_email, send_signup_verification_email
 from .models import PasswordResetCode, UserNotificationSettings, EmailVerification
 from .serializers import (
     AccountDeleteSerializer,
@@ -54,38 +52,9 @@ def _generate_code() -> str:
 
 # --- Auth Views (JWT Login) ---------------------------------------------------
 class EmailTokenObtainPairSerializer(TokenObtainPairSerializer):
+    """이메일 + 비밀번호로 JWT(access/refresh) 발급. 커스텀 User의 USERNAME_FIELD가 email."""
+
     username_field = "email"
-
-    def validate(self, attrs: dict[str, Any]) -> dict[str, Any]:
-        email = attrs.get("email")
-        password = attrs.get("password")
-
-        if email is None or password is None:
-            raise serializers.ValidationError(
-                {"detail": "이메일과 비밀번호를 모두 입력해주세요."}
-            )
-
-        try:
-            user = User.objects.get(email__iexact=email)
-            # 비밀번호 확인 로직 (디버깅용)
-            is_pw_match = user.check_password(password)
-        except User.DoesNotExist:
-            raise serializers.ValidationError(
-                {"detail": "No active account found with the given credentials"}
-            )
-        return Response(
-            {"error": "아이디/비밀번호가 올바르지 않습니다.(테스트임)"},
-            status=status.HTTP_401_UNAUTHORIZED,
-        )
-
-        if not is_pw_match or not user.is_active:
-            raise serializers.ValidationError(
-                {"detail": "No active account found with the given credentials"}
-            )
-
-        token = self.get_token(user)
-        data = {"refresh": str(token), "access": str(getattr(token, "access_token"))}
-        return data
 
 
 class EmailTokenObtainPairView(TokenObtainPairView):
@@ -109,7 +78,7 @@ class SignupEmailSendView(APIView):
     permission_classes = [AllowAny]
 
     def post(self, request):
-        email = request.data.get("email")
+        email = str(request.data.get("email", "")).strip().lower()
         if not email:
             return Response(
                 {"error": "이메일을 입력해주세요."}, status=status.HTTP_400_BAD_REQUEST
@@ -126,16 +95,42 @@ class SignupEmailSendView(APIView):
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
+        # 짧은 시간 내 중복 발송 요청을 서버에서 방어합니다.
+        latest_verification = (
+            EmailVerification.objects.filter(email=email).order_by("-created_at").first()
+        )
+        if (
+            latest_verification
+            and (timezone.now() - latest_verification.created_at).total_seconds()
+            < RESEND_COOLDOWN_SECONDS
+        ):
+            return Response(
+                {
+                    "error": f"인증코드는 {RESEND_COOLDOWN_SECONDS}초 후 다시 요청할 수 있습니다."
+                },
+                status=status.HTTP_429_TOO_MANY_REQUESTS,
+            )
+
         auth_code = get_random_string(length=6, allowed_chars="0123456789")
         EmailVerification.objects.update_or_create(
             email=email,
             defaults={'code': auth_code, 'created_at': timezone.now(), 'is_verified': False}
         )
-
-        print(f"Signup Code for {email}: {auth_code}")
+        try:
+            send_signup_verification_email(
+                to_email=email,
+                code=auth_code,
+                expiry_minutes=CODE_EXPIRY_MINUTES,
+                fail_silently=False,
+            )
+        except Exception:
+            return Response(
+                {"error": "인증코드 발송에 실패했습니다. 잠시 후 다시 시도해주세요."},
+                status=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            )
 
         return Response(
-            {"message": "인증코드가 발송되었습니다. (테스트)"},
+            {"message": "인증코드가 발송되었습니다."},
             status=status.HTTP_200_OK,
         )
 
@@ -156,13 +151,10 @@ class SignupCodeVerifyView(APIView):
                 {"error": "이메일과 인증코드를 모두 입력해주세요."},
                 status=status.HTTP_400_BAD_REQUEST,
             )
+        email = str(email).strip().lower()
+        auth_code = str(auth_code).strip()
 
-        if auth_code == "123456":
-            return Response(
-                {"message": "인증에 성공했습니다. (테스트)"}, status=status.HTTP_200_OK
-            )
-
-        verification = EmailVerification.objects.filter(email=email).last()
+        verification = EmailVerification.objects.filter(email=email).order_by("-created_at").first()
 
         if not verification or verification.code != str(auth_code):
             return Response({"error": "인증코드가 올바르지 않습니다."}, status=400)

@@ -184,6 +184,131 @@ def _build_password_reset_html(code: str, expiry_minutes: int) -> str:
 """
 
 
+def _build_signup_verification_text(code: str, expiry_minutes: int) -> str:
+    return (
+        f"{_brand_name()} 회원가입 이메일 인증코드 안내\n\n"
+        "회원가입을 완료하려면 아래 인증코드를 입력해 주세요.\n\n"
+        f"인증코드: {code}\n"
+        f"유효시간: {expiry_minutes}분\n\n"
+        "본 메일을 요청하지 않으셨다면 이 메일을 무시해 주세요.\n"
+        "보안을 위해 이 코드를 타인과 공유하지 마세요.\n"
+    )
+
+
+def _build_signup_verification_html(code: str, expiry_minutes: int) -> str:
+    brand = _brand_name()
+    accent = _brand_accent_color()
+    safe_code = str(code).strip()
+
+    return f"""\
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content=" width=device-width, initial-scale=1.0" />
+  <title>{brand} 인증코드</title>
+  <style>
+    body,table,td,a {{ -ms-text-size-adjust: 100%; -webkit-text-size-adjust: 100%; }}
+    table,td {{ mso-table-lspace: 0pt; mso-table-rspace: 0pt; }}
+    img {{ -ms-interpolation-mode: bicubic; }}
+    body {{ margin:0; padding:0; width:100% !important; height:100% !important; background:#f6f7fb; color:#0f172a; }}
+    a {{ color:{accent}; text-decoration:none; }}
+    .container {{
+      max-width: 560px;
+      margin: 24px auto;
+      background: #ffffff;
+      border-radius: 12px;
+      border: 1px solid #e5e7eb;
+      overflow: hidden;
+      box-shadow: 0 4px 14px rgba(15, 23, 42, 0.06);
+    }}
+    .header {{
+      padding: 16px 20px;
+      background: #ffffff;
+      border-bottom: 1px solid #e5e7eb;
+      display:flex;
+      align-items:center;
+      gap:12px;
+    }}
+    .brand-dot {{
+      width: 10px; height: 10px; border-radius: 50%; background:{accent}; display:inline-block;
+    }}
+    .title {{
+      font-size: 16px; font-weight: 700; color:#0f172a; margin:0;
+    }}
+    .body {{
+      padding: 24px 20px;
+      background: linear-gradient(180deg, #ffffff 0%, #fcfcff 100%);
+    }}
+    .h1 {{
+      font-size: 20px; font-weight: 800; margin: 0 0 8px 0; color:#0f172a;
+    }}
+    .desc {{
+      font-size: 14px; line-height: 1.6; color:#334155; margin: 0 0 20px 0;
+    }}
+    .code-box {{
+      margin: 16px 0 18px 0;
+      padding: 18px 20px;
+      background: {accent};
+      color: #ffffff;
+      border-radius: 10px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+      font-size: 22px;
+      letter-spacing: 2px;
+      font-weight: 800;
+      text-align: center;
+    }}
+    .meta {{
+      font-size: 12px; color:#475569; margin: 0 0 8px 0;
+    }}
+    .footnote {{
+      font-size: 12px; color:#64748b; line-height:1.6; margin-top: 6px;
+    }}
+    .footer {{
+      padding: 14px 20px;
+      background: #fff;
+      border-top: 1px solid #e5e7eb;
+      text-align:center;
+      color:#94a3b8;
+      font-size: 12px;
+    }}
+    @media (max-width: 600px) {{
+      .container {{ margin: 12px; }}
+      .code-box {{ font-size: 20px; }}
+      .h1 {{ font-size: 18px; }}
+    }}
+  </style>
+</head>
+<body>
+  <div class="container" role="article" aria-roledescription="email">
+    <div class="header">
+      <span class="brand-dot" aria-hidden="true"></span>
+      <h1 class="title">{brand}</h1>
+    </div>
+    <div class="body">
+      <h2 class="h1">회원가입 이메일 인증코드</h2>
+      <p class="desc">
+        회원가입을 완료하려면 아래 인증코드를 입력해 주세요.
+        보안을 위해 이 코드를 타인과 절대 공유하지 마세요.
+      </p>
+
+      <div class="code-box" aria-label="인증코드">{safe_code}</div>
+
+      <p class="meta">유효시간: {expiry_minutes}분</p>
+      <p class="footnote">
+        본 메일을 요청하지 않으셨다면 이 메일을 무시하셔도 됩니다.
+        이 메일은 발신 전용으로 회신이 수신되지 않을 수 있습니다.
+      </p>
+    </div>
+    <div class="footer">
+      © {brand}. All rights reserved.
+    </div>
+  </div>
+</body>
+</html>
+"""
+
+
 def send_password_reset_code_email(
     to_email: str,
     code: str,
@@ -219,6 +344,35 @@ def send_password_reset_code_email(
     msg = EmailMultiAlternatives(
         subject=subject_text,
         body=text_body,  # text fallback
+        from_email=from_email or settings.DEFAULT_FROM_EMAIL,
+        to=[to_email],
+        headers=headers,
+    )
+    msg.attach_alternative(html_body, "text/html")
+    return msg.send(fail_silently=fail_silently)
+
+
+def send_signup_verification_email(
+    to_email: str,
+    code: str,
+    *,
+    expiry_minutes: int = 5,
+    subject: Optional[str] = None,
+    from_email: Optional[str] = None,
+    fail_silently: bool = True,
+    headers: Optional[dict] = None,
+) -> int:
+    """
+    회원가입 이메일 인증코드 메일을 발송합니다.
+    """
+    signup_subject = subject or f"[{_brand_name()}] 회원가입 이메일 인증코드"
+    clean_code = str(code).strip()
+    text_body = _build_signup_verification_text(clean_code, expiry_minutes)
+    html_body = _build_signup_verification_html(clean_code, expiry_minutes)
+
+    msg = EmailMultiAlternatives(
+        subject=signup_subject,
+        body=text_body,
         from_email=from_email or settings.DEFAULT_FROM_EMAIL,
         to=[to_email],
         headers=headers,

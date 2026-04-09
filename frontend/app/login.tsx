@@ -30,7 +30,7 @@ export default function LoginScreen() {
     if (isProcessing) return;
 
     if (!email.trim() || !password) {
-      Alert.alert("입력 오류", "이메일과 비밀번호를 모두 입력해주세요.");
+      Alert.alert("알림", "이메일과 비밀번호를 입력해주세요.");
       return;
     }
 
@@ -38,24 +38,18 @@ export default function LoginScreen() {
       const result = await login(email, password, autoLogin);
 
       if (result.success) {
-        if (result.persistFailed) {
-          Alert.alert(
-            "알림",
-            "로그인은 되었지만 자동 로그인 정보를 기기에 저장하지 못했습니다. 기기 저장소 권한을 확인하거나, 잠시 후 다시 시도해 주세요."
-          );
-        }
+        // 성공 로직...
         router.replace("/(tabs)");
       } else {
-        Alert.alert(
-          "로그인 실패",
-          result.error || "아이디 또는 비밀번호가 올바르지 않습니다."
-        );
+        // login 함수에서 리턴한 친절한 한국어 에러 메시지 표시
+        Alert.alert("로그인 실패", result.error);
       }
     } catch (error) {
+      // 네트워크 실패(fetch 에러) 등 예상치 못한 에러 처리
       console.error("Login Error:", error);
       Alert.alert(
-        "오류",
-        "로그인 중 문제가 발생했습니다. (서버/네트워크 확인)"
+        "통신 오류",
+        "서버와 연결할 수 없습니다. 네트워크 상태나 주소를 확인해주세요.",
       );
     }
   };

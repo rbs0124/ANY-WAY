@@ -98,7 +98,7 @@ export default function PasswordScreen() {
     };
     const backHandler = BackHandler.addEventListener(
       "hardwareBackPress",
-      backAction
+      backAction,
     );
     return () => backHandler.remove();
   }, []);
@@ -141,9 +141,6 @@ export default function PasswordScreen() {
     return `${minutes}:${rem < 10 ? "0" : ""}${rem}`;
   };
 
-  // --- [TEST MODE] API Logics ---
-
-  // 0. 현재 비밀번호 검증 (테스트 모드: 무조건 성공)
   const verifyCurrentPasswordApi = async () => {
     if (!currentPassword) {
       setCurrentPasswordError("※ 비밀번호를 입력해주세요.");
@@ -151,15 +148,6 @@ export default function PasswordScreen() {
     }
     setIsLoading(true);
 
-    // [TEST] 가짜 지연 후 성공 처리
-    console.log("[TEST] 현재 비밀번호 검증 시도:", currentPassword);
-    setTimeout(() => {
-      setIsLoading(false);
-      setCurrentPasswordError(null);
-      setStep(3); // 바로 3단계로 이동
-    }, 500);
-
-    /* [실제 서버 통신 주석 처리]
     try {
       const response = await fetch(`${API_BASE_URL}/users/password/verify/`, {
         method: "POST",
@@ -168,22 +156,21 @@ export default function PasswordScreen() {
       });
       if (response.ok) {
         setCurrentPasswordError(null);
-        setStep(3); 
+        setStep(3);
       } else {
         const data = await response.json();
-        setCurrentPasswordError(data.error || "※ 비밀번호가 일치하지 않습니다.");
+        setCurrentPasswordError(
+          data.error || "※ 비밀번호가 일치하지 않습니다.",
+        );
       }
     } catch (error) {
       Alert.alert("오류", "서버와 통신할 수 없습니다.");
     } finally {
       setIsLoading(false);
     }
-    */
   };
 
-  // 1. 이메일 인증코드 발송 (테스트 모드: 무조건 성공)
   const sendCodeApi = async (isResend = false) => {
-    // 유효성 검사는 유지
     if (!email || !email.endsWith("@gs.anyang.ac.kr")) {
       setEmailError("※ 학교 이메일(@gs.anyang.ac.kr)을 입력해주세요.");
       return false;
@@ -191,18 +178,8 @@ export default function PasswordScreen() {
     setEmailError(null);
     setIsLoading(true);
 
-    // [TEST] 가짜 지연 후 성공 처리
-    console.log("[TEST] 인증코드 발송 시도:", email);
-    return new Promise<boolean>((resolve) => {
-      setTimeout(() => {
-        setIsLoading(false);
-        resolve(true);
-      }, 500);
-    });
-
-    /* [실제 서버 통신 주석 처리]
     try {
-      const response = await fetch(`${API_BASE_URL}/users/password/reset/email/`, {
+      const response = await fetch(`${API_BASE_URL}/users/password/request/`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ email: email }),
@@ -224,7 +201,6 @@ export default function PasswordScreen() {
     } finally {
       setIsLoading(false);
     }
-    */
   };
 
   const handleSendAuthCode = async () => {
@@ -246,7 +222,6 @@ export default function PasswordScreen() {
     }
   };
 
-  // 2. 인증코드 검증 & 3. 비밀번호 변경 핸들러 (테스트 모드)
   const handleNextPress = async () => {
     setIsLoading(true);
 
@@ -256,7 +231,6 @@ export default function PasswordScreen() {
       return;
     }
 
-    // [Step 2] 인증코드 확인 (테스트: 무조건 성공)
     if (step === 2) {
       setAuthCodeError(null);
       if (!authCode) {
@@ -265,21 +239,11 @@ export default function PasswordScreen() {
         return;
       }
 
-      // [TEST]
-      console.log("[TEST] 인증코드 확인:", authCode);
-      setTimeout(() => {
-        setIsLoading(false);
-        setAuthCode("");
-        setStep(3);
-      }, 500);
-      return;
-
-      /* [실제 서버 통신 주석 처리]
       try {
-        const response = await fetch(`${API_BASE_URL}/users/password/reset/verify/`, {
+        const response = await fetch(`${API_BASE_URL}/users/password/verify/`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ email, auth_code: authCode }),
+          body: JSON.stringify({ email: email.trim(), code: authCode.trim() }),
         });
         const data = await response.json();
         if (response.ok) {
@@ -294,22 +258,19 @@ export default function PasswordScreen() {
         setIsLoading(false);
       }
       return;
-      */
     }
 
-    // [Step 3] 새 비밀번호 설정 (테스트: 무조건 성공)
     if (step === 3) {
       setPasswordHelperType("helper");
       setPasswordConfirmError(null);
       let hasError = false;
 
-      // 유효성 검사 (테스트 모드여도 이건 켜두는 게 좋음)
       if (!newPassword || newPassword.length < 4 || newPassword.length > 12) {
         setPasswordHelperType("error");
         hasError = true;
       }
       if (!newPasswordConfirm) {
-        setPasswordConfirmError("※ 새 비밀번호 확인을 입력해주세요.");
+        setPasswordConfirmError("※ 새 비밀번호 재확인을 입력해주세요.");
         hasError = true;
       }
       if (
@@ -326,35 +287,55 @@ export default function PasswordScreen() {
         return;
       }
 
-      // [TEST]
-      console.log("[TEST] 비밀번호 변경 요청:", newPassword);
-      setTimeout(() => {
-        setIsLoading(false);
-        Alert.alert("완료(TEST)", "비밀번호가 성공적으로 변경되었습니다.", [
-          {
-            text: "확인",
-            onPress: () => {
-              if (router.canGoBack()) router.back();
-              else router.replace("/login");
-            },
-          },
-        ]);
-      }, 800);
-      return;
-
-      /* [실제 서버 통신 주석 처리]
       try {
-        const endpoint = mode === 'change' 
-            ? `${API_BASE_URL}/users/password/change/` 
-            : `${API_BASE_URL}/users/password/reset/confirm/`;
-        // ... (payload 구성 및 fetch) ...
+        const endpoint =
+          mode === "change"
+            ? `${API_BASE_URL}/users/password/change/`
+            : `${API_BASE_URL}/users/password/confirm/`;
+        const payload = {
+          email: email.trim(),
+          code: authCode.trim(),
+          new_password: newPassword,
+          new_password_confirm: newPasswordConfirm,
+        };
+
+        setIsLoading(true);
+
+        try {
+          const response = await fetch(endpoint, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(payload),
+          });
+
+          const data = await response.json().catch(() => ({}));
+
+          if (response.ok) {
+            // 2. 성공 처리
+            Alert.alert("성공", "비밀번호가 안전하게 변경되었습니다.", [
+              {
+                text: "확인",
+                onPress: () => router.replace("/login"), // 로그인 화면으로 리다이렉트
+              },
+            ]);
+          } else {
+            // 3. 서버 에러 메시지 처리
+            const errorMsg =
+              data.detail || data.error || "비밀번호 변경에 실패했습니다.";
+            Alert.alert("오류", errorMsg);
+          }
+        } catch (error) {
+          console.error("Password Reset Confirm Error:", error);
+          Alert.alert("오류", "서버와 통신 중 문제가 발생했습니다.");
+        } finally {
+          setIsLoading(false);
+        }
       } catch (error) {
         Alert.alert("오류", "서버와 통신할 수 없습니다.");
       } finally {
         setIsLoading(false);
       }
       return;
-      */
     }
   };
 
@@ -370,7 +351,7 @@ export default function PasswordScreen() {
     rightElement?: React.ReactNode,
     isLastInputOfStep: boolean = false,
     secureTextEntry: boolean = false,
-    onSubmitEditing?: () => void
+    onSubmitEditing?: () => void,
   ) => (
     <View style={[styles.inputWrapper, !editable && styles.disabledInput]}>
       <Text style={styles.inputLabel}>{label}</Text>
@@ -390,8 +371,8 @@ export default function PasswordScreen() {
             onSubmitEditing
               ? onSubmitEditing
               : isLastInputOfStep
-              ? handleNextPress
-              : undefined
+                ? handleNextPress
+                : undefined
           }
           returnKeyType={
             onSubmitEditing ? "next" : isLastInputOfStep ? "done" : "next"
@@ -465,7 +446,7 @@ export default function PasswordScreen() {
                             />
                           </Pressable>,
                           true,
-                          !showCurrentPassword
+                          !showCurrentPassword,
                         )}
                         <InfoText message={currentPasswordError} type="error" />
                       </>
@@ -493,7 +474,7 @@ export default function PasswordScreen() {
                               코드 발송
                             </Text>
                           </TouchableOpacity>,
-                          true
+                          true,
                         )}
                         <InfoText message={emailError} type="error" />
                       </>
@@ -510,7 +491,7 @@ export default function PasswordScreen() {
                           () => {},
                           "",
                           "email-address",
-                          false // editable false
+                          false, // editable false
                         )}
                         <InfoText message={emailError} type="error" />
                         <View style={styles.inputGap} />
@@ -535,7 +516,7 @@ export default function PasswordScreen() {
                           >
                             {formatTime(timer)}
                           </Text>,
-                          true
+                          true,
                         )}
                         <InfoText message={authCodeError} type="error" />
 
@@ -598,7 +579,7 @@ export default function PasswordScreen() {
                           </Pressable>,
                           false,
                           !showNewPassword,
-                          () => newPasswordConfirmRef.current?.focus()
+                          () => newPasswordConfirmRef.current?.focus(),
                         )}
                         <InfoText
                           message="※ 비밀번호는 영문, 숫자를 포함한 4~12자로 입력해 주세요"
@@ -620,7 +601,7 @@ export default function PasswordScreen() {
                           !isLoading,
                           undefined,
                           true,
-                          true
+                          true,
                         )}
                         <InfoText message={passwordConfirmError} type="error" />
                       </>

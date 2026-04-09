@@ -1,5 +1,6 @@
 import random
 import re
+import logging
 from django.contrib.auth import get_user_model
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
@@ -27,6 +28,7 @@ from .serializers import (
 )
 from .throttles import LoginRateThrottle
 
+logger = logging.getLogger(__name__)
 User = get_user_model()
 
 
@@ -243,24 +245,34 @@ class RequestCodeView(APIView):
         if not serializer.is_valid():
             return Response({"detail": "학교 이메일 형식이 아닙니다."}, status=400)
 
-        email = serializer.validated_data["email"]
+        email = serializer.validated_data["email"].strip().lower()
         if not _is_valid_school_email(email):
             return Response(
                 {"detail": f"학교 이메일({SCHOOL_DOMAIN})을 입력해주세요."}, status=400
             )
 
         try:
-            user = User.objects.get(email__iexact=email)
+            user = User.objects.get(email=email)
         except User.DoesNotExist:
-            return Response({"detail": "인증코드를 발송했습니다."}, status=200)
+            return Response({"detail": "가입되지 않은 이메일입니다."}, status=404)
 
         code = _generate_code()
-        PasswordResetCode.objects.create(user=user, code=code)
-
-        send_password_reset_code_email(
-            to_email=email, code=code, expiry_minutes=CODE_EXPIRY_MINUTES
+        PasswordResetCode.objects.update_or_create(
+            user=user,
+            defaults={'code': code, 'created_at': timezone.now(), 'verified': False, 'used': False}
         )
-        return Response({"detail": "인증코드를 발송했습니다."}, status=200)
+
+        try:
+            send_password_reset_code_email(
+                to_email=email, 
+                code=code, 
+                expiry_minutes=CODE_EXPIRY_MINUTES
+            )
+            print(f"✅ [{email}] 비밀번호 재설정 메일 발송 성공: {code}")
+            return Response({"detail": "인증코드를 발송했습니다."}, status=200)
+        except Exception as e:
+            logger.error(f"❌ 이메일 발송 실패: {str(e)}")
+            return Response({"detail": "이메일 발송 중 오류가 발생했습니다. 잠시 후 다시 시도해 주세요."}, status=500)
 
 
 class VerifyCodeView(APIView):
@@ -271,29 +283,36 @@ class VerifyCodeView(APIView):
         if not serializer.is_valid():
             return Response({"detail": "입력값이 올바르지 않습니다."}, status=400)
 
-        email = serializer.validated_data["email"]
-        code = serializer.validated_data["code"]
+        email = serializer.validated_data["email"].strip().lower()
+        code = serializer.validated_data["code"].strip()
 
         try:
             user = User.objects.get(email__iexact=email)
+            # 가장 최근의 사용하지 않은 코드를 가져옴
+            prc = PasswordResetCode.objects.filter(user=user, used=False).order_by("-created_at").first()
+
+            if not prc:
+                print(f"❌ [{email}] 발급된 코드가 존재하지 않음")
+                return Response({"detail": "인증코드가 올바르지 않거나 만료되었습니다."}, status=400)
+
+            # 디버깅 로그 (운영 시 삭제)
+            print(f"📡 DB코드: '{prc.code}' | 입력코드: '{code}'")
+
+            if prc.is_expired(CODE_EXPIRY_MINUTES):
+                print(f"❌ [{email}] 코드 만료됨")
+                return Response({"detail": "만료된 코드입니다."}, status=400)
+
+            if prc.code != code:
+                print(f"❌ [{email}] 코드 불일치")
+                return Response({"detail": "인증코드가 올바르지 않습니다."}, status=400)
+
+            # 모든 검증 통과
+            prc.verified = True
+            prc.save()
+            return Response({"detail": "인증이 완료되었습니다."}, status=200)
+
         except User.DoesNotExist:
-            return Response(
-                {"detail": "인증코드가 올바르지 않거나 만료되었습니다."}, status=400
-            )
-
-        prc = (
-            PasswordResetCode.objects.filter(user=user, used=False)
-            .order_by("-created_at")
-            .first()
-        )
-        if not prc or prc.is_expired(CODE_EXPIRY_MINUTES) or prc.code != str(code):
-            return Response(
-                {"detail": "인증코드가 올바르지 않거나 만료되었습니다."}, status=400
-            )
-
-        prc.verified = True
-        prc.save()
-        return Response({"detail": "인증이 완료되었습니다."}, status=200)
+            return Response({"detail": "사용자를 찾을 수 없습니다."}, status=400)
 
 
 class ResendCodeView(APIView):
@@ -304,7 +323,7 @@ class ResendCodeView(APIView):
         if not serializer.is_valid():
             return Response({"detail": "학교 이메일 형식이 아닙니다."}, status=400)
 
-        email = serializer.validated_data["email"]
+        email = serializer.validated_data["email"].strip().lower()
         if not _is_valid_school_email(email):
             return Response(
                 {"detail": f"학교 이메일({SCHOOL_DOMAIN})을 입력해주세요."}, status=400
@@ -315,22 +334,19 @@ class ResendCodeView(APIView):
         except User.DoesNotExist:
             return Response({"detail": "인증코드를 재발송했습니다."}, status=200)
 
-        last = (
-            PasswordResetCode.objects.filter(user=user).order_by("-created_at").first()
-        )
-        if (
-            last
-            and (timezone.now() - last.created_at).total_seconds()
-            < RESEND_COOLDOWN_SECONDS
-        ):
+        last = PasswordResetCode.objects.filter(user=user).order_by("-created_at").first()
+        if last and (timezone.now() - last.created_at).total_seconds() < RESEND_COOLDOWN_SECONDS:
             return Response({"detail": "잠시 후 다시 시도해주세요."}, status=400)
 
         code = _generate_code()
-        PasswordResetCode.objects.create(user=user, code=code)
-
-        send_password_reset_code_email(
-            to_email=email, code=code, expiry_minutes=CODE_EXPIRY_MINUTES, resend=True
+        
+        PasswordResetCode.objects.update_or_create(
+            user=user,
+            defaults={'code': code, 'created_at': timezone.now(), 'verified': False, 'used': False}
         )
+
+        send_password_reset_code_email(to_email=email, code=code, expiry_minutes=CODE_EXPIRY_MINUTES, resend=True)
+        print(f"🔄 [{email}] 코드 재발송 성공: {code}")
         return Response({"detail": "인증코드를 재발송했습니다."}, status=200)
 
 

@@ -7,16 +7,10 @@ import React, {
   useMemo,
   useCallback,
 } from "react";
+import { Platform } from "react-native";
 import * as SecureStore from "expo-secure-store";
 import Constants from "expo-constants";
 
-/*
-const API_BASE_URL = Constants.expoConfig?.extra?.apiBaseUrl as string;
-
-if (!API_BASE_URL) {
-  throw new Error("apiBaseUrl is not set in app.json");
-}
-*/
 const API_BASE_URL =
   Constants.expoConfig?.extra?.apiBaseUrl || "http://localhost:8000/api";
 
@@ -29,7 +23,7 @@ const JWT_STORE_CHUNK = (i: number) => `sessionJwt_v1_${i}`;
 async function secureStoreJwt(value: string): Promise<void> {
   await SecureStore.deleteItemAsync(JWT_STORE_LEGACY).catch(() => {});
   const prevMeta = await SecureStore.getItemAsync(JWT_STORE_META).catch(
-    () => null
+    () => null,
   );
   if (prevMeta) {
     const prevN = parseInt(prevMeta, 10);
@@ -75,7 +69,7 @@ async function secureLoadJwt(): Promise<string | null> {
     return parts.join("");
   }
   const legacy = await SecureStore.getItemAsync(JWT_STORE_LEGACY).catch(
-    () => null
+    () => null,
   );
   return legacy;
 }
@@ -94,18 +88,39 @@ async function secureDeleteJwt(): Promise<void> {
   }
 }
 
-function parseLoginError(data: unknown): string {
-  if (!data || typeof data !== "object") {
-    return "로그인 정보가 올바르지 않습니다.";
+function parseLoginError(data: unknown, status?: number): string {
+  // 1. 인증 실패 (가장 흔한 케이스)
+  if (status === 401) {
+    return "이메일 또는 비밀번호가 일치하지 않습니다.";
   }
-  const d = data as Record<string, unknown>;
+
+  // 2. 서버 내부 오류
+  if (status && status >= 500) {
+    return "서버 오류가 발생했습니다. 잠시 후 다시 시도해주세요.";
+  }
+
+  if (!data || typeof data !== "object") {
+    return "로그인 정보를 확인해주세요.";
+  }
+
+  const d = data as Record<string, any>;
+
+  // 3. Django/DRF에서 흔히 사용하는 에러 키값들 파싱
   if (typeof d.detail === "string") return d.detail;
   if (typeof d.error === "string") return d.error;
-  const nonField = d.non_field_errors;
-  if (Array.isArray(nonField) && typeof nonField[0] === "string") {
-    return nonField[0];
+
+  // non_field_errors (로그인 실패 시 전체 에러)
+  if (Array.isArray(d.non_field_errors) && d.non_field_errors[0]) {
+    return d.non_field_errors[0];
   }
-  return "로그인 정보가 올바르지 않습니다.";
+
+  // 필드별 에러 (email, password 등)가 있다면 첫 번째 에러 메시지 반환
+  const fieldErrors = Object.values(d);
+  if (fieldErrors.length > 0 && Array.isArray(fieldErrors[0])) {
+    return fieldErrors[0][0];
+  }
+
+  return "로그인 중 알 수 없는 오류가 발생했습니다.";
 }
 
 export interface LoginResult {
@@ -122,7 +137,7 @@ interface AuthContextType {
   login: (
     email: string,
     password: string,
-    autoLogin: boolean
+    autoLogin: boolean,
   ) => Promise<LoginResult>;
   logout: () => Promise<void>;
 }
@@ -162,7 +177,7 @@ export function AuthProvider({ children }: PropsWithChildren) {
     async (
       email: string,
       password: string,
-      autoLogin: boolean
+      autoLogin: boolean,
     ): Promise<LoginResult> => {
       setIsProcessing(true);
       try {
@@ -172,15 +187,11 @@ export function AuthProvider({ children }: PropsWithChildren) {
           body: JSON.stringify({ email: email.trim(), password }),
         });
 
-        let data: Record<string, unknown> = {};
-        try {
-          data = (await response.json()) as Record<string, unknown>;
-        } catch {
-          data = {};
-        }
+        const data = await response.json().catch(() => ({}));
 
         if (!response.ok) {
-          throw new Error(parseLoginError(data));
+          // 에러 발생 시 상태 코드(response.status)를 함께 전달
+          throw new Error(parseLoginError(data, response.status));
         }
 
         const sessionToken =
@@ -218,7 +229,7 @@ export function AuthProvider({ children }: PropsWithChildren) {
         setIsProcessing(false);
       }
     },
-    []
+    [],
   );
 
   const logout = useCallback(async () => {
@@ -241,7 +252,7 @@ export function AuthProvider({ children }: PropsWithChildren) {
       login,
       logout,
     }),
-    [token, isLoading, isProcessing, login, logout]
+    [token, isLoading, isProcessing, login, logout],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

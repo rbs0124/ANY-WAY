@@ -42,16 +42,25 @@ const InitialLayout = () => {
   useEffect(() => {
     if (isLoading) return;
 
-    /* 백엔드 연동 전까지 이 가드 로직을 주석 처리합니다.
+    // 현재 경로가 로그인/회원가입/인덱스 등 인증이 필요 없는 페이지인지 확인
+    const inAuthGroup =
+      segments[0] === "login" ||
+      segments[0] === "register" ||
+      segments[0] === "agreement";
     const inTabsGroup = segments[0] === "(tabs)";
 
-    if (token && !inTabsGroup) {
-      router.replace("/(tabs)");
-    } else if (!token && inTabsGroup) {
-      router.replace("/login");
+    if (token) {
+      // 토큰이 있는데 로그인 관련 페이지에 있다면 메인으로 이동
+      if (inAuthGroup || segments[0] === undefined) {
+        router.replace("/(tabs)");
+      }
+    } else {
+      // 토큰이 없는데 메인 탭 그룹에 들어가려고 하면 로그인으로 이동
+      if (inTabsGroup) {
+        router.replace("/login");
+      }
     }
-    */
-  }, [token, isLoading, segments, router]);
+  }, [token, isLoading, segments]);
 
   if (isLoading) {
     return (

@@ -187,7 +187,7 @@ export default function RegisterScreen() {
               email: email.trim(),
               code: authCode.trim(),
             }),
-          }
+          },
         );
         const data = await response.json();
         if (response.ok) {
@@ -195,7 +195,7 @@ export default function RegisterScreen() {
           setStep(3);
         } else {
           setAuthCodeError(
-            data.error || data.detail || "※ 인증코드가 올바르지 않습니다."
+            data.error || data.detail || "※ 인증코드가 올바르지 않습니다.",
           );
         }
       } catch (error) {
@@ -281,7 +281,7 @@ export default function RegisterScreen() {
     rightElement?: React.ReactNode,
     isLastInputOfStep: boolean = false,
     secureTextEntry: boolean = false,
-    onSubmitEditing?: () => void
+    onSubmitEditing?: () => void,
   ) => (
     <View style={[styles.inputWrapper, !editable && styles.disabledInput]}>
       <Text style={styles.inputLabel}>{label}</Text>
@@ -342,7 +342,7 @@ export default function RegisterScreen() {
                         >
                           <Text style={styles.inlineButtonText}>코드 발송</Text>
                         </TouchableOpacity>,
-                        true
+                        true,
                       )}
                       <InfoText message={emailError} type="error" />
                     </>
@@ -356,7 +356,7 @@ export default function RegisterScreen() {
                         () => {},
                         "",
                         "email-address",
-                        false
+                        false,
                       )}
                       <View style={styles.inputGap} />
                       {renderInput(
@@ -375,7 +375,7 @@ export default function RegisterScreen() {
                         >
                           {formatTime(timer)}
                         </Text>,
-                        true
+                        true,
                       )}
                       <InfoText message={authCodeError} type="error" />
                       <View style={styles.linkContainer}>
@@ -414,7 +414,7 @@ export default function RegisterScreen() {
                         undefined,
                         false,
                         false,
-                        () => passwordRef.current?.focus()
+                        () => passwordRef.current?.focus(),
                       )}
                       <InfoText message={studentIdError} type="error" />
                       <View style={styles.inputGap} />
@@ -441,7 +441,7 @@ export default function RegisterScreen() {
                         </Pressable>,
                         false,
                         !showPassword,
-                        () => passwordConfirmRef.current?.focus()
+                        () => passwordConfirmRef.current?.focus(),
                       )}
                       <InfoText
                         message="※ 영문, 숫자를 포함한 4~12자로 입력해 주세요"
@@ -459,7 +459,7 @@ export default function RegisterScreen() {
                         !isLoading,
                         undefined,
                         true,
-                        true
+                        true,
                       )}
                       <InfoText message={passwordConfirmError} type="error" />
                     </>
@@ -524,7 +524,7 @@ const styles = StyleSheet.create({
     color: "#969696",
     fontSize: 12,
   },
-  textInput: { flex: 1, fontSize: 16, color: "#090A0A", height: 24 },
+  textInput: { flex: 1, fontSize: 16, color: "#090A0A", height: 55 },
   inputGap: { height: 12 },
   inlineButton: {
     backgroundColor: "#2A3F96",

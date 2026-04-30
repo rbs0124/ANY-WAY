@@ -12,7 +12,7 @@ import * as SecureStore from "expo-secure-store";
 import Constants from "expo-constants";
 
 const API_BASE_URL =
-  Constants.expoConfig?.extra?.apiBaseUrl || "http://localhost:8000/api";
+  Constants.expoConfig?.extra?.apiBaseUrl || "http://127.0.0.1:8000/api";
 
 /** Android/iOS SecureStore 값 크기 제한(약 2048바이트) 대비 — JWT는 ASCII라 문자 수 ≈ 바이트 */
 const JWT_CHUNK_MAX = 1800;

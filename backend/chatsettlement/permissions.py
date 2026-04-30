@@ -20,4 +20,4 @@ class IsChatRoomParticipant(BasePermission):
         if not user.is_authenticated:
             return False
         # 참여자 목록에 사용자가 포함되어 있는지 여부를 반환하는 불리언입니다.
-        return chat_room.participants.filter(user=user).exists()
+        return chat_room.participants.filter(user=user, left_at__isnull=True).exists()

@@ -4,6 +4,8 @@ from .models import Post, Participant, Settlement, SettlementParticipant
 
 # 예외 처리용: 부적절한 단어 리스트
 BAD_WORDS = ['바보', '멍청이', 'X발', '개X끼'] 
+ALLOWED_DEPARTURE = "안양역"
+ALLOWED_DESTINATIONS = {"운동장", "수리관"}
 
 # --- 1. [참여/정산용] 보조 Serializer ---
 
@@ -109,6 +111,16 @@ class PostCreateSerializer(serializers.ModelSerializer):
     def validate_boarding_time(self, value):
         if value < timezone.now():
             raise serializers.ValidationError("유효한 시간을 설정해주세요.")
+        return value
+
+    def validate_departure(self, value):
+        if value.strip() != ALLOWED_DEPARTURE:
+            raise serializers.ValidationError("출발지는 안양역만 선택할 수 있습니다.")
+        return value
+
+    def validate_destination(self, value):
+        if value.strip() not in ALLOWED_DESTINATIONS:
+            raise serializers.ValidationError("도착지는 운동장 또는 수리관만 선택할 수 있습니다.")
         return value
 
 # --- 4. [정산 내역 조회용] ---

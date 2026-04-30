@@ -151,7 +151,7 @@ export default function ChatScreen() {
     const { width, height } = useWindowDimensions();
     
     // API & Socket 설정
-    const API_URL = Constants.expoConfig?.extra?.apiBaseUrl || ""; 
+    const API_URL = Constants.expoConfig?.extra?.apiBaseUrl || "http://127.0.0.1:8000/api"; 
     const SOCKET_URL = API_URL.replace('/api', '');
     const roomId = params.id || params.roomId;
 
@@ -342,17 +342,6 @@ export default function ChatScreen() {
         return () => clearTimeout(timer);
     }, []);
 
-
-    // 화면 진입 시 초기 안내 팝업 자동 호출
-    useEffect(() => {
-        const timer = setTimeout(() => {
-            showCustomAlert(
-                "채팅방 이용 안내",
-                `출발시간이 지난 이후로는 결제 확인까지\n채팅방에서 퇴장하실 수 없습니다.\n출발시간까지 도착하지 못하실 경우,\n미리 말씀하시고 채팅방에서 퇴장해주세요.`
-            );
-        }, 300);
-        return () => clearTimeout(timer);
-    }, []);
 
     // 1. 사이드 메뉴 애니메이션
     useEffect(() => {
@@ -729,16 +718,6 @@ export default function ChatScreen() {
     // ====================================================
     // 5. Return JSX (UI Structure)
     // ====================================================
-    // JSX 리턴 직전에 로딩 화면 처리
-    if (isLoading) {
-        return (
-            <View style={[styles.container, { justifyContent: 'center', alignItems: 'center' }]}>
-                <ActivityIndicator size="large" color="#2A3F96" />
-                <Text style={{ marginTop: 10, color: '#888' }}>채팅방 정보를 불러오는 중...</Text>
-            </View>
-        );
-    }
-
     // [반응형 스타일 계산]
     const commonHorizontalPadding = width * 0.04; // 숫자가 커질수록 안쪽으로 모임
     const inputHeight = Math.max(48, height * 0.055);

@@ -6,7 +6,7 @@ from django.db import transaction
 from django.contrib.auth import get_user_model
 
 # [모델 & 시리얼라이저 가져오기]
-from .models import Post, Participant, Settlement, SettlementParticipant, ChatRoom
+from .models import Post, Participant, Settlement, SettlementParticipant
 from .serializers import (
     PostSerializer, 
     PostCreateSerializer,
@@ -23,6 +23,7 @@ from users.models import UserNotificationSettings
 
 User = get_user_model()
 
+from chatsettlement.models import ChatRoom, ChatParticipant, ParticipantRole
 
 # =========================================================
 # 1. 공고 CRUD (기반: feature/post)
@@ -67,14 +68,25 @@ class PostCreateView(generics.CreateAPIView):
     def perform_create(self, serializer):
         user = self.request.user
         
-        # [추가] 채팅방도 같이 생성해서 연결
-        # (채팅방이 없으면 나중에 알림 보낼 때 에러 나서)
-        chatroom = ChatRoom.objects.create(name=f"{serializer.validated_data.get('title')}의 채팅방")
+        post = serializer.save(author=user)
+
+        chatroom = ChatRoom.objects.create(
+            ride_post_id=post.id,
+            created_by=user,
+            departure_time=post.boarding_time
+        )
         
-        post = serializer.save(author=user, chatroom=chatroom)
-        
-        # [추가] 작성자는 자동으로 '참여자'에 포함
         Participant.objects.create(post=post, user=user)
+
+        nickname = getattr(user, 'nickname', '') or getattr(user, 'email', '') or '방장'
+        ChatParticipant.objects.create(
+            chat_room=chatroom,
+            user=user,
+            nickname=nickname,
+            role=ParticipantRole.OWNER
+        )
+
+        return post, chatroom
 
     def create(self, request, *args, **kwargs):
         serializer = self.get_serializer(data=request.data)
@@ -86,9 +98,14 @@ class PostCreateView(generics.CreateAPIView):
             if existing_open_post:
                 raise serializers.ValidationError({"non_field_errors": "이미 모집 중인 공고가 있습니다."})
 
-            self.perform_create(serializer)
+            post, chatroom =self.perform_create(serializer)
+
+            res_data = dict(serializer.data)
+            res_data['id'] = post.id
+            res_data['chatroom_id'] = chatroom.id
+
             return Response(
-                {"message": "공고가 등록되었습니다.", "data": serializer.data}, 
+                {"message": "공고가 등록되었습니다.", "data": res_data}, 
                 status=status.HTTP_201_CREATED
             )
         except Exception as e:
@@ -148,6 +165,18 @@ class PostJoinView(generics.CreateAPIView):
 
         # 3. 참여 처리
         Participant.objects.create(post=post, user=user)
+
+        # 채팅방 참여(MEMBER) 자동 등록 로직 병합
+        if post.chatroom:
+            nickname = getattr(user, 'nickname', '') or getattr(user, 'email', '') or '사용자'
+            ChatParticipant.objects.get_or_create(
+                chat_room=post.chatroom,
+                user=user,
+                defaults={
+                    'nickname': nickname,
+                    'role': ParticipantRole.MEMBER
+                }
+            )
         
         # 4. 현재 인원 업데이트 (DB 필드도 갱신)
         post.current_members = post.participants.count()
@@ -190,6 +219,20 @@ class PostLeaveView(generics.CreateAPIView):
 
         # 1. 삭제 (이탈)
         participant.delete()
+
+        # 채팅방에서도 이탈 로직 병합
+        if post.chatroom:
+            try:
+                chat_participant = ChatParticipant.objects.get(
+                    chat_room=post.chatroom,
+                    user=user,
+                    left_at__isnull=True
+                )
+                # 정산 중 나갈 수 없는 로직은 프론트엔드에서 1차 차단하거나 여기서 예외 처리
+                chat_participant.left_at = timezone.now()
+                chat_participant.save(update_fields=['left_at'])
+            except ChatParticipant.DoesNotExist:
+                pass
 
         # 2. 인원 업데이트
         post.current_members = post.participants.count()

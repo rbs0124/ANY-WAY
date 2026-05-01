@@ -1,6 +1,7 @@
 from rest_framework import serializers
 from django.utils import timezone
 from .models import Post, Participant, Settlement, SettlementParticipant
+from chatsettlement.models import ChatRoom
 
 # 예외 처리용: 부적절한 단어 리스트
 BAD_WORDS = ['바보', '멍청이', 'X발', '개X끼'] 
@@ -43,6 +44,7 @@ class PostSerializer(serializers.ModelSerializer):
     participants = ParticipantSerializer(many=True, read_only=True)
     is_joined = serializers.SerializerMethodField()
     settlement = SettlementSerializer(read_only=True)
+    chatroom_id = serializers.SerializerMethodField()
 
     class Meta:
         model = Post
@@ -61,10 +63,11 @@ class PostSerializer(serializers.ModelSerializer):
             'participants',
             'is_joined',
             'settlement',
+            'chatroom_id',
         )
         read_only_fields = (
             'id', 'author_username', 'current_members', 'status', 
-            'created_at', 'formatted_boarding_time', 'participants', 'is_joined', 'settlement'
+            'created_at', 'formatted_boarding_time', 'participants', 'is_joined', 'settlement', 'chatroom_id',
         )
 
     def get_is_joined(self, obj):
@@ -91,6 +94,10 @@ class PostSerializer(serializers.ModelSerializer):
         if self.instance and self.instance.departure != value:
             raise serializers.ValidationError("출발지는 수정할 수 없습니다.")
         return value
+    
+    def get_chatroom_id(self, obj):
+        chatroom = ChatRoom.objects.filter(ride_post_id=obj.id).first()
+        return chatroom.id if chatroom else None
 
 # --- 3. [등록/수정용] 간소화된 Serializer ---
 class PostCreateSerializer(serializers.ModelSerializer):

@@ -18,10 +18,15 @@ import {
   DeviceEventEmitter,
   Dimensions,
   PixelRatio,
+  Alert,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
+import { useAuth } from "../../context/AuthContext";
+import Constants from "expo-constants";
+
+const API_BASE_URL = Constants.expoConfig?.extra?.apiBaseUrl;
 
 const { width: SCREEN_WIDTH } = Dimensions.get("window");
 const SCALE_BASE_WIDTH = 375; // 디자인 기준 너비 (iPhone X/11 Pro 등)
@@ -43,143 +48,158 @@ const card_total_width = card_width + card_margin;
 const trackWidth = normalize(144);
 const dotSize = normalize(8);
 
-interface PartyItem {
-  id: string;
-  time: string;
-  currentParticipants: number;
-  maxParticipants: number;
-  author: string;
-  timestamp: string;
-  isUrgent?: boolean;
-  isMyPost?: boolean;
-}
-
-const MOCK_DATA: PartyItem[] = [
-  {
-    id: "1",
-    time: "10:35",
-    currentParticipants: 1,
-    maxParticipants: 4,
-    author: "2025학번",
-    timestamp: "7분전",
-    isUrgent: false,
-    isMyPost: true,
-  },
-  {
-    id: "2",
-    time: "10:35",
-    currentParticipants: 1,
-    maxParticipants: 3,
-    author: "2025학번",
-    timestamp: "7분전",
-    isUrgent: false,
-    isMyPost: false,
-  },
-  {
-    id: "3",
-    time: "10:35",
-    currentParticipants: 1,
-    maxParticipants: 3,
-    author: "2025학번",
-    timestamp: "7분전",
-    isUrgent: false,
-    isMyPost: false,
-  },
-  {
-    id: "4",
-    time: "10:35",
-    currentParticipants: 1,
-    maxParticipants: 3,
-    author: "2025학번",
-    timestamp: "7분전",
-    isUrgent: false,
-    isMyPost: false,
-  },
-];
-
 // --- 공통 컴포넌트 ---
 
 // 1. 메인 화면용 가로 카드
-const PartyCard = ({ onPress }: { onPress: () => void }) => (
-  <Pressable style={styles.card} onPress={onPress}>
-    <View style={styles.cardHeader}>
-      <Image
-        style={styles.cardIconSmall}
-        source={require("../../assets/images/icon_time.png")}
-        contentFit="contain"
-        cachePolicy="disk"
-      />
-      <Text style={styles.cardHeaderText}> 시간 : 10시35분</Text>
-    </View>
-    <View style={styles.cardHeader}>
-      <Image
-        style={styles.smallIcon}
-        source={require("../../assets/images/icon_person.png")}
-        contentFit="contain"
-        cachePolicy="disk"
-      />
-      <Text style={styles.cardSubHeaderText}> 모집 : 1 / 3</Text>
-    </View>
-    <Text style={styles.cardAuthor}>@ 홍길동</Text>
-    <Text style={styles.cardDescription} numberOfLines={2}>
-      운동장 빠르게 가실분!! 아무나 두분 구해요@@@
-    </Text>
-    <Text style={styles.cardTimestamp}>15분 전</Text>
-  </Pressable>
-);
+const PartyCard = ({ post, onPress }: { post?: any; onPress: () => void }) => {
+  // API 데이터가 있으면 사용, 없으면 기본값
+  const displayTime =
+    post?.formatted_boarding_time ||
+    post?.boarding_time?.slice(11, 16) ||
+    "10:35";
+  const currentParticipants =
+    post?.current_members || post?.participants?.length || 1;
+  const maxParticipants = post?.max_members || 3;
+  const author = post?.author_username || "사용자";
+  const title = post?.title || "공고";
+
+  return (
+    <Pressable style={styles.card} onPress={onPress}>
+      <View style={styles.cardHeader}>
+        <Image
+          style={styles.cardIconSmall}
+          source={require("../../assets/images/icon_time.png")}
+          contentFit="contain"
+          cachePolicy="disk"
+        />
+        <Text style={styles.cardHeaderText}> 시간 : {displayTime}</Text>
+      </View>
+      <View style={styles.cardHeader}>
+        <Image
+          style={styles.smallIcon}
+          source={require("../../assets/images/icon_person.png")}
+          contentFit="contain"
+          cachePolicy="disk"
+        />
+        <Text style={styles.cardSubHeaderText}>
+          {" "}
+          모집 : {currentParticipants} / {maxParticipants}
+        </Text>
+      </View>
+      <Text style={styles.cardAuthor}>@ {author}</Text>
+      <Text style={styles.cardDescription} numberOfLines={2}>
+        {title}
+      </Text>
+      <Text style={styles.cardTimestamp}>
+        {post?.created_at
+          ? new Date(post.created_at).toLocaleTimeString("ko-KR", {
+              hour: "2-digit",
+              minute: "2-digit",
+            }) + " 전"
+          : "방금 전"}
+      </Text>
+    </Pressable>
+  );
+};
 
 // 2. 상세 리스트용 세로 카드
 const PartyDetailCard = ({
   item,
   onPress,
 }: {
-  item: PartyItem;
-  onPress: (item: PartyItem) => void;
-}) => (
-  <View style={styles.cardWrapper}>
-    <Pressable
-      style={[
-        styles.detailCard,
-        item.isUrgent && styles.urgentCard,
-        item.isMyPost && styles.myPostCard,
-      ]}
-      onPress={() => onPress(item)}
-    >
-      <View style={styles.timeContainer}>
-        <Text style={styles.timeText}>{item.time}</Text>
-      </View>
-      <View style={styles.infoContainer}>
-        <View style={styles.recruitmentRow}>
-          <Image
-            source={require("../../assets/images/icon_person.png")}
-            style={styles.smallIcon}
-            cachePolicy="disk"
-          />
-          <Text style={styles.label}>모집 : </Text>
-          <Text style={styles.countText}>
-            {item.currentParticipants}/{item.maxParticipants}
-          </Text>
+  item: any;
+  onPress: (item: any) => void;
+}) => {
+  // API 데이터 매핑
+  const time =
+    item.time ||
+    item.formatted_boarding_time ||
+    item.boarding_time?.slice(11, 16) ||
+    "--:--";
+  const currentParticipants =
+    item.currentParticipants ||
+    item.current_members ||
+    item.participants?.length ||
+    1;
+  const maxParticipants = item.maxParticipants || item.max_members || 3;
+  const author = item.author || item.author_username || "사용자";
+  const timestamp =
+    item.timestamp ||
+    (item.created_at
+      ? new Date(item.created_at).toLocaleTimeString("ko-KR", {
+          hour: "2-digit",
+          minute: "2-digit",
+        }) + " 전"
+      : "방금 전");
+  const isUrgent = item.isUrgent || false;
+  const isMyPost = item.isMyPost || item.post?.is_joined || false;
+
+  return (
+    <View style={styles.cardWrapper}>
+      <Pressable
+        style={[
+          styles.detailCard,
+          isUrgent && styles.urgentCard,
+          isMyPost && styles.myPostCard,
+        ]}
+        onPress={() => onPress(item)}
+      >
+        <View style={styles.timeContainer}>
+          <Text style={styles.timeText}>{time}</Text>
         </View>
-        <Text style={styles.authorText}>@{item.author}</Text>
-      </View>
-      <View style={styles.timestampContainer}>
-        <Text style={styles.detailTimestampText}>{item.timestamp}</Text>
-      </View>
-      {item.isUrgent && !item.isMyPost && (
-        <View style={styles.urgentBadge}>
-          <View style={styles.redTriangle} />
+        <View style={styles.infoContainer}>
+          <View style={styles.recruitmentRow}>
+            <Image
+              source={require("../../assets/images/icon_person.png")}
+              style={styles.smallIcon}
+              cachePolicy="disk"
+            />
+            <Text style={styles.label}>모집 : </Text>
+            <Text style={styles.countText}>
+              {currentParticipants}/{maxParticipants}
+            </Text>
+          </View>
+          <Text style={styles.authorText}>@{author}</Text>
         </View>
+        <View style={styles.timestampContainer}>
+          <Text style={styles.detailTimestampText}>{timestamp}</Text>
+        </View>
+        {isUrgent && !isMyPost && (
+          <View style={styles.urgentBadge}>
+            <View style={styles.redTriangle} />
+          </View>
+        )}
+      </Pressable>
+      {isMyPost && (
+        <Image
+          source={require("../../assets/images/my_post_badge.png")}
+          style={styles.myPostBadge}
+          contentFit="contain"
+        />
       )}
-    </Pressable>
-    {item.isMyPost && (
-      <Image
-        source={require("../../assets/images/my_post_badge.png")}
-        style={styles.myPostBadge}
-        contentFit="contain"
+    </View>
+  );
+};
+
+// 2.5 메인 화면용 빈 상태(Empty) 카드
+const EmptyPartyCard = ({ onPress }: { onPress: () => void }) => {
+  return (
+    <Pressable style={[styles.card, styles.emptyCard]} onPress={onPress}>
+      <Ionicons
+        name="chatbubbles-outline"
+        size={normalize(30)}
+        color="rgba(0,0,0,0.3)"
+        style={{ marginBottom: normalize(8) }}
       />
-    )}
-  </View>
-);
+      <Text style={styles.emptyCardText}>모집 중인</Text>
+      <Text style={styles.emptyCardText}>파티가 없어요</Text>
+      <View style={{ marginTop: normalize(8), alignItems: "center" }}>
+        <Text style={styles.emptyCardSubText}>+ 버튼을 눌러 첫 파티를</Text>
+        <Text style={styles.emptyCardSubText}>만들어보세요!</Text>
+      </View>
+    </Pressable>
+  );
+};
 
 // 3. 메인 화면의 섹션 (가로 스크롤 + 페이지네이션)
 const PartySection = ({
@@ -188,7 +208,17 @@ const PartySection = ({
   destinationColor,
   onMorePress,
   onCardPress,
-}: any) => {
+  onPressEmpty,
+  posts = [],
+}: {
+  title: string;
+  destination: string;
+  destinationColor: string;
+  onMorePress: (title: string, destination: string, color: string) => void;
+  onCardPress: (item: any) => void;
+  onPressEmpty: () => void;
+  posts?: any[];
+}) => {
   const scrollX = useRef(new Animated.Value(0)).current;
   const scrollViewRef = useRef<ScrollView>(null);
   const paginationRef = useRef<View>(null);
@@ -276,19 +306,28 @@ const PartySection = ({
         scrollEventThrottle={16}
         contentContainerStyle={{ paddingLeft: normalize(12) }}
       >
-        {[1, 2, 3, 4, 5].map((i) => (
-          <PartyCard
-            key={i}
-            onPress={() =>
-              onCardPress({
-                id: `h-${i}`,
-                time: "10:35",
-                author: "홍길동",
-                destination: destination,
-              })
-            }
-          />
-        ))}
+        {posts.length > 0 ? (
+          posts.map((post) => (
+            <PartyCard
+              key={post.id}
+              post={post}
+              onPress={() =>
+                onCardPress({
+                  id: post.id,
+                  time:
+                    post.formatted_boarding_time ||
+                    post.boarding_time?.slice(11, 16),
+                  author: post.author_username,
+                  destination: destination,
+                  post: post,
+                })
+              }
+            />
+          ))
+        ) : (
+          // 데이터가 없으면 빈 상태 카드 표시
+          <EmptyPartyCard onPress={onPressEmpty} />
+        )}
       </ScrollView>
       <View
         ref={paginationRef}
@@ -318,6 +357,7 @@ const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
 export default function TabIndexScreen() {
   const router = useRouter();
   const { height: windowHeight, width: windowWidth } = useWindowDimensions();
+  const { token } = useAuth();
   const dynamicCharacterHeight = windowHeight * 0.26;
   const [viewMode, setViewMode] = useState<"home" | "list">("home");
   const [selection, setSelection] = useState({
@@ -339,9 +379,49 @@ export default function TabIndexScreen() {
   const [hour, setHour] = useState(getCurrentHour());
   const [minute, setMinute] = useState(getCurrentMinute());
   const [recruitCount, setRecruitCount] = useState(4);
+  const [description, setDescription] = useState("");
+
+  // API에서 가져온 공고 데이터
+  const [posts, setPosts] = useState<any[]>([]);
+  const [isLoadingPosts, setIsLoadingPosts] = useState(false);
 
   const animationValue = useRef(new Animated.Value(0)).current;
   const fabOpacity = useRef(new Animated.Value(1)).current;
+
+  // 공고 목록 조회
+  const fetchPosts = async () => {
+    if (!token) return;
+
+    setIsLoadingPosts(true);
+    try {
+      const response = await fetch(`${API_BASE_URL}/posts/`, {
+        method: "GET",
+        headers: {
+          Authorization: `Bearer ${token}`,
+        },
+      });
+
+      const data = await response.json().catch(() => ({}));
+
+      if (response.ok && data.results) {
+        setPosts(data.results);
+      } else if (data.message) {
+        // 공고가 없는 경우
+        setPosts([]);
+      }
+    } catch (error) {
+      console.error("Failed to fetch posts:", error);
+    } finally {
+      setIsLoadingPosts(false);
+    }
+  };
+
+  // 컴포넌트 마운트 시 공고 목록 조회
+  useEffect(() => {
+    if (token) {
+      fetchPosts();
+    }
+  }, [token]);
 
   const changeViewMode = (mode: "home" | "list") => {
     Animated.timing(fabOpacity, {
@@ -390,6 +470,7 @@ export default function TabIndexScreen() {
       useNativeDriver: true,
     }).start(() => {
       setModalVisible(false);
+      setDescription("");
     });
   };
 
@@ -422,6 +503,7 @@ export default function TabIndexScreen() {
 
     setHour(h);
     setMinute(m);
+    setDescription("");
     setModalVisible(true);
   };
 
@@ -462,21 +544,36 @@ export default function TabIndexScreen() {
     });
   };
 
-  const confirmJoin = () => {
+  const confirmJoin = async () => {
     console.log("=== 파티 참여: ", selectedParty);
-    closeJoinModalAnimated();
-    router.push({
-      pathname: "/chat",
-      params: {
-        roomId: selectedParty.id,
-        title: selectedParty.destination || "채팅방",
-        time: selectedParty.time,
-        departure_time: selectedParty.time,
-        maxParticipants: selectedParty.maxParticipants,
-        isMyPost: String(selectedParty.isMyPost),
-        hostId: selectedParty.author,
-      },
-    });
+
+    try {
+      await fetch(`${API_BASE_URL}/api/posts/${selectedParty.id}/join/`, {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${token}`, // 토큰 필수
+        },
+      });
+
+      // 참여 성공 시 모달 닫고 채팅방으로 이동
+      closeJoinModalAnimated();
+      router.push({
+        pathname: "/chat",
+        params: {
+          postId: selectedParty.id || selectedParty.post?.id,
+          roomId: selectedParty.chatroom_id || selectedParty.post?.chatroom_id,
+          title: selectedParty.destination || "채팅방",
+          time: selectedParty.time,
+          departure_time: selectedParty.time,
+          maxParticipants: selectedParty.maxParticipants,
+          isMyPost: String(selectedParty.isMyPost),
+          hostId: selectedParty.author,
+        },
+      });
+    } catch (error) {
+      console.error("참여 실패:", error);
+      Alert.alert("참여 실패", "방이 꽉 찼거나 이미 참여한 공고입니다.");
+    }
   };
 
   useEffect(() => {
@@ -523,28 +620,87 @@ export default function TabIndexScreen() {
     return () => subscription.remove();
   }, [viewMode]);
 
-  const submitPost = () => {
+  const submitPost = async () => {
+    if (!token) {
+      Alert.alert("로그인 필요", "공고를 작성하려면 로그인이 필요합니다.");
+      return;
+    }
+
+    // 목적지에서 출발지와 목적지 분리
+    const [departure, dest] = destination.split(" → ");
     const formattedTime = `${hour}:${minute}`;
+
+    // 현재 시간 기준으로 full datetime 생성
+    const now = new Date();
+    const boardingDateTime = new Date(
+      now.getFullYear(),
+      now.getMonth(),
+      now.getDate(),
+      parseInt(hour),
+      parseInt(minute),
+      0,
+      0,
+    );
+
+    // 지난 시간이면 다음 날로 설정
+    if (boardingDateTime <= now) {
+      boardingDateTime.setDate(boardingDateTime.getDate() + 1);
+    }
+
     const payload = {
-      destination: destination,
-      departure_time: formattedTime,
-      max_participants: recruitCount,
+      title: description.trim() ? description : dest,
+      departure: departure,
+      destination: dest,
+      boarding_time: boardingDateTime.toISOString(),
+      max_members: recruitCount,
     };
 
     console.log("=== API 전송 데이터 ===", payload);
-    closeModalAnimated();
-    router.push({
-      pathname: "/chat",
-      params: {
-        roomId: `new_${Date.now()}`,
-        title: destination,
-        time: formattedTime,
-        departure_time: formattedTime,
-        maxParticipants: recruitCount,
-        isMyPost: "true",
-        hostId: "ME",
-      },
-    });
+
+    try {
+      const response = await fetch(`${API_BASE_URL}/posts/create/`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify(payload),
+      });
+
+      const data = await response.json().catch(() => ({}));
+
+      if (!response.ok) {
+        const errorMessage =
+          data.message ||
+          data.non_field_errors?.[0] ||
+          "공고 등록에 실패했습니다.";
+        Alert.alert("오류", errorMessage);
+        return;
+      }
+
+      console.log("=== API 응답 ===", data);
+
+      // 성공 시 목록 새로고침 후 채팅방으로 이동
+      closeModalAnimated();
+      fetchPosts(); // 목록 새로고침
+
+      router.push({
+        pathname: "/chat",
+        params: {
+          postId: data.data.id,
+          roomId: data.data.chatroom_id,
+          title: destination,
+          time: formattedTime,
+          departure_time: formattedTime,
+          maxParticipants: recruitCount,
+          isMyPost: "true",
+          hostId: "ME",
+        },
+      });
+    } catch (error) {
+      console.error("API Error:", error);
+      Alert.alert("오류", "서버 연결에 실패했습니다. 다시 시도해주세요.");
+    }
   };
 
   return (
@@ -579,18 +735,22 @@ export default function TabIndexScreen() {
           <View style={{ width: windowWidth }}>
             <ScrollView showsVerticalScrollIndicator={false}>
               <PartySection
-                title="안양역"
+                title="안양대"
                 destination="운동장"
                 destinationColor="#1A85AC"
                 onMorePress={handleMorePress}
                 onCardPress={handleCardPress}
+                onPressEmpty={openModalWithCurrentTime}
+                posts={posts.filter((p) => p.destination === "운동장")}
               />
               <PartySection
-                title="안양역"
+                title="안양대"
                 destination="수리관"
                 destinationColor="#2F61BD"
                 onMorePress={handleMorePress}
                 onCardPress={handleCardPress}
+                onPressEmpty={openModalWithCurrentTime}
+                posts={posts.filter((p) => p.destination === "수리관")}
               />
               <View style={{ height: normalize(100) }} />
             </ScrollView>
@@ -655,7 +815,9 @@ export default function TabIndexScreen() {
                 <View style={styles.listDivider} />
               </View>
               <FlatList
-                data={MOCK_DATA}
+                data={posts.filter(
+                  (p) => p.destination === selection.destination,
+                )}
                 renderItem={({ item }) => (
                   <PartyDetailCard
                     item={item}
@@ -667,9 +829,19 @@ export default function TabIndexScreen() {
                     }}
                   />
                 )}
-                keyExtractor={(item) => item.id}
+                keyExtractor={(item) => item.id.toString()}
                 contentContainerStyle={styles.listPadding}
                 showsVerticalScrollIndicator={false}
+                ListEmptyComponent={
+                  <View style={styles.emptyListContainer}>
+                    <Text style={styles.emptyListText}>
+                      현재 등록된 공고가 없습니다.
+                    </Text>
+                    <Text style={styles.emptyListSubText}>
+                      + 버튼을 눌러 새로운 공고를 작성해 보세요!
+                    </Text>
+                  </View>
+                }
               />
             </View>
           </View>
@@ -826,6 +998,25 @@ export default function TabIndexScreen() {
                   <Pressable onPress={() => handleCountChange(1)} hitSlop={5}>
                     <Ionicons name="add" size={normalize(14)} color="#240D74" />
                   </Pressable>
+                </View>
+              </View>
+
+              <View style={[styles.inputRow, { zIndex: 10 }]}>
+                <Text style={styles.inputLabel}>설명</Text>
+                <View style={styles.inputValueBox}>
+                  <TextInput
+                    style={{
+                      flex: 1,
+                      fontSize: normalize(11),
+                      color: "black",
+                      padding: 0,
+                    }}
+                    placeholder="예) 아무나 두 분 구해요!"
+                    placeholderTextColor="#999"
+                    value={description}
+                    onChangeText={setDescription}
+                    maxLength={30} // 카드에 너무 길게 들어가지 않도록 제한
+                  />
                 </View>
               </View>
 
@@ -1019,8 +1210,9 @@ const styles = StyleSheet.create({
   cardDescription: {
     fontSize: normalize(11),
     color: "rgba(0,0,0,0.6)",
-    marginTop: normalize(3),
-    height: "50%",
+    marginTop: normalize(5),
+    height: normalize(30),
+    lineHeight: normalize(15),
   },
   cardTimestamp: {
     fontSize: normalize(11),
@@ -1030,6 +1222,25 @@ const styles = StyleSheet.create({
     position: "absolute",
     bottom: "7%",
     right: "7%",
+  },
+  emptyCard: {
+    backgroundColor: "transparent",
+    borderWidth: 1.5,
+    borderColor: "#AEAEB2",
+    borderStyle: "dashed",
+    justifyContent: "center",
+    alignItems: "center",
+    elevation: 0,
+  },
+  emptyCardText: {
+    fontSize: normalize(13),
+    color: "rgba(0,0,0,0.6)",
+    fontWeight: "700",
+  },
+  emptyCardSubText: {
+    fontSize: normalize(10),
+    color: "rgba(0,0,0,0.4)",
+    fontWeight: "500",
   },
 
   // 리스트 뷰 전용 스타일
@@ -1056,6 +1267,21 @@ const styles = StyleSheet.create({
   listPadding: {
     paddingHorizontal: normalize(22),
     paddingBottom: normalize(30),
+  },
+  emptyListContainer: {
+    flex: 1,
+    justifyContent: "center",
+    alignItems: "center",
+    paddingTop: normalize(50),
+  },
+  emptyListText: {
+    fontSize: normalize(16),
+    color: "rgba(0,0,0,0.6)",
+    marginBottom: normalize(8),
+  },
+  emptyListSubText: {
+    fontSize: normalize(14),
+    color: "rgba(0,0,0,0.4)",
   },
   cardWrapper: {
     width: "100%",

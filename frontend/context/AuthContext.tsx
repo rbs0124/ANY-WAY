@@ -7,7 +7,6 @@ import React, {
   useMemo,
   useCallback,
 } from "react";
-import { Platform } from "react-native";
 import * as SecureStore from "expo-secure-store";
 import Constants from "expo-constants";
 
@@ -88,6 +87,35 @@ async function secureDeleteJwt(): Promise<void> {
   }
 }
 
+function decodeJwtPayload(token: string): Record<string, unknown> | null {
+  const parts = token.split(".");
+  if (parts.length !== 3) return null;
+
+  const base64 = parts[1].replace(/-/g, "+").replace(/_/g, "/");
+  const padded = base64.padEnd(
+    base64.length + ((4 - (base64.length % 4)) % 4),
+    "=",
+  );
+
+  try {
+    const decoded =
+      typeof globalThis.atob === "function"
+        ? globalThis.atob(padded)
+        : typeof Buffer === "function"
+          ? Buffer.from(padded, "base64").toString("utf8")
+          : null;
+    if (!decoded) return null;
+    return JSON.parse(decoded) as Record<string, unknown>;
+  } catch {
+    return null;
+  }
+}
+
+function isRefreshToken(token: string): boolean {
+  const payload = decodeJwtPayload(token);
+  return !!payload && payload.token_type === "refresh";
+}
+
 function parseLoginError(data: unknown, status?: number): string {
   // 1. 인증 실패 (가장 흔한 케이스)
   if (status === 401) {
@@ -161,8 +189,11 @@ export function AuthProvider({ children }: PropsWithChildren) {
     const loadToken = async () => {
       try {
         const storedToken = await secureLoadJwt();
-        if (storedToken) {
+        if (storedToken && !isRefreshToken(storedToken)) {
           setToken(storedToken);
+        } else if (storedToken) {
+          console.warn("Stored JWT is a refresh token and will be cleared.");
+          await secureDeleteJwt();
         }
       } catch (e) {
         console.error("Failed to load token:", e);
@@ -200,6 +231,12 @@ export function AuthProvider({ children }: PropsWithChildren) {
           (typeof data.token === "string" && data.token);
         if (!sessionToken) {
           throw new Error("서버 응답에 토큰이 없습니다.");
+        }
+
+        if (isRefreshToken(sessionToken)) {
+          throw new Error(
+            "서버에서 잘못된 토큰 형식이 반환되었습니다. 다시 로그인해주세요.",
+          );
         }
 
         setToken(sessionToken);

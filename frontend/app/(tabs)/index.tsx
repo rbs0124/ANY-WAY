@@ -1,9 +1,10 @@
-import React, { useRef, useState, useEffect } from "react";
+import React, { useRef, useState, useEffect, useCallback } from "react";
 import { Image } from "expo-image";
 import {
   Animated,
   PanResponder,
   Pressable,
+  RefreshControl,
   ScrollView,
   StyleSheet,
   Text,
@@ -25,6 +26,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import { useAuth } from "../../context/AuthContext";
 import Constants from "expo-constants";
+import { io } from "socket.io-client";
 
 const API_BASE_URL = Constants.expoConfig?.extra?.apiBaseUrl;
 
@@ -384,12 +386,17 @@ export default function TabIndexScreen() {
   // API에서 가져온 공고 데이터
   const [posts, setPosts] = useState<any[]>([]);
   const [isLoadingPosts, setIsLoadingPosts] = useState(false);
+  const [refreshingPosts, setRefreshingPosts] = useState(false);
+  const socketRef = useRef<any>(null);
+
+  // Socket URL must be explicitly set to port 3001, NOT the Django API server
+  const SOCKET_URL = "http://100.127.6.89:3001";
 
   const animationValue = useRef(new Animated.Value(0)).current;
   const fabOpacity = useRef(new Animated.Value(1)).current;
 
   // 공고 목록 조회
-  const fetchPosts = async () => {
+  const fetchPosts = useCallback(async () => {
     if (!token) return;
 
     setIsLoadingPosts(true);
@@ -414,6 +421,12 @@ export default function TabIndexScreen() {
     } finally {
       setIsLoadingPosts(false);
     }
+  }, [token]);
+
+  const onRefresh = async () => {
+    setRefreshingPosts(true);
+    await fetchPosts();
+    setRefreshingPosts(false);
   };
 
   // 컴포넌트 마운트 시 공고 목록 조회
@@ -421,7 +434,84 @@ export default function TabIndexScreen() {
     if (token) {
       fetchPosts();
     }
-  }, [token]);
+  }, [fetchPosts]);
+
+  useEffect(() => {
+    const subscription = DeviceEventEmitter.addListener(
+      "event.refreshPosts",
+      () => {
+        if (token) {
+          fetchPosts();
+        }
+      },
+    );
+
+    return () => subscription.remove();
+  }, [fetchPosts, token]);
+
+  useEffect(() => {
+    if (!token || !SOCKET_URL) {
+      console.log("Socket connection skipped: token or SOCKET_URL missing", {
+        token: !!token,
+        SOCKET_URL,
+      });
+      return;
+    }
+    if (socketRef.current) {
+      console.log("Socket already connected");
+      return;
+    }
+
+    console.log("Connecting to socket server at:", SOCKET_URL);
+
+    const socket = io(SOCKET_URL, {
+      transports: ["websocket"],
+      reconnectionAttempts: 5,
+      reconnectionDelay: 1000,
+    });
+
+    socketRef.current = socket;
+
+    socket.on("connect", () => {
+      console.log("✅ Home socket connected:", socket.id);
+    });
+
+    socket.on("room.created", () => {
+      console.log("📨 room.created event received, refreshing posts");
+      if (token) {
+        fetchPosts();
+      }
+    });
+
+    socket.on("room.deleted", () => {
+      console.log("📨 room.deleted event received, refreshing posts");
+      if (token) {
+        fetchPosts();
+      }
+    });
+
+    socket.on("room.updated", () => {
+      console.log("📨 room.updated event received, refreshing posts");
+      if (token) {
+        fetchPosts();
+      }
+    });
+
+    socket.on("connect_error", (error: any) => {
+      console.warn("❌ Socket connect error:", error?.message || error);
+    });
+
+    socket.on("disconnect", (reason: string) => {
+      console.log("🔌 Socket disconnected:", reason);
+    });
+
+    return () => {
+      if (socketRef.current) {
+        socketRef.current.disconnect();
+        socketRef.current = null;
+      }
+    };
+  }, [fetchPosts, SOCKET_URL]);
 
   const changeViewMode = (mode: "home" | "list") => {
     Animated.timing(fabOpacity, {
@@ -670,10 +760,24 @@ export default function TabIndexScreen() {
       const data = await response.json().catch(() => ({}));
 
       if (!response.ok) {
-        const errorMessage =
-          data.message ||
-          data.non_field_errors?.[0] ||
-          "공고 등록에 실패했습니다.";
+        const extractErrorMessage = (errorData: any) => {
+          if (!errorData) return "공고 등록에 실패했습니다.";
+          if (typeof errorData.message === "string") return errorData.message;
+          if (
+            Array.isArray(errorData.non_field_errors) &&
+            errorData.non_field_errors[0]
+          ) {
+            return errorData.non_field_errors[0];
+          }
+          for (const key of Object.keys(errorData)) {
+            const value = errorData[key];
+            if (Array.isArray(value) && value[0]) return value[0];
+            if (typeof value === "string") return value;
+          }
+          return "공고 등록에 실패했습니다.";
+        };
+
+        const errorMessage = extractErrorMessage(data);
         Alert.alert("오류", errorMessage);
         return;
       }
@@ -733,7 +837,15 @@ export default function TabIndexScreen() {
         >
           {/* --- [홈 뷰] --- */}
           <View style={{ width: windowWidth }}>
-            <ScrollView showsVerticalScrollIndicator={false}>
+            <ScrollView
+              showsVerticalScrollIndicator={false}
+              refreshControl={
+                <RefreshControl
+                  refreshing={refreshingPosts}
+                  onRefresh={onRefresh}
+                />
+              }
+            >
               <PartySection
                 title="안양대"
                 destination="운동장"
@@ -818,6 +930,8 @@ export default function TabIndexScreen() {
                 data={posts.filter(
                   (p) => p.destination === selection.destination,
                 )}
+                refreshing={refreshingPosts}
+                onRefresh={onRefresh}
                 renderItem={({ item }) => (
                   <PartyDetailCard
                     item={item}

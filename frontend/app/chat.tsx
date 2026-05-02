@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from "react";
 import {
   Alert,
   Animated,
+  DeviceEventEmitter,
   FlatList,
   Image,
   Keyboard,
@@ -751,6 +752,7 @@ export default function ChatScreen() {
         "삭제 완료",
         "공고 및 채팅방이 성공적으로 삭제되었습니다.",
         () => {
+          DeviceEventEmitter.emit("event.refreshPosts");
           router.replace("/"); // 삭제 후 홈으로 이동
         },
       );
@@ -1163,9 +1165,11 @@ export default function ChatScreen() {
                                 },
                               },
                             );
+                            DeviceEventEmitter.emit("event.refreshPosts");
                             router.replace("/");
                           } catch (e) {
                             console.error("퇴장 오류:", e);
+                            DeviceEventEmitter.emit("event.refreshPosts");
                             router.replace("/"); // 오류가 나더라도 일단 프론트에서는 내보냄
                           }
                         },

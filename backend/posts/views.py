@@ -1,9 +1,14 @@
+import logging
+
+from django.conf import settings
+from django.contrib.auth import get_user_model
+from django.db import transaction
+from django.utils import timezone
+from django_filters.rest_framework import DjangoFilterBackend
 from rest_framework import generics, status, permissions, serializers
 from rest_framework.response import Response
-from django_filters.rest_framework import DjangoFilterBackend
-from django.utils import timezone
-from django.db import transaction
-from django.contrib.auth import get_user_model
+
+import requests
 
 # [모델 & 시리얼라이저 가져오기]
 from .models import Post, Participant, Settlement, SettlementParticipant
@@ -58,6 +63,16 @@ class PostListView(generics.ListAPIView):
         }, status=status.HTTP_200_OK)
 
 
+logger = logging.getLogger(__name__)
+
+def broadcast_room_event(event_name: str, payload: dict) -> None:
+    try:
+        url = f"{settings.SOCKET_SERVER_URL.rstrip('/')}/events"
+        requests.post(url, json={"event": event_name, "payload": payload}, timeout=2)
+    except Exception as exc:
+        logger.warning("Socket event broadcast failed (%s): %s", event_name, exc)
+
+
 # --- 1-2. 공고 등록 (Create) ---
 class PostCreateView(generics.CreateAPIView):
     queryset = Post.objects.all()
@@ -94,26 +109,29 @@ class PostCreateView(generics.CreateAPIView):
 
     def create(self, request, *args, **kwargs):
         serializer = self.get_serializer(data=request.data)
-        try:
-            serializer.is_valid(raise_exception=True)
-            
-            # 중복 공고 방지
-            existing_open_post = Post.objects.filter(author=request.user, boarding_time__gte=timezone.now()).exists()
-            if existing_open_post:
-                raise serializers.ValidationError({"non_field_errors": "이미 모집 중인 공고가 있습니다."})
+        serializer.is_valid(raise_exception=True)
 
-            post, chatroom =self.perform_create(serializer)
+        # 중복 공고 방지
+        existing_open_post = Post.objects.filter(author=request.user, boarding_time__gte=timezone.now()).exists()
+        if existing_open_post:
+            raise serializers.ValidationError({"non_field_errors": ["이미 모집 중인 공고가 있습니다."]})
 
-            res_data = dict(serializer.data)
-            res_data['id'] = post.id
-            res_data['chatroom_id'] = chatroom.id
+        post, chatroom = self.perform_create(serializer)
 
-            return Response(
-                {"message": "공고가 등록되었습니다.", "data": res_data}, 
-                status=status.HTTP_201_CREATED
-            )
-        except Exception as e:
-            return Response({"message": str(e)}, status=status.HTTP_400_BAD_REQUEST)
+        res_data = dict(serializer.data)
+        res_data["id"] = post.id
+        res_data["chatroom_id"] = chatroom.id
+
+        broadcast_room_event("room.created", {
+            "post_id": post.id,
+            "chatroom_id": chatroom.id,
+            "author_id": request.user.id,
+        })
+
+        return Response(
+            {"message": "공고가 등록되었습니다.", "data": res_data},
+            status=status.HTTP_201_CREATED,
+        )
 
 
 # --- 1-3. 공고 상세/수정/삭제 (Detail/Update/Delete) ---
@@ -136,7 +154,14 @@ class PostDetailUpdateDeleteView(generics.RetrieveUpdateDestroyAPIView):
         if instance.boarding_time < timezone.now():
             return Response({"message": "마감된 공고는 삭제할 수 없습니다."}, status=status.HTTP_403_FORBIDDEN)
         
+        post_id = instance.id
         self.perform_destroy(instance)
+
+        broadcast_room_event("room.deleted", {
+            "post_id": post_id,
+            "author_id": request.user.id,
+        })
+
         return Response({"message": "공고가 삭제되었습니다."}, status=status.HTTP_200_OK)
 
 

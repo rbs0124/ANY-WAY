@@ -548,7 +548,7 @@ export default function TabIndexScreen() {
     console.log("=== 파티 참여: ", selectedParty);
 
     try {
-      await fetch(`${API_BASE_URL}/api/posts/${selectedParty.id}/join/`, {
+      await fetch(`${API_BASE_URL}/posts/${selectedParty.id}/join/`, {
         method: "POST",
         headers: {
           Authorization: `Bearer ${token}`, // 토큰 필수

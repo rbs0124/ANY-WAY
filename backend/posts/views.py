@@ -76,6 +76,10 @@ class PostCreateView(generics.CreateAPIView):
             departure_time=post.boarding_time
         )
         
+        # post에 chatroom 연결
+        post.chatroom = chatroom
+        post.save()
+        
         Participant.objects.create(post=post, user=user)
 
         nickname = getattr(user, 'nickname', '') or getattr(user, 'email', '') or '방장'
@@ -157,6 +161,30 @@ class PostJoinView(generics.CreateAPIView):
 
         # 1. 중복 참여 체크
         if Participant.objects.filter(post=post, user=user).exists():
+            if post.chatroom:
+                nickname = getattr(user, 'nickname', '') or getattr(user, 'email', '') or '사용자'
+                participant, created = ChatParticipant.objects.get_or_create(
+                    chat_room=post.chatroom,
+                    user=user,
+                    defaults={
+                        'nickname': nickname,
+                        'role': ParticipantRole.MEMBER,
+                        'left_at': None,
+                    },
+                )
+                if not created and participant.left_at is not None:
+                    participant.left_at = None
+                    participant.save()
+                print(
+                    f"DEBUG: Existing post participant {user.id} synced to chat room {post.chatroom.id}, created={created}"
+                )
+                return Response(
+                    {
+                        "message": "이미 참여한 공고입니다. 채팅방 참여를 동기화했습니다.",
+                        "chatroom_id": post.chatroom.id,
+                    },
+                    status=status.HTTP_200_OK,
+                )
             return Response({"error": "이미 참여한 공고입니다."}, status=status.HTTP_400_BAD_REQUEST)
 
         # 2. 정원 체크 (max_members 사용)
@@ -168,15 +196,25 @@ class PostJoinView(generics.CreateAPIView):
 
         # 채팅방 참여(MEMBER) 자동 등록 로직 병합
         if post.chatroom:
+            print(f"DEBUG: Post {post.id} has chatroom {post.chatroom.id}")
             nickname = getattr(user, 'nickname', '') or getattr(user, 'email', '') or '사용자'
-            ChatParticipant.objects.get_or_create(
+            participant, created = ChatParticipant.objects.get_or_create(
                 chat_room=post.chatroom,
                 user=user,
                 defaults={
                     'nickname': nickname,
-                    'role': ParticipantRole.MEMBER
+                    'role': ParticipantRole.MEMBER,
+                    'left_at': None  # 참여 중으로 설정
                 }
             )
+            if not created:
+                # 이미 존재하지만 left_at이 있으면 재참여
+                if participant.left_at is not None:
+                    participant.left_at = None
+                    participant.save()
+            print(f"DEBUG: User {user.id} joined chat room {post.chatroom.id}, created={created}")
+        else:
+            print(f"DEBUG: Post {post.id} has no chatroom")
         
         # 4. 현재 인원 업데이트 (DB 필드도 갱신)
         post.current_members = post.participants.count()

@@ -18,6 +18,10 @@ class IsChatRoomParticipant(BasePermission):
         # chat_room은 현재 검사 대상이 되는 채팅방 객체입니다.
         chat_room = obj
         if not user.is_authenticated:
+            print(f"DEBUG: User not authenticated for chat room {chat_room.id}")
             return False
         # 참여자 목록에 사용자가 포함되어 있는지 여부를 반환하는 불리언입니다.
-        return chat_room.participants.filter(user=user, left_at__isnull=True).exists()
+        is_participant = chat_room.participants.filter(user=user, left_at__isnull=True).exists()
+        if not is_participant:
+            print(f"DEBUG: User {user.id} is not a participant in chat room {chat_room.id}")
+        return is_participant

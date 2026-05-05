@@ -10,6 +10,8 @@ import {
   Dimensions,
   Platform,
   PixelRatio,
+  Modal,
+  TextInput,
 } from "react-native";
 import LogoutPopup from "../logout_popup";
 import { Ionicons } from "@expo/vector-icons";
@@ -74,6 +76,8 @@ export default function SettlementScreen() {
   const { logout, token, isProcessing: isLoggingOut } = useAuth();
   const [isPopupVisible, setIsPopupVisible] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
+  const [deletePassword, setDeletePassword] = useState("");
+  const [isDeleteModalVisible, setIsDeleteModalVisible] = useState(false);
 
   // 1. 로그아웃 확정 로직
   const handleLogoutConfirm = async () => {
@@ -88,35 +92,37 @@ export default function SettlementScreen() {
 
   // 2. 회원탈퇴 실제 API 통신 로직
   const processDeleteAccount = async () => {
-    if (!token) {
-      Alert.alert("오류", "인증 정보가 유효하지 않습니다.");
+    if (!deletePassword.trim()) {
+      Alert.alert("알림", "비밀번호를 입력해주세요.");
       return;
     }
 
     setIsDeleting(true);
     try {
-      const response = await fetch(`${API_BASE_URL}/users/me/`, {
-        method: "DELETE",
+      const response = await fetch(`${API_BASE_URL}/users/account/delete/`, {
+        method: "POST",
         headers: {
           "Content-Type": "application/json",
           Authorization: `Bearer ${token}`,
         },
+        body: JSON.stringify({
+          password: deletePassword, // 사용자가 입력한 비번 전송
+        }),
       });
 
       if (response.ok) {
-        Alert.alert("계정 탈퇴 완료", "계정이 성공적으로 삭제되었습니다.");
+        Alert.alert("계정 탈퇴 완료", "이용해 주셔서 감사합니다.");
         await logout();
         router.replace("/");
       } else {
         const data = await response.json();
-        throw new Error(data.detail || "계정 탈퇴에 실패했습니다.");
+        Alert.alert(
+          "탈퇴 실패",
+          data.detail || "비밀번호가 올바르지 않습니다.",
+        );
       }
     } catch (error) {
-      console.error("Delete account error:", error);
-      Alert.alert(
-        "오류",
-        (error as Error).message || "요청 중 문제가 발생했습니다.",
-      );
+      Alert.alert("오류", "서버 통신 실패");
     } finally {
       setIsDeleting(false);
     }
@@ -132,7 +138,7 @@ export default function SettlementScreen() {
         {
           text: "계정 탈퇴",
           style: "destructive",
-          onPress: processDeleteAccount,
+          onPress: () => setIsDeleteModalVisible(true),
         },
       ],
     );

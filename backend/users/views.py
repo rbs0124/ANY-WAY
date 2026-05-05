@@ -58,6 +58,11 @@ class EmailTokenObtainPairSerializer(TokenObtainPairSerializer):
 
     username_field = "email"
 
+    def validate(self, attrs):
+        # 이메일을 소문자로 변환하여 일관성 유지
+        attrs['email'] = attrs.get('email', '').strip().lower()
+        return super().validate(attrs)
+
 
 class EmailTokenObtainPairView(TokenObtainPairView):
     serializer_class = EmailTokenObtainPairSerializer
@@ -130,7 +135,8 @@ class SignupEmailSendView(APIView):
                 {"error": "인증코드 발송에 실패했습니다. 잠시 후 다시 시도해주세요."},
                 status=status.HTTP_500_INTERNAL_SERVER_ERROR,
             )
-
+        
+        print(f"✅ [{email}] 인증코드 발송 성공: {auth_code}")
         return Response(
             {"message": "인증코드가 발송되었습니다."},
             status=status.HTTP_200_OK,
@@ -141,7 +147,7 @@ class SignupCodeVerifyView(APIView):
     permission_classes = [AllowAny]
 
     def post(self, request):
-        email = request.data.get("email")
+        email = str(request.data.get("email", "")).strip().lower()
         auth_code = request.data.get(
             "code"
         )  # Frontend sends 'code' usually, match serializer
@@ -153,7 +159,6 @@ class SignupCodeVerifyView(APIView):
                 {"error": "이메일과 인증코드를 모두 입력해주세요."},
                 status=status.HTTP_400_BAD_REQUEST,
             )
-        email = str(email).strip().lower()
         auth_code = str(auth_code).strip()
 
         verification = EmailVerification.objects.filter(email=email).order_by("-created_at").first()
@@ -175,7 +180,7 @@ class SignupFinalView(APIView):
     permission_classes = [AllowAny]
 
     def post(self, request):
-        email = request.data.get("email")
+        email = str(request.data.get("email", "")).strip().lower()
         password = request.data.get("password")
         nickname = request.data.get("nickname")
 
@@ -358,7 +363,7 @@ class ConfirmPasswordView(APIView):
         if not serializer.is_valid():
             return Response({"detail": "비밀번호 조건을 확인해주세요"}, status=400)
 
-        email = serializer.validated_data["email"]
+        email = serializer.validated_data["email"].strip().lower()
         new_password = serializer.validated_data["new_password"]
 
         try:

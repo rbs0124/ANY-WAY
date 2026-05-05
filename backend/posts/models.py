@@ -43,7 +43,7 @@ class Post(models.Model):
 
     # [통합] 채팅방 연결(흐름 6)
     chatroom = models.OneToOneField(
-        ChatRoom, on_delete=models.SET_NULL, null=True, blank=True
+        "chatsettlement.ChatRoom", on_delete=models.SET_NULL, null=True, blank=True
     )
 
     def __str__(self):

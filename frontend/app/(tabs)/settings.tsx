@@ -18,9 +18,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import { useAuth } from "../../context/AuthContext";
 import { SafeAreaView } from "react-native-safe-area-context";
-import Constants from "expo-constants";
-
-const API_BASE_URL = Constants.expoConfig?.extra?.apiBaseUrl as string;
+import { API_BASE_URL } from "@/constants/api";
 
 // --- [Refactoring] 반응형 유틸리티 함수 ---
 const { width: SCREEN_WIDTH } = Dimensions.get("window");

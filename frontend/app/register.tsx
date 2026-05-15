@@ -9,22 +9,16 @@ import {
   Dimensions,
   Platform,
   KeyboardAvoidingView,
-  TouchableWithoutFeedback,
   Keyboard,
   ActivityIndicator,
   Pressable,
   ScrollView,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { DismissKeyboard } from "@/components/DismissKeyboard";
 import { router, Stack } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
-import Constants from "expo-constants";
-
-const API_BASE_URL = Constants.expoConfig?.extra?.apiBaseUrl;
-
-if (!API_BASE_URL) {
-  throw new Error("API_BASE_URL is not set in app.json");
-}
+import { API_BASE_URL } from "@/constants/api";
 
 const { width } = Dimensions.get("window");
 
@@ -314,7 +308,7 @@ export default function RegisterScreen() {
     <>
       <Stack.Screen options={{ headerShown: false }} />
       <SafeAreaView style={styles.safeArea} edges={["top", "left", "right"]}>
-        <TouchableWithoutFeedback onPress={Keyboard.dismiss}>
+        <DismissKeyboard>
           <KeyboardAvoidingView
             behavior={Platform.OS === "ios" ? "padding" : "height"}
             style={styles.contentContainer}
@@ -481,7 +475,7 @@ export default function RegisterScreen() {
               </TouchableOpacity>
             </View>
           </KeyboardAvoidingView>
-        </TouchableWithoutFeedback>
+        </DismissKeyboard>
       </SafeAreaView>
     </>
   );

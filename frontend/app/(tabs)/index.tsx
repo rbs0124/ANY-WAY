@@ -14,7 +14,6 @@ import {
   Modal,
   useWindowDimensions,
   TextInput,
-  TouchableWithoutFeedback,
   BackHandler,
   DeviceEventEmitter,
   Dimensions,
@@ -25,10 +24,8 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import { useAuth } from "../../context/AuthContext";
-import Constants from "expo-constants";
-import { io } from "socket.io-client";
-
-const API_BASE_URL = Constants.expoConfig?.extra?.apiBaseUrl;
+import { ModalShield } from "@/components/DismissKeyboard";
+import { API_BASE_URL } from "@/constants/api";
 
 const { width: SCREEN_WIDTH } = Dimensions.get("window");
 const SCALE_BASE_WIDTH = 375; // 디자인 기준 너비 (iPhone X/11 Pro 등)
@@ -352,7 +349,7 @@ const PartySection = ({
   );
 };
 
-const DESTINATIONS = ["안양대 → 운동장", "안양대 → 수리관"];
+const DESTINATIONS = ["안양역 → 운동장", "안양역 → 수리관"];
 
 const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
 
@@ -388,10 +385,6 @@ export default function TabIndexScreen() {
   const [posts, setPosts] = useState<any[]>([]);
   const [isLoadingPosts, setIsLoadingPosts] = useState(false);
   const [refreshingPosts, setRefreshingPosts] = useState(false);
-  const socketRef = useRef<any>(null);
-
-  // Socket URL must be explicitly set to port 3001, NOT the Django API server
-  const SOCKET_URL = "http://100.127.6.89:3001";
 
   const animationValue = useRef(new Animated.Value(0)).current;
   const fabOpacity = useRef(new Animated.Value(1)).current;
@@ -449,70 +442,6 @@ export default function TabIndexScreen() {
 
     return () => subscription.remove();
   }, [fetchPosts, token]);
-
-  useEffect(() => {
-    if (!token || !SOCKET_URL) {
-      console.log("Socket connection skipped: token or SOCKET_URL missing", {
-        token: !!token,
-        SOCKET_URL,
-      });
-      return;
-    }
-    if (socketRef.current) {
-      console.log("Socket already connected");
-      return;
-    }
-
-    console.log("Connecting to socket server at:", SOCKET_URL);
-
-    const socket = io(SOCKET_URL, {
-      transports: ["websocket"],
-      reconnectionAttempts: 5,
-      reconnectionDelay: 1000,
-    });
-
-    socketRef.current = socket;
-
-    socket.on("connect", () => {
-      console.log("✅ Home socket connected:", socket.id);
-    });
-
-    socket.on("room.created", () => {
-      console.log("📨 room.created event received, refreshing posts");
-      if (token) {
-        fetchPosts();
-      }
-    });
-
-    socket.on("room.deleted", () => {
-      console.log("📨 room.deleted event received, refreshing posts");
-      if (token) {
-        fetchPosts();
-      }
-    });
-
-    socket.on("room.updated", () => {
-      console.log("📨 room.updated event received, refreshing posts");
-      if (token) {
-        fetchPosts();
-      }
-    });
-
-    socket.on("connect_error", (error: any) => {
-      console.warn("❌ Socket connect error:", error?.message || error);
-    });
-
-    socket.on("disconnect", (reason: string) => {
-      console.log("🔌 Socket disconnected:", reason);
-    });
-
-    return () => {
-      if (socketRef.current) {
-        socketRef.current.disconnect();
-        socketRef.current = null;
-      }
-    };
-  }, [fetchPosts, SOCKET_URL]);
 
   const changeViewMode = (mode: "home" | "list") => {
     Animated.timing(fabOpacity, {
@@ -848,7 +777,7 @@ export default function TabIndexScreen() {
               }
             >
               <PartySection
-                title="안양대"
+                title="안양역"
                 destination="운동장"
                 destinationColor="#1A85AC"
                 onMorePress={handleMorePress}
@@ -857,7 +786,7 @@ export default function TabIndexScreen() {
                 posts={posts.filter((p) => p.destination === "운동장")}
               />
               <PartySection
-                title="안양대"
+                title="안양역"
                 destination="수리관"
                 destinationColor="#2F61BD"
                 onMorePress={handleMorePress}
@@ -969,24 +898,30 @@ export default function TabIndexScreen() {
         visible={modalVisible}
         onRequestClose={closeModalAnimated}
       >
-        <Pressable style={styles.modalOverlay} onPress={closeModalAnimated}>
-          <TouchableWithoutFeedback>
-            <Animated.View
-              style={[
-                styles.popupContainer,
-                {
-                  opacity: animationValue,
-                  transform: [
-                    {
-                      scale: animationValue.interpolate({
-                        inputRange: [0, 1],
-                        outputRange: [0.8, 1],
-                      }),
-                    },
-                  ],
-                },
-              ]}
-            >
+        <View style={styles.modalOverlay}>
+          <Pressable
+            style={StyleSheet.absoluteFillObject}
+            onPress={closeModalAnimated}
+            accessibilityLabel="모달 닫기"
+          />
+          <View style={styles.modalContentWrap} pointerEvents="box-none">
+            <ModalShield dismissKeyboard>
+              <Animated.View
+                style={[
+                  styles.popupContainer,
+                  {
+                    opacity: animationValue,
+                    transform: [
+                      {
+                        scale: animationValue.interpolate({
+                          inputRange: [0, 1],
+                          outputRange: [0.8, 1],
+                        }),
+                      },
+                    ],
+                  },
+                ]}
+              >
               <Pressable
                 style={styles.closeIconButton}
                 onPress={() => closeModalAnimated()}
@@ -1144,8 +1079,9 @@ export default function TabIndexScreen() {
                 </Pressable>
               </View>
             </Animated.View>
-          </TouchableWithoutFeedback>
-        </Pressable>
+          </ModalShield>
+        </View>
+        </View>
       </Modal>
 
       <Modal
@@ -1154,24 +1090,30 @@ export default function TabIndexScreen() {
         visible={joinModalVisible}
         onRequestClose={closeJoinModalAnimated}
       >
-        <Pressable style={styles.modalOverlay} onPress={closeJoinModalAnimated}>
-          <TouchableWithoutFeedback>
-            <Animated.View
-              style={[
-                styles.popupContainer,
-                {
-                  opacity: animationValue,
-                  transform: [
-                    {
-                      scale: animationValue.interpolate({
-                        inputRange: [0, 1],
-                        outputRange: [0.8, 1],
-                      }),
-                    },
-                  ],
-                },
-              ]}
-            >
+        <View style={styles.modalOverlay}>
+          <Pressable
+            style={StyleSheet.absoluteFillObject}
+            onPress={closeJoinModalAnimated}
+            accessibilityLabel="모달 닫기"
+          />
+          <View style={styles.modalContentWrap} pointerEvents="box-none">
+            <ModalShield>
+              <Animated.View
+                style={[
+                  styles.popupContainer,
+                  {
+                    opacity: animationValue,
+                    transform: [
+                      {
+                        scale: animationValue.interpolate({
+                          inputRange: [0, 1],
+                          outputRange: [0.8, 1],
+                        }),
+                      },
+                    ],
+                  },
+                ]}
+              >
               <Pressable
                 style={styles.closeIconButton}
                 onPress={() => closeJoinModalAnimated()}
@@ -1230,8 +1172,9 @@ export default function TabIndexScreen() {
                 </Pressable>
               </View>
             </Animated.View>
-          </TouchableWithoutFeedback>
-        </Pressable>
+          </ModalShield>
+        </View>
+        </View>
       </Modal>
     </SafeAreaView>
   );
@@ -1563,12 +1506,23 @@ const styles = StyleSheet.create({
   },
   modalOverlay: {
     flex: 1,
+    width: "100%",
     backgroundColor: "rgba(0, 0, 0, 0.4)",
     justifyContent: "center",
     alignItems: "center",
   },
+  /** 배경 탭과 카드 터치 분리 — 카드는 가운데 정렬 */
+  modalContentWrap: {
+    zIndex: 1,
+    width: "100%",
+    alignItems: "center",
+    justifyContent: "center",
+    paddingHorizontal: normalize(12),
+  },
   popupContainer: {
     width: "85%",
+    maxWidth: normalize(400),
+    alignSelf: "center",
     backgroundColor: "#F8F8F8",
     borderRadius: normalize(12),
     paddingHorizontal: normalize(41),
@@ -1631,9 +1585,9 @@ const styles = StyleSheet.create({
   destinationDropdown: {
     position: "absolute",
     top: normalize(35),
-    left: normalize(-10),
+    left: 0,
     right: 0,
-    width: "110%",
+    width: "100%",
     backgroundColor: "white",
     borderRadius: normalize(8),
     borderWidth: 1,

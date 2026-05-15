@@ -9,7 +9,6 @@ import {
   Dimensions,
   Platform,
   KeyboardAvoidingView,
-  TouchableWithoutFeedback,
   Keyboard,
   ActivityIndicator,
   Modal,
@@ -18,6 +17,7 @@ import {
   BackHandler,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { DismissKeyboard } from "@/components/DismissKeyboard";
 import { router, Stack } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 
@@ -215,7 +215,7 @@ export default function AccountScreen() {
       <Stack.Screen options={{ headerShown: false }} />
 
       <SafeAreaView style={styles.container}>
-        <TouchableWithoutFeedback onPress={Keyboard.dismiss}>
+        <DismissKeyboard>
           <KeyboardAvoidingView
             behavior={Platform.OS === "ios" ? "padding" : "height"}
             style={styles.contentContainer}
@@ -281,7 +281,7 @@ export default function AccountScreen() {
               </TouchableOpacity>
             </View>
           </KeyboardAvoidingView>
-        </TouchableWithoutFeedback>
+        </DismissKeyboard>
 
         {/* --- [Account 3] 은행 선택 모달 (Bottom Sheet 스타일) --- */}
         <Modal

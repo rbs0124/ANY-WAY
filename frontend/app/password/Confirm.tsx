@@ -4,8 +4,7 @@ import { useRouter, useLocalSearchParams } from 'expo-router';
 import { ThemedView } from '@/components/themed-view';
 import { ThemedText } from '@/components/themed-text';
 import { useThemeColor } from '@/hooks/use-theme-color';
-
-const API_BASE = 'http://10.0.2.2:8000';
+import { API_BASE_URL } from '@/constants/api';
 
 export default function ConfirmScreen() {
   const router = useRouter();
@@ -23,7 +22,7 @@ export default function ConfirmScreen() {
     }
     setLoading(true);
     try {
-      const res = await fetch(`${API_BASE}/api/users/password/confirm/`, {
+      const res = await fetch(`${API_BASE_URL}/users/password/confirm/`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ email, new_password: password }),

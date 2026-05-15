@@ -12,7 +12,6 @@ import {
   Modal,
   Pressable,
   Animated,
-  TouchableWithoutFeedback,
   Image, // React Native Image 사용
   Alert, // 권한 거부 시 알림용
 } from "react-native";
@@ -21,6 +20,7 @@ import { useRouter } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
 import * as ImagePicker from "expo-image-picker"; // [추가] 이미지 피커 임포트
 import BottomMenuBar from "@/components/BottomMenuBar";
+import { ModalShield } from "@/components/DismissKeyboard";
 
 // -------------------------------------------------------------------------
 // [1] 성공 팝업 컴포넌트
@@ -58,7 +58,7 @@ function SuccessPopup({ visible, onConfirm }: SuccessPopupProps) {
   return (
     <Modal transparent visible={visible} animationType="none">
       <View style={popupStyles.modalOverlay}>
-        <TouchableWithoutFeedback>
+        <ModalShield>
           <Animated.View
             style={[
               popupStyles.popupContainer,
@@ -88,7 +88,7 @@ function SuccessPopup({ visible, onConfirm }: SuccessPopupProps) {
               <Text style={popupStyles.buttonText}>확인</Text>
             </TouchableOpacity>
           </Animated.View>
-        </TouchableWithoutFeedback>
+        </ModalShield>
       </View>
     </Modal>
   );

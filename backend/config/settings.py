@@ -232,7 +232,7 @@ SIMPLE_JWT = {
 
 SOCKET_SERVER_URL = os.environ.get(
     "SOCKET_SERVER_URL",
-    "http://127.0.0.1:3001",
+    "http://100.102.26.100:3001",
 )
 
 # --- 15. 커스텀 유저 모델 설정 ---

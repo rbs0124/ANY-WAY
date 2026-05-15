@@ -6,8 +6,8 @@ import {
   Modal,
   Pressable,
   Animated,
-  TouchableWithoutFeedback,
 } from "react-native";
+import { ModalShield } from "@/components/DismissKeyboard";
 
 interface LogoutPopupProps {
   visible: boolean;
@@ -59,7 +59,7 @@ export default function LogoutPopup({
         style={styles.modalOverlay}
         onPress={() => handleAction(onClose)}
       >
-        <TouchableWithoutFeedback>
+        <ModalShield>
           <Animated.View
             style={[
               styles.popupContainer,
@@ -99,7 +99,7 @@ export default function LogoutPopup({
               </Pressable>
             </View>
           </Animated.View>
-        </TouchableWithoutFeedback>
+        </ModalShield>
       </Pressable>
     </Modal>
   );

@@ -8,10 +8,36 @@ import React, {
   useCallback,
 } from "react";
 import * as SecureStore from "expo-secure-store";
-import Constants from "expo-constants";
+import { Platform } from "react-native";
+import {
+  API_BASE_URL,
+  API_ORIGIN,
+  getApiDebugInfo,
+  getLoginRequestUrl,
+} from "@/constants/api";
+import {
+  disconnectHomeSocket,
+  scheduleHomeSocketConnect,
+} from "@/lib/home-socket";
 
-const API_BASE_URL =
-  Constants.expoConfig?.extra?.apiBaseUrl || "http://127.0.0.1:8000/api";
+/**
+ * 로그인 fetch가 응답 없이 걸리면 스피너가 멈추지 않음 → Abort + 타임아웃.
+ * `true`면 AbortController·타임아웃을 쓰지 않음(백엔드까지 요청이 도달하는지 디버깅용).
+ * 확인 후 반드시 `false`로 되돌리세요.
+ */
+const LOGIN_FETCH_DISABLE_ABORT = true;
+
+/** 헤더 수신 후 본문 읽기 전에 타임아웃을 해제하므로, 본문이 커도 Abort가 덜 걸림 */
+const LOGIN_FETCH_TIMEOUT_MS = 60_000;
+
+function isAbortError(e: unknown): boolean {
+  return (
+    typeof e === "object" &&
+    e !== null &&
+    "name" in e &&
+    (e as { name: string }).name === "AbortError"
+  );
+}
 
 /** Android/iOS SecureStore 값 크기 제한(약 2048바이트) 대비 — JWT는 ASCII라 문자 수 ≈ 바이트 */
 const JWT_CHUNK_MAX = 1800;
@@ -116,39 +142,70 @@ function isRefreshToken(token: string): boolean {
   return !!payload && payload.token_type === "refresh";
 }
 
+function extractDetail(data: unknown): string | null {
+  if (!data || typeof data !== "object") return null;
+  const d = data as Record<string, unknown>;
+  const det = d.detail;
+  if (typeof det === "string") return det;
+  if (Array.isArray(det) && det.length > 0) {
+    const first = det[0];
+    return typeof first === "string" ? first : String(first);
+  }
+  return null;
+}
+
 function parseLoginError(data: unknown, status?: number): string {
-  // 1. 인증 실패 (가장 흔한 케이스)
-  if (status === 401) {
+  // JWT/DRF: 잘못된 자격증명은 보통 401 (간헐적으로 400)
+  if (status === 401 || status === 403) {
     return "이메일 또는 비밀번호가 일치하지 않습니다.";
   }
 
-  // 2. 서버 내부 오류
+  if (status === 400) {
+    const detail = extractDetail(data);
+    return (
+      detail ??
+      "요청을 처리할 수 없습니다. 이메일·비밀번호 형식을 확인해주세요."
+    );
+  }
+
   if (status && status >= 500) {
     return "서버 오류가 발생했습니다. 잠시 후 다시 시도해주세요.";
   }
+
+  const detail = extractDetail(data);
+  if (detail) return detail;
 
   if (!data || typeof data !== "object") {
     return "로그인 정보를 확인해주세요.";
   }
 
-  const d = data as Record<string, any>;
+  const d = data as Record<string, unknown>;
 
-  // 3. Django/DRF에서 흔히 사용하는 에러 키값들 파싱
-  if (typeof d.detail === "string") return d.detail;
   if (typeof d.error === "string") return d.error;
 
-  // non_field_errors (로그인 실패 시 전체 에러)
   if (Array.isArray(d.non_field_errors) && d.non_field_errors[0]) {
-    return d.non_field_errors[0];
+    return String(d.non_field_errors[0]);
   }
 
-  // 필드별 에러 (email, password 등)가 있다면 첫 번째 에러 메시지 반환
   const fieldErrors = Object.values(d);
   if (fieldErrors.length > 0 && Array.isArray(fieldErrors[0])) {
-    return fieldErrors[0][0];
+    return String(fieldErrors[0][0]);
   }
 
   return "로그인 중 알 수 없는 오류가 발생했습니다.";
+}
+
+function formatLoginCatchError(error: unknown): string {
+  if (isAbortError(error)) {
+    return `요청 시간이 초과되었거나 서버에 연결할 수 없습니다. 백엔드가 ${API_ORIGIN} 에서 실행 중인지 확인해주세요.`;
+  }
+  if (error instanceof TypeError) {
+    return `네트워크 오류입니다. 서버 주소(${API_ORIGIN})와 방화벽·CORS 설정을 확인해주세요.`;
+  }
+  if (error instanceof Error && error.message) {
+    return error.message;
+  }
+  return "로그인 중 오류가 발생했습니다.";
 }
 
 export interface LoginResult {
@@ -204,6 +261,27 @@ export function AuthProvider({ children }: PropsWithChildren) {
     loadToken();
   }, []);
 
+  useEffect(() => {
+    console.log(
+      "[ANY-WAY API] resolved config:",
+      getApiDebugInfo(),
+      "platform:",
+      Platform.OS,
+    );
+  }, []);
+
+  /**
+   * HTTP 로그인/세션 로드와 웹소켓 생명주기 분리: 토큰이 생긴 뒤에만 비동기로 소켓 시도.
+   * 소켓 실패는 lib/home-socket에서 console.error만 하며, 라우팅·로그인 결과에는 영향 없음.
+   */
+  useEffect(() => {
+    if (!token) {
+      disconnectHomeSocket();
+      return;
+    }
+    scheduleHomeSocketConnect();
+  }, [token]);
+
   const login = useCallback(
     async (
       email: string,
@@ -211,60 +289,153 @@ export function AuthProvider({ children }: PropsWithChildren) {
       autoLogin: boolean,
     ): Promise<LoginResult> => {
       setIsProcessing(true);
+      const loginUrl = getLoginRequestUrl();
+      console.log("[login] 최종 요청 엔드포인트 URL:", loginUrl);
+      console.log("[login] 대상 호스트 확인", {
+        loginUrl,
+        API_ORIGIN,
+        API_BASE_URL,
+        abortDisabled: LOGIN_FETCH_DISABLE_ABORT,
+      });
+
+      const controller = LOGIN_FETCH_DISABLE_ABORT
+        ? null
+        : new AbortController();
+      const timeoutId =
+        controller === null
+          ? null
+          : setTimeout(() => {
+              controller.abort();
+            }, LOGIN_FETCH_TIMEOUT_MS);
+
+      const clearLoginAbortTimer = () => {
+        if (timeoutId !== null) clearTimeout(timeoutId);
+      };
+
+      let sessionToken: string | null = null;
+
       try {
-        const response = await fetch(`${API_BASE_URL}/users/login/`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ email: email.trim(), password }),
-        });
+        let response: Response;
+        try {
+          console.log("[login] request start", {
+            loginUrl,
+            apiBase: API_BASE_URL,
+            platform: Platform.OS,
+            phase: "before_fetch",
+            abortDisabled: LOGIN_FETCH_DISABLE_ABORT,
+          });
+          response = await fetch(loginUrl, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ email: email.trim(), password }),
+            ...(controller ? { signal: controller.signal } : {}),
+          });
+          /** 헤더까지 도달했으면 타임아웃 해제 — 그대로 두면 response.text() 읽는 동안 abort되어 AbortError 발생 가능 */
+          clearLoginAbortTimer();
 
-        const data = await response.json().catch(() => ({}));
-
-        if (!response.ok) {
-          // 에러 발생 시 상태 코드(response.status)를 함께 전달
-          throw new Error(parseLoginError(data, response.status));
+          console.log("[login] HTTP response", {
+            status: response.status,
+            ok: response.ok,
+            url: loginUrl,
+            phase: "after_fetch_headers",
+          });
+        } catch (networkErr) {
+          clearLoginAbortTimer();
+          console.error(
+            "[login] fetch 실패 (네트워크·CORS·주소 오류 등)",
+            networkErr,
+            { loginUrl, platform: Platform.OS, phase: "fetch_catch" },
+          );
+          return {
+            success: false,
+            error: formatLoginCatchError(networkErr),
+          };
         }
 
-        const sessionToken =
+        let data: Record<string, unknown> = {};
+        try {
+          const raw = await response.text();
+          if (raw.trim()) {
+            data = JSON.parse(raw) as Record<string, unknown>;
+          }
+        } catch {
+          data = {};
+        }
+
+        if (!response.ok) {
+          const msg = parseLoginError(data, response.status);
+          console.error("[login] HTTP 오류 응답", {
+            status: response.status,
+            loginUrl,
+            message: msg,
+            body: data,
+          });
+          return { success: false, error: msg };
+        }
+
+        const token =
           (typeof data.access === "string" && data.access) ||
           (typeof data.access_token === "string" && data.access_token) ||
           (typeof data.token === "string" && data.token);
-        if (!sessionToken) {
-          throw new Error("서버 응답에 토큰이 없습니다.");
+        if (!token) {
+          return {
+            success: false,
+            error: "서버 응답에 로그인 토큰이 없습니다.",
+          };
         }
 
-        if (isRefreshToken(sessionToken)) {
-          throw new Error(
-            "서버에서 잘못된 토큰 형식이 반환되었습니다. 다시 로그인해주세요.",
-          );
+        if (isRefreshToken(token)) {
+          return {
+            success: false,
+            error:
+              "서버에서 잘못된 토큰 형식이 반환되었습니다. 다시 로그인해주세요.",
+          };
         }
 
+        sessionToken = token;
         setToken(sessionToken);
-
-        let persistFailed = false;
-        if (autoLogin) {
-          try {
-            await secureStoreJwt(sessionToken);
-          } catch (e) {
-            console.error("SecureStore setItem failed (auto login):", e);
-            persistFailed = true;
-          }
-        } else {
-          try {
-            await secureDeleteJwt();
-          } catch {
-            /* no stored session */
-          }
-        }
-        return persistFailed
-          ? { success: true, persistFailed: true }
-          : { success: true };
       } catch (error) {
-        console.error("Login failed:", error);
-        return { success: false, error: (error as Error).message };
+        clearLoginAbortTimer();
+        console.error("[login] 처리 중 예외", error, { loginUrl });
+        return {
+          success: false,
+          error: formatLoginCatchError(error),
+        };
       } finally {
+        clearLoginAbortTimer();
+        console.log("[login] finished HTTP branch", {
+          loginUrl,
+          phase: "finally_before_persist",
+        });
+        /** SecureStore 대기와 무관하게 버튼 로딩 종료 (웹에서 저장 지연 시 무한 로딩 방지) */
         setIsProcessing(false);
       }
+
+      if (!sessionToken) {
+        return {
+          success: false,
+          error: "로그인 처리 중 알 수 없는 오류가 발생했습니다.",
+        };
+      }
+
+      let persistFailed = false;
+      if (autoLogin) {
+        try {
+          await secureStoreJwt(sessionToken);
+        } catch (e) {
+          console.error("SecureStore setItem failed (auto login):", e);
+          persistFailed = true;
+        }
+      } else {
+        try {
+          await secureDeleteJwt();
+        } catch {
+          /* no stored session */
+        }
+      }
+      return persistFailed
+        ? { success: true, persistFailed: true }
+        : { success: true };
     },
     [],
   );
@@ -272,6 +443,7 @@ export function AuthProvider({ children }: PropsWithChildren) {
   const logout = useCallback(async () => {
     setIsProcessing(true);
     try {
+      disconnectHomeSocket();
       setToken(null);
       await secureDeleteJwt();
     } catch (e) {

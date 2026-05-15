@@ -32,8 +32,8 @@
       "reactCompiler": true
     },
     "extra": {
-      "apiBaseUrl": "http://100.127.6.89:8000/api",
-      "socketUrl": "http://100.127.6.89:3001",
+      "apiBaseUrl": "http://100.102.26.100:8000/api",
+      "socketUrl": "http://100.102.26.100:3001",
       "router": {},
       "eas": {
         "projectId": "d2194d0c-805a-4095-a0b1-53fb8dd12230"

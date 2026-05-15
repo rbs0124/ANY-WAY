@@ -301,7 +301,7 @@
                   }
                 },
                 "url": {
-                  "raw": "http://127.0.0.1:8000/api/posts/create/",
+                  "raw": "http://100.102.26.100:8000/api/posts/create/",
                   "protocol": "http",
                   "host": [
                     "127",
@@ -326,7 +326,7 @@
                 "method": "GET",
                 "header": [],
                 "url": {
-                  "raw": "http://127.0.0.1:8000/api/posts/",
+                  "raw": "http://100.102.26.100:8000/api/posts/",
                   "protocol": "http",
                   "host": [
                     "127",
@@ -359,7 +359,7 @@
                   }
                 },
                 "url": {
-                  "raw": "http://127.0.0.1:8000/api/posts/{{ANNOUNCEMENT_ID}}/",
+                  "raw": "http://100.102.26.100:8000/api/posts/{{ANNOUNCEMENT_ID}}/",
                   "protocol": "http",
                   "host": [
                     "127",
@@ -384,7 +384,7 @@
                 "method": "DELETE",
                 "header": [],
                 "url": {
-                  "raw": "http://127.0.0.1:8000/api/posts/{{ANNOUNCEMENT_ID}}/",
+                  "raw": "http://100.102.26.100:8000/api/posts/{{ANNOUNCEMENT_ID}}/",
                   "protocol": "http",
                   "host": [
                     "127",
@@ -418,7 +418,7 @@
                   }
                 },
                 "url": {
-                  "raw": "http://127.0.0.1:8000/api/posts/{{ANNOUNCEMENT_ID}}/join/",
+                  "raw": "http://100.102.26.100:8000/api/posts/{{ANNOUNCEMENT_ID}}/join/",
                   "protocol": "http",
                   "host": [
                     "127",
@@ -452,7 +452,7 @@
                 "method": "GET",
                 "header": [],
                 "url": {
-                  "raw": "http://127.0.0.1:8000/api/posts/{{ANNOUNCEMENT_ID}}/",
+                  "raw": "http://100.102.26.100:8000/api/posts/{{ANNOUNCEMENT_ID}}/",
                   "protocol": "http",
                   "host": [
                     "127",
@@ -477,7 +477,7 @@
                 "method": "POST",
                 "header": [],
                 "url": {
-                  "raw": "http://127.0.0.1:8000/api/posts/{{ANNOUNCEMENT_ID}}/leave/",
+                  "raw": "http://100.102.26.100:8000/api/posts/{{ANNOUNCEMENT_ID}}/leave/",
                   "protocol": "http",
                   "host": [
                     "127",
@@ -541,7 +541,7 @@
                   }
                 },
                 "url": {
-                  "raw": "http://127.0.0.1:8000/api/posts/{{ANNOUNCEMENT_ID}}/request-payment/",
+                  "raw": "http://100.102.26.100:8000/api/posts/{{ANNOUNCEMENT_ID}}/request-payment/",
                   "protocol": "http",
                   "host": [
                     "127",
@@ -567,7 +567,7 @@
                 "method": "GET",
                 "header": [],
                 "url": {
-                  "raw": "http://127.0.0.1:8000/api/posts/post-settlements/",
+                  "raw": "http://100.102.26.100:8000/api/posts/post-settlements/",
                   "protocol": "http",
                   "host": [
                     "127",
@@ -621,7 +621,7 @@
                 "method": "GET",
                 "header": [],
                 "url": {
-                  "raw": "http://127.0.0.1:8000/api/notifications/",
+                  "raw": "http://100.102.26.100:8000/api/notifications/",
                   "protocol": "http",
                   "host": [
                     "127",
@@ -645,7 +645,7 @@
                 "method": "GET",
                 "header": [],
                 "url": {
-                  "raw": "http://127.0.0.1:8000/api/users/notification-settings/",
+                  "raw": "http://100.102.26.100:8000/api/users/notification-settings/",
                   "protocol": "http",
                   "host": [
                     "127",
@@ -679,7 +679,7 @@
                   }
                 },
                 "url": {
-                  "raw": "http://127.0.0.1:8000/api/users/notification-settings/",
+                  "raw": "http://100.102.26.100:8000/api/users/notification-settings/",
                   "protocol": "http",
                   "host": [
                     "127",

@@ -10,47 +10,69 @@ import {
   StatusBar as RNStatusBar,
   Alert,
   ActivityIndicator,
-  TouchableWithoutFeedback,
-  Keyboard,
 } from "react-native";
 import { router } from "expo-router";
+import { DismissKeyboard } from "@/components/DismissKeyboard";
 import { ThemedText } from "@/components/themed-text";
 import { Ionicons } from "@expo/vector-icons";
 import { Image } from "expo-image";
 import { useAuth } from "../context/AuthContext";
+import {
+  API_ORIGIN,
+  getApiDebugInfo,
+  getLoginRequestUrl,
+} from "@/constants/api";
 
 export default function LoginScreen() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [autoLogin, setAutoLogin] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [loginErrorText, setLoginErrorText] = useState<string | null>(null);
   const { login, isProcessing } = useAuth();
 
+  const loginBusy = isProcessing || submitting;
+
   const handleLogin = async () => {
-    if (isProcessing) return;
+    if (loginBusy) return;
 
     if (!email.trim() || !password) {
       Alert.alert("알림", "이메일과 비밀번호를 입력해주세요.");
       return;
     }
 
+    setLoginErrorText(null);
+    setSubmitting(true);
+    const finalLoginUrl = getLoginRequestUrl();
+    console.log("[login] 최종 요청 엔드포인트 URL (화면):", finalLoginUrl);
+    console.log("[login screen] submit", {
+      ...getApiDebugInfo(),
+      loginUrl: finalLoginUrl,
+      phase: "handleLogin_before_auth_login",
+    });
     try {
       const result = await login(email, password, autoLogin);
 
       if (result.success) {
-        // 성공 로직...
         router.replace("/(tabs)");
-      } else {
-        // login 함수에서 리턴한 친절한 한국어 에러 메시지 표시
-        Alert.alert("로그인 실패", result.error);
+        return;
       }
+
+      const message =
+        result.error?.trim() || "로그인에 실패했습니다. 정보를 확인해주세요.";
+      setLoginErrorText(message);
+      Alert.alert("로그인 실패", message);
     } catch (error) {
-      // 네트워크 실패(fetch 에러) 등 예상치 못한 에러 처리
-      console.error("Login Error:", error);
-      Alert.alert(
-        "통신 오류",
-        "서버와 연결할 수 없습니다. 네트워크 상태나 주소를 확인해주세요.",
-      );
+      console.error("[login screen] 예외 (화면 catch)", error);
+      const message =
+        error instanceof Error
+          ? error.message
+          : `서버와 연결할 수 없습니다. 네트워크와 ${API_ORIGIN} 백엔드 실행 여부를 확인해주세요.`;
+      setLoginErrorText(message);
+      Alert.alert("통신 오류", message);
+    } finally {
+      setSubmitting(false);
     }
   };
 
@@ -60,7 +82,7 @@ export default function LoginScreen() {
   return (
     <View style={styles.container}>
       <RNStatusBar barStyle="light-content" hidden={true} />
-      <TouchableWithoutFeedback onPress={Keyboard.dismiss} accessible={false}>
+      <DismissKeyboard>
         <View style={styles.mainLayout}>
           <View style={styles.topSection}>
             <View style={styles.logoContainer}>
@@ -94,7 +116,10 @@ export default function LoginScreen() {
                         placeholder="이메일 아이디"
                         placeholderTextColor="#828282"
                         value={email}
-                        onChangeText={setEmail}
+                        onChangeText={(t) => {
+                          setEmail(t);
+                          if (loginErrorText) setLoginErrorText(null);
+                        }}
                         keyboardType="email-address"
                         autoCapitalize="none"
                         autoCorrect={false}
@@ -107,7 +132,10 @@ export default function LoginScreen() {
                         placeholder="비밀번호"
                         placeholderTextColor="#828282"
                         value={password}
-                        onChangeText={setPassword}
+                        onChangeText={(t) => {
+                          setPassword(t);
+                          if (loginErrorText) setLoginErrorText(null);
+                        }}
                         secureTextEntry={!showPassword}
                         autoCapitalize="none"
                         autoCorrect={false}
@@ -128,15 +156,19 @@ export default function LoginScreen() {
                     </View>
                   </View>
 
+                  {loginErrorText ? (
+                    <Text style={styles.inlineErrorText}>{loginErrorText}</Text>
+                  ) : null}
+
                   <Pressable
                     style={({ pressed }) => [
                       styles.loginButton,
-                      (pressed || isProcessing) && styles.loginButtonPressed,
+                      (pressed || loginBusy) && styles.loginButtonPressed,
                     ]}
                     onPress={handleLogin}
-                    disabled={isProcessing}
+                    disabled={loginBusy}
                   >
-                    {isProcessing ? (
+                    {loginBusy ? (
                       <ActivityIndicator size="small" color="#FFFFFF" />
                     ) : (
                       <Text style={styles.loginButtonText}>로그인</Text>
@@ -205,7 +237,7 @@ export default function LoginScreen() {
             </KeyboardAvoidingView>
           </View>
         </View>
-      </TouchableWithoutFeedback>
+      </DismissKeyboard>
     </View>
   );
 }
@@ -278,6 +310,14 @@ const styles = StyleSheet.create({
   inputWrapper: {
     position: "relative",
     width: "100%",
+  },
+  inlineErrorText: {
+    width: "80%",
+    maxWidth: 400,
+    marginBottom: 12,
+    fontSize: 13,
+    color: "#c62828",
+    textAlign: "center",
   },
   inputSpacing: {
     marginBottom: 22,

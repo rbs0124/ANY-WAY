@@ -7,13 +7,13 @@ import {
   Pressable,
   Animated,
   Modal,
-  TouchableWithoutFeedback,
   Dimensions,
   Platform,
   PixelRatio,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { ModalShield } from "@/components/DismissKeyboard";
 
 interface Passenger {
   name: string;
@@ -144,7 +144,7 @@ const SettlementDetailModal = ({
   return (
     <Modal transparent visible={visible} onRequestClose={closeModalAnimated}>
       <Pressable style={styles.modalOverlay} onPress={closeModalAnimated}>
-        <TouchableWithoutFeedback>
+        <ModalShield>
           <Animated.View
             style={[
               styles.popupContainer,
@@ -244,7 +244,7 @@ const SettlementDetailModal = ({
               </View>
             </View>
           </Animated.View>
-        </TouchableWithoutFeedback>
+        </ModalShield>
       </Pressable>
     </Modal>
   );

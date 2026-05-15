@@ -4,11 +4,7 @@ import { useRouter } from 'expo-router';
 import { ThemedView } from '@/components/themed-view';
 import { ThemedText } from '@/components/themed-text';
 import { useThemeColor } from '@/hooks/use-theme-color';
-
-// 주의: 개발 환경에 따라 API_BASE 값을 바꿔야 합니다.
-// Android 에뮬레이터(Android Studio)에서는 10.0.2.2:8000
-// Expo on device 또는 iOS 시뮬레이터는 http://127.0.0.1:8000 또는 실제 PC IP를 사용하세요.
-const API_BASE = 'http://10.0.2.2:8000';
+import { API_BASE_URL } from '@/constants/api';
 
 export default function RequestScreen() {
   const router = useRouter();
@@ -32,7 +28,7 @@ export default function RequestScreen() {
 
     setLoading(true);
     try {
-      const res = await fetch(`${API_BASE}/api/users/password/request/`, {
+      const res = await fetch(`${API_BASE_URL}/users/password/request/`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ email }),

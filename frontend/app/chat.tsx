@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   Alert,
   Animated,
@@ -15,7 +15,6 @@ import {
   Text,
   TextInput,
   TouchableOpacity,
-  TouchableWithoutFeedback,
   UIManager,
   View,
   ActivityIndicator,
@@ -30,13 +29,14 @@ import * as ImagePicker from "expo-image-picker";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useAuth } from "../context/AuthContext";
+import { ModalShield } from "@/components/DismissKeyboard";
 
 // Local Components
 import CardIcon from "@/components/Credit_card";
 
 import io from "socket.io-client";
-import Constants from "expo-constants";
-import axios from "axios";
+import { SOCKET_URL } from "@/constants/api";
+import { apiClient } from "@/lib/api";
 
 // ====================================================
 // 0. 전역 설정 (Global Config)
@@ -49,8 +49,39 @@ if (
   UIManager.setLayoutAnimationEnabledExperimental(true);
 }
 
-// TODO: 나중에 로그인 정보(Context/Redux)에서 실제 학번 가져오도록 수정 필요
-const MY_STUDENT_ID = "2024E7209";
+/** SimpleJWT access 토큰 페이로드 디코드 (user_id 추출용) */
+function decodeJwtPayload(token: string): Record<string, unknown> | null {
+  const parts = token.split(".");
+  if (parts.length !== 3) return null;
+  const base64 = parts[1].replace(/-/g, "+").replace(/_/g, "/");
+  const padded = base64.padEnd(
+    base64.length + ((4 - (base64.length % 4)) % 4),
+    "=",
+  );
+  try {
+    const decoded =
+      typeof globalThis.atob === "function"
+        ? globalThis.atob(padded)
+        : null;
+    if (!decoded) return null;
+    return JSON.parse(decoded) as Record<string, unknown>;
+  } catch {
+    return null;
+  }
+}
+
+function getAccessTokenUserId(accessToken: string | null): number | null {
+  if (!accessToken) return null;
+  const payload = decodeJwtPayload(accessToken);
+  if (!payload) return null;
+  const raw = payload.user_id;
+  if (typeof raw === "number" && Number.isFinite(raw)) return raw;
+  if (typeof raw === "string") {
+    const n = parseInt(raw, 10);
+    return Number.isFinite(n) ? n : null;
+  }
+  return null;
+}
 
 // ====================================================
 // 1. 타입 정의 (Types)
@@ -78,6 +109,26 @@ interface Message {
   senderName: string; // 보낸 사람 이름
   userId: number | string; // 프론트 로직 호환용
   time: string; // HH:mm
+}
+
+/** GET/POST 메시지 응답을 FlatList용 Message로 변환 */
+function messageFromApiPayload(
+  m: any,
+  meName: string | undefined,
+): Message {
+  const sent = m?.sent_at != null ? String(m.sent_at) : "";
+  return {
+    id: String(m.id),
+    type: m.is_system_message
+      ? "system_notice"
+      : m.sender_name === meName
+        ? "user_right"
+        : "user_left",
+    content: m.content ?? "",
+    senderName: m.sender_name ?? "",
+    userId: m.sender_name ?? "",
+    time: sent.length >= 16 ? sent.substring(11, 16) : "방금",
+  };
 }
 
 // ====================================================
@@ -179,11 +230,10 @@ export default function ChatScreen() {
   const params = useLocalSearchParams(); // 홈 화면에서 넘겨준 데이터 받기
   const { width, height } = useWindowDimensions();
 
-  // API & Socket 설정
-  const API_BASE_URL = Constants.expoConfig?.extra?.apiBaseUrl;
-  const SOCKET_URL = API_BASE_URL.replace("/api", "");
   const roomId = params.roomId || params.id;
   const postId = params.postId;
+
+  const myUserId = useMemo(() => getAccessTokenUserId(token), [token]);
 
   const incomingTime = (params.time ||
     params.departure_time ||
@@ -203,8 +253,8 @@ export default function ChatScreen() {
   const [remainingTime, setRemainingTime] = useState("");
   const [amIPayer, setAmIPayer] = useState(incomingIsMyPost); // 나중에 데이터 로딩 후 확정
 
-  // 유저 편의 변수
-  const myUser = users.find((u) => u.studentId === MY_STUDENT_ID);
+  // 유저 편의 변수 (JWT user_id ↔ 참가자 user_id 매칭)
+  const myUser = users.find((u) => u.userId === myUserId);
   const hostUser = users.find((u) => u.isHost);
 
   // 상태 플래그
@@ -243,6 +293,11 @@ export default function ChatScreen() {
   const rippleScale = useRef(new Animated.Value(1)).current;
   const rippleOpacity = useRef(new Animated.Value(0.8)).current;
   const [keyboardHeight, setKeyboardHeight] = useState(0);
+
+  const usersRef = useRef<User[]>([]);
+  useEffect(() => {
+    usersRef.current = users;
+  }, [users]);
 
   // 커스텀 Alert
   const [alertConfig, setAlertConfig] = useState({
@@ -300,19 +355,13 @@ export default function ChatScreen() {
       setIsLoading(true);
       try {
         // 1. 방 정보 가져오기 (주소 변경 완료)
-        const roomRes = await axios.get(
-          `${API_BASE_URL}/chat/rooms/${roomId}/`,
-          {
-            headers: { Authorization: `Bearer ${token}` },
-          },
-        );
+        const roomRes = await apiClient.get(`chat/rooms/${roomId}/`, {
+          headers: { Authorization: `Bearer ${token}` },
+        });
         const roomData = roomRes.data;
-        const msgRes = await axios.get(
-          `${API_BASE_URL}/chat/rooms/${roomId}/messages/`,
-          {
-            headers: { Authorization: `Bearer ${token}` },
-          },
-        );
+        const msgRes = await apiClient.get(`chat/rooms/${roomId}/messages/`, {
+          headers: { Authorization: `Bearer ${token}` },
+        });
         const msgData = Array.isArray(msgRes.data)
           ? msgRes.data
           : msgRes.data.results || [];
@@ -327,8 +376,9 @@ export default function ChatScreen() {
 
           return {
             id: p.id, // 참여자 ID (PK)
+            userId: p.user_id,
             name: p.nickname,
-            studentId: p.student_id || p.nickname, // [임시] 학번 필드 없음 -> 닉네임으로 대체
+            studentId: p.nickname, // 레거시 UI 호환(표시용)
             role: p.role,
             settlementStatus: myShare ? myShare.transfer_status : "WAITING", // 정산 상태 매핑
             isPaid: myShare ? myShare.is_confirmed : false,
@@ -343,9 +393,7 @@ export default function ChatScreen() {
         setUsers(mappedUsers);
 
         // 4. 내 역할(방장 여부) 설정
-        const me =
-          mappedUsers.find((u) => u.studentId === MY_STUDENT_ID) ||
-          mappedUsers[0];
+        const me = mappedUsers.find((u) => u.userId === myUserId);
         setAmIPayer(me?.isHost || false);
 
         // 5. 채팅방 상태 동기화 (이미 정산 중이면 UI 반영)
@@ -361,18 +409,9 @@ export default function ChatScreen() {
         }
 
         // 6. 메시지 변환
-        const mappedMessages: Message[] = msgData.map((m: any) => ({
-          id: m.id.toString(),
-          type: m.is_system_message
-            ? "system_notice"
-            : m.sender_name === me?.name
-              ? "user_right"
-              : "user_left",
-          content: m.content,
-          senderName: m.sender_name,
-          userId: m.sender_name, // ID 대용
-          time: m.sent_at ? m.sent_at.substring(11, 16) : "방금",
-        }));
+        const mappedMessages: Message[] = msgData.map((m: any) =>
+          messageFromApiPayload(m, me?.name),
+        );
         setMessages(mappedMessages);
 
         // 7. 소켓 연결
@@ -383,20 +422,26 @@ export default function ChatScreen() {
 
         setSocket(socket);
 
-        // 실시간 메시지 수신
-        socket.on("message", (newMsg: any) => {
-          const formattedMsg: Message = {
-            id: newMsg.id?.toString() || Date.now().toString(),
-            type: newMsg.is_system_message ? "system_notice" : "user_left",
-            content: newMsg.content,
-            senderName: newMsg.sender_name,
-            userId: newMsg.sender_name,
-            time: newMsg.sent_at ? newMsg.sent_at.substring(11, 16) : "방금",
-          };
-          setMessages((prev) => [...prev, formattedMsg]);
-        });
+        const onChatMessage = (payload: any) => {
+          const rid = payload?.chat_room_id;
+          if (rid == null || String(rid) !== String(roomId)) return;
+          const newMsg = payload?.message;
+          if (newMsg?.id == null) return;
+          setMessages((prev) => {
+            if (prev.some((x) => x.id === String(newMsg.id))) return prev;
+            const us = usersRef.current;
+            const meName = us.find((u) => u.userId === myUserId)?.name;
+            const formattedMsg = messageFromApiPayload(newMsg, meName);
+            return [...prev, formattedMsg];
+          });
+          requestAnimationFrame(() =>
+            flatListRef.current?.scrollToEnd({ animated: true }),
+          );
+        };
+
+        socket.on("chat.message", onChatMessage);
       } catch (error) {
-        console.error("데이터 로딩 실패:", error);
+        console.error("[chat] 데이터 로딩 실패:", error);
       } finally {
         setIsLoading(false);
       }
@@ -405,9 +450,12 @@ export default function ChatScreen() {
     fetchDataAndConnect();
 
     return () => {
-      if (socket) socket.disconnect();
+      if (socket) {
+        socket.off("chat.message");
+        socket.disconnect();
+      }
     };
-  }, [roomId]);
+  }, [roomId, token, myUserId]);
 
   // 초기 안내 팝업
   useEffect(() => {
@@ -550,15 +598,27 @@ export default function ChatScreen() {
   // 1. 메시지 전송
   const handleSendMessage = async () => {
     if (!inputText.trim()) return;
+    const text = inputText.trim();
     try {
-      await axios.post(`${API_BASE_URL}/chat/rooms/${roomId}/messages/`, {
-        content: inputText,
-        headers: { Authorization: `Bearer ${token}` },
+      const res = await apiClient.post(
+        `chat/rooms/${roomId}/messages/`,
+        { content: text },
+        { headers: { Authorization: `Bearer ${token}` } },
+      );
+      const data = res.data;
+      const us = usersRef.current;
+      const meName = us.find((u) => u.userId === myUserId)?.name;
+      const formatted = messageFromApiPayload(data, meName);
+      setMessages((prev) => {
+        if (prev.some((m) => m.id === formatted.id)) return prev;
+        return [...prev, formatted];
       });
-
       setInputText("");
+      requestAnimationFrame(() =>
+        flatListRef.current?.scrollToEnd({ animated: true }),
+      );
     } catch (error) {
-      console.error(error);
+      console.error("[chat] 메시지 전송 실패:", error);
       Alert.alert("전송 실패", "메시지를 보내지 못했습니다.");
     }
   };
@@ -589,13 +649,13 @@ export default function ChatScreen() {
 
     try {
       // 백엔드 [정산 시작] API 호출
-      await axios.post(
-        `${API_BASE_URL}/chat/rooms/${roomId}/settlement/start/`,
+      await apiClient.post(
+        `chat/rooms/${roomId}/settlement/start/`,
         {
           total_amount: Number(price),
           participant_ids: users.map((u) => u.id),
-          headers: { Authorization: `Bearer ${token}` },
         },
+        { headers: { Authorization: `Bearer ${token}` } },
       );
 
       setPaymentInputVisible(false);
@@ -614,7 +674,7 @@ export default function ChatScreen() {
       setMessages((prev) => [...prev, sysMsg]);
       if (!amIPayer) setIsDepositRequestReceived(true);
     } catch (error) {
-      console.error(error);
+      console.error("[chat] 정산 시작 실패:", error);
       Alert.alert("오류", "정산을 시작하지 못했습니다.");
     }
   };
@@ -637,12 +697,11 @@ export default function ChatScreen() {
       formData.append("image", fileData);
 
       // [API] 입금 인증샷 업로드
-      await axios.post(
-        `${API_BASE_URL}/chat/rooms/${roomId}/settlement/upload-proof/`,
+      await apiClient.post(
+        `chat/rooms/${roomId}/settlement/upload-proof/`,
         formData,
         {
           headers: {
-            "Content-Type": "multipart/form-data",
             Authorization: `Bearer ${token}`,
           },
         },
@@ -652,7 +711,7 @@ export default function ChatScreen() {
       if (myUser) {
         setUsers((prev) =>
           prev.map((u) =>
-            u.studentId === MY_STUDENT_ID
+            u.userId === myUserId
               ? {
                   ...u,
                   paydoneImage: uploadedImage, // 로컬 미리보기용
@@ -664,7 +723,7 @@ export default function ChatScreen() {
       setUploadModalVisible(false);
       setWaitingConfirmModalVisible(true);
     } catch (error) {
-      console.error(error);
+      console.error("[chat] 입금 인증 업로드 실패:", error);
       Alert.alert("실패", "사진 업로드에 실패했습니다.");
     }
   };
@@ -681,12 +740,12 @@ export default function ChatScreen() {
 
     try {
       // [API] 입금 확인 처리
-      await axios.post(
-        `${API_BASE_URL}/chat/rooms/${roomId}/settlement/confirm/`,
+      await apiClient.post(
+        `chat/rooms/${roomId}/settlement/confirm/`,
         {
           share_id: targetUserId, // 혹은 targetUser.userId (백엔드 스펙에 맞춤) [todo: API 스펙 확인 후 조정 필요]
-          headers: { Authorization: `Bearer ${token}` },
         },
+        { headers: { Authorization: `Bearer ${token}` } },
       );
 
       // UI 업데이트 (API 성공 시)
@@ -695,7 +754,7 @@ export default function ChatScreen() {
       );
       setChecklistError("");
     } catch (error) {
-      console.error(error);
+      console.error("[chat] 입금 확인 실패:", error);
       Alert.alert("오류", "입금 확인 처리에 실패했습니다.");
     }
   };
@@ -743,7 +802,7 @@ export default function ChatScreen() {
   // 공고 및 채팅방 삭제 핸들러
   const handleDeletePost = async () => {
     try {
-      await axios.delete(`${API_BASE_URL}/posts/${postId}/`, {
+      await apiClient.delete(`posts/${postId}/`, {
         headers: {
           Authorization: `Bearer ${token}`,
         },
@@ -757,7 +816,7 @@ export default function ChatScreen() {
         },
       );
     } catch (error: any) {
-      console.error("공고 삭제 실패:", error);
+      console.error("[chat] 공고 삭제 실패:", error);
       const errMsg =
         error.response?.data?.message || "마감되었거나 이미 삭제된 공고입니다.";
       showCustomAlert("삭제 불가", errMsg);
@@ -1150,8 +1209,8 @@ export default function ChatScreen() {
                         "채팅방을 나가시겠습니까?",
                         async () => {
                           try {
-                            await axios.post(
-                              `${API_BASE_URL}/posts/${postId}/leave/`,
+                            await apiClient.post(
+                              `posts/${postId}/leave/`,
                               {},
                               {
                                 headers: {
@@ -1162,7 +1221,7 @@ export default function ChatScreen() {
                             DeviceEventEmitter.emit("event.refreshPosts");
                             router.replace("/");
                           } catch (e) {
-                            console.error("퇴장 오류:", e);
+                            console.error("[chat] 퇴장 요청 실패:", e);
                             DeviceEventEmitter.emit("event.refreshPosts");
                             router.replace("/"); // 오류가 나더라도 일단 프론트에서는 내보냄
                           }
@@ -1254,7 +1313,7 @@ export default function ChatScreen() {
         visible={isPaymentInputVisible}
         onClose={() => setPaymentInputVisible(false)}
       >
-        <TouchableWithoutFeedback onPress={Keyboard.dismiss}>
+        <ModalShield dismissKeyboard>
           <View style={styles.modalContainer}>
             <Text style={styles.modalTitle}>최종 결제 금액 입력</Text>
             <Text style={styles.modalSubtitle}>
@@ -1338,7 +1397,7 @@ export default function ChatScreen() {
               <Text style={styles.confirmButtonText}>확인</Text>
             </TouchableOpacity>
           </View>
-        </TouchableWithoutFeedback>
+        </ModalShield>
       </AnimatedModal>
 
       {/* 4. [방장] 체크리스트 */}
@@ -1466,15 +1525,15 @@ export default function ChatScreen() {
           </Text>
           {/* --- 로직 변수 계산 --- */}
           {(() => {
-            const myUser = users.find((u) => u.studentId === MY_STUDENT_ID);
-            const hasExisting = !!myUser?.paydoneImage; // 기존에 올린 게 있나?
+            const myParticipant = users.find((u) => u.userId === myUserId);
+            const hasExisting = !!myParticipant?.paydoneImage; // 기존에 올린 게 있나?
             const isNewSelected = !!uploadedImage; // 방금 새로 골랐나?
 
             // 화면에 보여줄 이미지 결정 (새거 우선, 없으면 기존거)
             const displayImage = isNewSelected
               ? { uri: uploadedImage }
-              : myUser?.paydoneImage
-                ? { uri: myUser.paydoneImage }
+              : myParticipant?.paydoneImage
+                ? { uri: myParticipant.paydoneImage }
                 : null;
 
             // 버튼 텍스트 & 기능 결정

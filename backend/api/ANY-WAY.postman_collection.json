@@ -26,7 +26,7 @@
               }
             },
             "url": {
-              "raw": "http://127.0.0.1:8000/api/users/login/",
+              "raw": "http://100.102.26.100:8000/api/users/login/",
               "protocol": "http",
               "host": [
                 "127",
@@ -71,7 +71,7 @@
               }
             },
             "url": {
-              "raw": "http://127.0.0.1:8000/api/posts/create/",
+              "raw": "http://100.102.26.100:8000/api/posts/create/",
               "protocol": "http",
               "host": [
                 "127",
@@ -96,7 +96,7 @@
             "method": "GET",
             "header": [],
             "url": {
-              "raw": "http://127.0.0.1:8000/api/posts/",
+              "raw": "http://100.102.26.100:8000/api/posts/",
               "protocol": "http",
               "host": [
                 "127",
@@ -135,7 +135,7 @@
               }
             },
             "url": {
-              "raw": "http://127.0.0.1:8000/api/posts/1/",
+              "raw": "http://100.102.26.100:8000/api/posts/1/",
               "protocol": "http",
               "host": [
                 "127",
@@ -166,7 +166,7 @@
               }
             ],
             "url": {
-              "raw": "http://127.0.0.1:8000/api/posts/1/",
+              "raw": "http://100.102.26.100:8000/api/posts/1/",
               "protocol": "http",
               "host": [
                 "127",
@@ -206,7 +206,7 @@
               }
             },
             "url": {
-              "raw": "http://127.0.0.1:8000/api/posts/1/join/",
+              "raw": "http://100.102.26.100:8000/api/posts/1/join/",
               "protocol": "http",
               "host": [
                 "127",
@@ -246,7 +246,7 @@
               }
             ],
             "url": {
-              "raw": "http://127.0.0.1:8000/api/posts/1/",
+              "raw": "http://100.102.26.100:8000/api/posts/1/",
               "protocol": "http",
               "host": [
                 "127",
@@ -291,7 +291,7 @@
               }
             },
             "url": {
-              "raw": "http://127.0.0.1:8000/api/posts/1/request-payment/",
+              "raw": "http://100.102.26.100:8000/api/posts/1/request-payment/",
               "protocol": "http",
               "host": [
                 "127",
@@ -317,7 +317,7 @@
             "method": "GET",
             "header": [],
             "url": {
-              "raw": "http://127.0.0.1:8000/api/posts/post-settlements/",
+              "raw": "http://100.102.26.100:8000/api/posts/post-settlements/",
               "protocol": "http",
               "host": [
                 "127",
@@ -353,7 +353,7 @@
               }
             ],
             "url": {
-              "raw": "http://127.0.0.1:8000/api/notifications/",
+              "raw": "http://100.102.26.100:8000/api/notifications/",
               "protocol": "http",
               "host": [
                 "127",
@@ -383,7 +383,7 @@
               }
             ],
             "url": {
-              "raw": "http://127.0.0.1:8000/api/users/notification-settings/",
+              "raw": "http://100.102.26.100:8000/api/users/notification-settings/",
               "protocol": "http",
               "host": [
                 "127",
@@ -423,7 +423,7 @@
               }
             },
             "url": {
-              "raw": "http://127.0.0.1:8000/api/users/notification-settings/",
+              "raw": "http://100.102.26.100:8000/api/users/notification-settings/",
               "protocol": "http",
               "host": [
                 "127",
@@ -454,7 +454,7 @@
               }
             ],
             "url": {
-              "raw": "http://127.0.0.1:8000/api/posts/1/leave/",
+              "raw": "http://100.102.26.100:8000/api/posts/1/leave/",
               "protocol": "http",
               "host": [
                 "127",

@@ -2,10 +2,11 @@ import logging
 
 from django.conf import settings
 from django.contrib.auth import get_user_model
-from django.db import transaction
+from django.db import DatabaseError, IntegrityError, transaction
 from django.utils import timezone
 from django_filters.rest_framework import DjangoFilterBackend
 from rest_framework import generics, status, permissions, serializers
+from rest_framework.exceptions import ValidationError
 from rest_framework.response import Response
 
 import requests
@@ -112,21 +113,60 @@ class PostCreateView(generics.CreateAPIView):
         serializer.is_valid(raise_exception=True)
 
         # 중복 공고 방지
-        existing_open_post = Post.objects.filter(author=request.user, boarding_time__gte=timezone.now()).exists()
+        existing_open_post = Post.objects.filter(
+            author=request.user, boarding_time__gte=timezone.now()
+        ).exists()
         if existing_open_post:
-            raise serializers.ValidationError({"non_field_errors": ["이미 모집 중인 공고가 있습니다."]})
+            raise ValidationError(
+                {"non_field_errors": ["이미 모집 중인 공고가 있습니다."]}
+            )
 
-        post, chatroom = self.perform_create(serializer)
+        try:
+            post, chatroom = self.perform_create(serializer)
+        except IntegrityError as exc:
+            logger.exception("Post create IntegrityError: %s", exc)
+            return Response(
+                {
+                    "detail": (
+                        "저장 시 데이터 충돌이 발생했습니다. "
+                        "DB 마이그레이션(특히 Post.chatroom → chatsettlement.ChatRoom) 적용 여부와 "
+                        "동일 공고·채팅방 중복 여부를 확인하세요."
+                    ),
+                    "error_type": "integrity_error",
+                },
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        except DatabaseError as exc:
+            logger.exception("Post create DatabaseError: %s", exc)
+            return Response(
+                {
+                    "detail": "데이터베이스 오류로 공고를 저장하지 못했습니다. 서버 로그를 확인하세요.",
+                    "error_type": "database_error",
+                },
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        except Exception as exc:
+            logger.exception("Post create unexpected error: %s", exc)
+            return Response(
+                {
+                    "detail": "공고 등록 처리 중 오류가 발생했습니다. 서버 로그를 확인하세요.",
+                    "error_type": "unexpected_error",
+                },
+                status=status.HTTP_400_BAD_REQUEST,
+            )
 
         res_data = dict(serializer.data)
         res_data["id"] = post.id
         res_data["chatroom_id"] = chatroom.id
 
-        broadcast_room_event("room.created", {
-            "post_id": post.id,
-            "chatroom_id": chatroom.id,
-            "author_id": request.user.id,
-        })
+        broadcast_room_event(
+            "room.created",
+            {
+                "post_id": post.id,
+                "chatroom_id": chatroom.id,
+                "author_id": request.user.id,
+            },
+        )
 
         return Response(
             {"message": "공고가 등록되었습니다.", "data": res_data},

@@ -4,8 +4,7 @@ import { useRouter, useLocalSearchParams } from 'expo-router';
 import { ThemedView } from '@/components/themed-view';
 import { ThemedText } from '@/components/themed-text';
 import { useThemeColor } from '@/hooks/use-theme-color';
-
-const API_BASE = 'http://10.0.2.2:8000';
+import { API_BASE_URL } from '@/constants/api';
 
 export default function VerifyScreen() {
   const router = useRouter();
@@ -34,7 +33,7 @@ export default function VerifyScreen() {
     }
     setLoading(true);
     try {
-      const res = await fetch(`${API_BASE}/api/users/password/verify/`, {
+      const res = await fetch(`${API_BASE_URL}/users/password/verify/`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ email, code }),
@@ -48,6 +47,7 @@ export default function VerifyScreen() {
         Alert.alert('오류', json.detail || '인증 실패');
       }
     } catch (err) {
+      console.error('[password/Verify] 인증 요청 실패:', err);
       Alert.alert('오류', String(err));
     } finally {
       setLoading(false);
@@ -58,7 +58,7 @@ export default function VerifyScreen() {
     if (cooldown > 0) return;
     setLoading(true);
     try {
-      const res = await fetch(`${API_BASE}/api/users/password/resend/`, {
+      const res = await fetch(`${API_BASE_URL}/users/password/resend/`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ email }),
@@ -67,6 +67,7 @@ export default function VerifyScreen() {
   Alert.alert(res.ok ? '알림' : '오류', json.detail || '응답 없음');
       if (res.ok) setCooldown(10); // 10초 쿨다운
     } catch (err) {
+      console.error('[password/Verify] 재발송 실패:', err);
       Alert.alert('오류', String(err));
     } finally {
       setLoading(false);

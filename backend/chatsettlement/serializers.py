@@ -19,12 +19,15 @@ class ChatParticipantSerializer(serializers.ModelSerializer):
     채팅방 참여자 정보를 직렬화하는 시리얼라이저입니다.
     """
 
+    user_id = serializers.IntegerField(source="user.id", read_only=True)
+
     class Meta:
         # 직렬화할 모델 클래스를 나타내는 변수입니다.
         model = ChatParticipant
         # 포함할 필드 목록을 나타내는 리스트입니다.
         fields = [
             "id",
+            "user_id",
             "nickname",
             "role",
             "can_leave",

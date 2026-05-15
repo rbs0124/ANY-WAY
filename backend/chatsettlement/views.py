@@ -11,6 +11,10 @@ from rest_framework.decorators import action
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 
+import logging
+import requests
+from django.conf import settings
+
 from .models import (
     ChatParticipant,
     ChatRoom,
@@ -35,6 +39,30 @@ from .services import (
     start_settlement_service,
     upload_transfer_proof_service,
 )
+
+logger = logging.getLogger(__name__)
+
+
+def broadcast_chat_message(chat_room_id: int, message_payload: dict) -> None:
+    """
+    Node socket 서버(/events)로 chat.message 이벤트를 보냅니다.
+    payload: { chat_room_id, message: MessageSerializer dict }
+    """
+    try:
+        url = f"{settings.SOCKET_SERVER_URL.rstrip('/')}/events"
+        requests.post(
+            url,
+            json={
+                "event": "chat.message",
+                "payload": {
+                    "chat_room_id": chat_room_id,
+                    "message": message_payload,
+                },
+            },
+            timeout=2,
+        )
+    except Exception as exc:
+        logger.warning("Socket chat.message broadcast failed: %s", exc)
 
 
 def _create_system_message(chat_room: ChatRoom, content: str) -> None:
@@ -211,7 +239,9 @@ class ChatRoomViewSet(viewsets.ModelViewSet):
             content=content,
             is_system_message=False,
         )
-        return Response(MessageSerializer(message).data, status=status.HTTP_201_CREATED)
+        data = MessageSerializer(message).data
+        broadcast_chat_message(chat_room.id, data)
+        return Response(data, status=status.HTTP_201_CREATED)
 
     @action(detail=True, methods=["post"], url_path="settlement/start")
     def start_settlement(self, request, pk=None):

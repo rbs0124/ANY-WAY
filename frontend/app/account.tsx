@@ -7,7 +7,6 @@ import {
   TouchableOpacity,
   Alert,
   Dimensions,
-  Platform,
   KeyboardAvoidingView,
   Keyboard,
   ActivityIndicator,
@@ -16,12 +15,14 @@ import {
   ScrollView,
   BackHandler,
 } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
-import { DismissKeyboard } from "@/components/DismissKeyboard";
+import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
+import { DismissKeyboard, ModalShield } from "@/components/DismissKeyboard";
+import { useKeyboardFooterOffset } from "@/hooks/useKeyboardFooterOffset";
 import { router, Stack } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 
 const { width, height } = Dimensions.get("window");
+const NEXT_BUTTON_HEIGHT = 86;
 
 // --- 데이터: 은행 목록 ---
 // 실제 로고 이미지가 없으므로 브랜드 컬러와 텍스트로 대체합니다.
@@ -66,6 +67,8 @@ const InfoText: React.FC<{
 };
 
 export default function AccountScreen() {
+  const insets = useSafeAreaInsets();
+  const keyboardFooterOffset = useKeyboardFooterOffset(insets.bottom);
   // Refs
   const accountNumberRef = useRef<RNTextInput>(null);
 
@@ -214,17 +217,17 @@ export default function AccountScreen() {
     <>
       <Stack.Screen options={{ headerShown: false }} />
 
-      <SafeAreaView style={styles.container}>
+      <SafeAreaView style={styles.container} edges={["top", "left", "right"]}>
         <DismissKeyboard>
-          <KeyboardAvoidingView
-            behavior={Platform.OS === "ios" ? "padding" : "height"}
-            style={styles.contentContainer}
-          >
-            <View style={styles.innerContainer}>
-              <ScrollView
-                showsVerticalScrollIndicator={false}
-                keyboardShouldPersistTaps="handled"
-              >
+          <KeyboardAvoidingView style={styles.contentContainer}>
+            <ModalShield dismissKeyboard>
+              <View style={styles.innerContainer}>
+                <ScrollView
+                  style={styles.scrollFlex}
+                  contentContainerStyle={styles.scrollContent}
+                  showsVerticalScrollIndicator={false}
+                  keyboardShouldPersistTaps="handled"
+                >
                 <Text style={styles.title}>계좌 정보 입력</Text>
 
                 <View style={styles.formContainer}>
@@ -264,22 +267,38 @@ export default function AccountScreen() {
                     <Ionicons name="chevron-down" size={20} color="#C4C4C4" />
                   )}
                 </View>
-              </ScrollView>
+                </ScrollView>
 
-              {/* 하단 버튼 */}
-              <TouchableOpacity
-                style={[styles.nextButton, isLoading && styles.disabledButton]}
-                onPress={handleNextPress}
-                activeOpacity={0.8}
-                disabled={isLoading}
-              >
-                {isLoading ? (
-                  <ActivityIndicator color="#FFFFFF" />
-                ) : (
-                  <Text style={styles.nextButtonText}>다음</Text>
-                )}
-              </TouchableOpacity>
-            </View>
+                <View
+                  style={[
+                    styles.nextButtonFooter,
+                    {
+                      paddingBottom:
+                        keyboardFooterOffset > 0
+                          ? 0
+                          : Math.max(insets.bottom, 0),
+                      marginBottom: keyboardFooterOffset,
+                    },
+                  ]}
+                >
+                  <TouchableOpacity
+                    style={[
+                      styles.nextButton,
+                      isLoading && styles.disabledButton,
+                    ]}
+                    onPress={handleNextPress}
+                    activeOpacity={0.8}
+                    disabled={isLoading}
+                  >
+                    {isLoading ? (
+                      <ActivityIndicator color="#FFFFFF" />
+                    ) : (
+                      <Text style={styles.nextButtonText}>다음</Text>
+                    )}
+                  </TouchableOpacity>
+                </View>
+              </View>
+            </ModalShield>
           </KeyboardAvoidingView>
         </DismissKeyboard>
 
@@ -350,7 +369,15 @@ const styles = StyleSheet.create({
   },
   innerContainer: {
     flex: 1,
-    justifyContent: "space-between",
+    flexDirection: "column",
+  },
+  scrollFlex: {
+    flex: 1,
+    minHeight: 0,
+  },
+  scrollContent: {
+    flexGrow: 1,
+    paddingBottom: 24,
   },
   title: {
     fontSize: 24,
@@ -422,9 +449,12 @@ const styles = StyleSheet.create({
     fontFamily: "Inter",
   },
   // 하단 버튼
+  nextButtonFooter: {
+    backgroundColor: "#2A3F96",
+  },
   nextButton: {
     width: width,
-    height: 86,
+    height: NEXT_BUTTON_HEIGHT,
     backgroundColor: "#2A3F96",
     justifyContent: "center",
     alignItems: "center",

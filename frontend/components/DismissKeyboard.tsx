@@ -39,16 +39,18 @@ export function ModalShield({
   dismissKeyboard = false,
 }: ModalShieldProps) {
   if (Platform.OS === "web") {
-    return <View>{children}</View>;
+    return <View style={{ flex: 1 }}>{children}</View>;
   }
   if (dismissKeyboard) {
     return (
       <TouchableWithoutFeedback onPress={Keyboard.dismiss} accessible={false}>
-        <View>{children}</View>
+        <View style={{ flex: 1 }}>{children}</View>
       </TouchableWithoutFeedback>
     );
   }
   return (
-    <TouchableWithoutFeedback accessible={false}>{children}</TouchableWithoutFeedback>
+    <TouchableWithoutFeedback accessible={false}>
+      <View style={{ flex: 1 }}>{children}</View>
+    </TouchableWithoutFeedback>
   );
 }

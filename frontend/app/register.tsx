@@ -7,20 +7,21 @@ import {
   TouchableOpacity,
   Alert,
   Dimensions,
-  Platform,
   KeyboardAvoidingView,
   Keyboard,
   ActivityIndicator,
   Pressable,
   ScrollView,
 } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
-import { DismissKeyboard } from "@/components/DismissKeyboard";
+import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
+import { DismissKeyboard, ModalShield } from "@/components/DismissKeyboard";
+import { useKeyboardFooterOffset } from "@/hooks/useKeyboardFooterOffset";
 import { router, Stack } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import { API_BASE_URL } from "@/constants/api";
 
 const { width } = Dimensions.get("window");
+const NEXT_BUTTON_HEIGHT = 86;
 
 const InfoText: React.FC<{
   message: string | null;
@@ -35,6 +36,8 @@ const InfoText: React.FC<{
 };
 
 export default function RegisterScreen() {
+  const insets = useSafeAreaInsets();
+  const keyboardFooterOffset = useKeyboardFooterOffset(insets.bottom);
   const emailRef = useRef<RNTextInput>(null);
   const authCodeRef = useRef<RNTextInput>(null);
   const studentIdRef = useRef<RNTextInput>(null);
@@ -309,15 +312,15 @@ export default function RegisterScreen() {
       <Stack.Screen options={{ headerShown: false }} />
       <SafeAreaView style={styles.safeArea} edges={["top", "left", "right"]}>
         <DismissKeyboard>
-          <KeyboardAvoidingView
-            behavior={Platform.OS === "ios" ? "padding" : "height"}
-            style={styles.contentContainer}
-          >
-            <View style={styles.innerContainer}>
-              <ScrollView
-                showsVerticalScrollIndicator={false}
-                keyboardShouldPersistTaps="handled"
-              >
+          <KeyboardAvoidingView style={styles.contentContainer}>
+            <ModalShield dismissKeyboard>
+              <View style={styles.innerContainer}>
+                <ScrollView
+                  style={styles.scrollFlex}
+                  contentContainerStyle={styles.scrollContent}
+                  showsVerticalScrollIndicator={false}
+                  keyboardShouldPersistTaps="handled"
+                >
                 <Text style={styles.title}>회원가입</Text>
                 <View style={styles.formContainer}>
                   {step === 1 && (
@@ -459,21 +462,39 @@ export default function RegisterScreen() {
                     </>
                   )}
                 </View>
-              </ScrollView>
-              <TouchableOpacity
-                style={[styles.nextButton, isLoading && styles.disabledButton]}
-                onPress={step === 1 ? handleSendAuthCode : handleNextPress}
-                disabled={isLoading}
-              >
-                {isLoading ? (
-                  <ActivityIndicator color="#FFFFFF" />
-                ) : (
-                  <Text style={styles.nextButtonText}>
-                    {step === 3 ? "완료" : "다음"}
-                  </Text>
-                )}
-              </TouchableOpacity>
-            </View>
+                </ScrollView>
+                <View
+                  style={[
+                    styles.nextButtonFooter,
+                    {
+                      paddingBottom:
+                        keyboardFooterOffset > 0
+                          ? 0
+                          : Math.max(insets.bottom, 0),
+                      marginBottom: keyboardFooterOffset,
+                    },
+                  ]}
+                >
+                  <TouchableOpacity
+                    style={[
+                      styles.nextButton,
+                      isLoading && styles.disabledButton,
+                    ]}
+                    onPress={step === 1 ? handleSendAuthCode : handleNextPress}
+                    activeOpacity={0.8}
+                    disabled={isLoading}
+                  >
+                    {isLoading ? (
+                      <ActivityIndicator color="#FFFFFF" />
+                    ) : (
+                      <Text style={styles.nextButtonText}>
+                        {step === 3 ? "완료" : "다음"}
+                      </Text>
+                    )}
+                  </TouchableOpacity>
+                </View>
+              </View>
+            </ModalShield>
           </KeyboardAvoidingView>
         </DismissKeyboard>
       </SafeAreaView>
@@ -484,7 +505,12 @@ export default function RegisterScreen() {
 const styles = StyleSheet.create({
   safeArea: { flex: 1, backgroundColor: "white" },
   contentContainer: { flex: 1 },
-  innerContainer: { flex: 1, justifyContent: "space-between" },
+  innerContainer: { flex: 1, flexDirection: "column" },
+  scrollFlex: { flex: 1, minHeight: 0 },
+  scrollContent: { flexGrow: 1, paddingBottom: 24 },
+  nextButtonFooter: {
+    backgroundColor: "#2A3F96",
+  },
   disabledButton: { backgroundColor: "#A9A9A9" },
   title: {
     fontSize: 24,
@@ -545,7 +571,7 @@ const styles = StyleSheet.create({
   linkTextDisabled: { color: "#A9A9A9" },
   nextButton: {
     width: width,
-    height: 86,
+    height: NEXT_BUTTON_HEIGHT,
     backgroundColor: "#2A3F96",
     justifyContent: "center",
     alignItems: "center",

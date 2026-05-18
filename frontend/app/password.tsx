@@ -7,7 +7,6 @@ import {
   TouchableOpacity,
   Alert,
   Dimensions,
-  Platform,
   KeyboardAvoidingView,
   Keyboard,
   ActivityIndicator,
@@ -15,15 +14,62 @@ import {
   ScrollView,
   BackHandler,
 } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
+import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { DismissKeyboard, ModalShield } from "@/components/DismissKeyboard";
+import { useKeyboardFooterOffset } from "@/hooks/useKeyboardFooterOffset";
 import { router, Stack, useLocalSearchParams } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import { API_BASE_URL } from "@/constants/api";
 
 const { width } = Dimensions.get("window");
+/** 하단 고정 푸터(탭 영역) — 스크롤 `paddingBottom`과 동기화 */
+const NEXT_BUTTON_HEIGHT = 86;
 
-// 안내 메시지 컴포넌트
+/** DRF 등 API JSON의 `detail` / `error` / 필드 오류에서 메시지 추출 */
+function extractApiErrorMessage(data: unknown): string | null {
+  if (!data || typeof data !== "object") return null;
+  const d = data as Record<string, unknown>;
+
+  const detail = d.detail;
+  if (typeof detail === "string" && detail.trim()) return detail.trim();
+  if (Array.isArray(detail) && detail.length > 0) {
+    const first = detail[0];
+    if (typeof first === "string" && first.trim()) return first.trim();
+  }
+
+  const err = d.error;
+  if (typeof err === "string" && err.trim()) return err.trim();
+
+  const emailField = d.email;
+  if (Array.isArray(emailField) && emailField.length > 0) {
+    const first = emailField[0];
+    if (typeof first === "string" && first.trim()) return first.trim();
+  }
+
+  const nfe = d.non_field_errors;
+  if (Array.isArray(nfe) && nfe.length > 0) {
+    const first = nfe[0];
+    if (typeof first === "string" && first.trim()) return first.trim();
+  }
+
+  return null;
+}
+
+function withFieldErrorPrefix(message: string): string {
+  const t = message.trim();
+  if (!t) return "※ 오류가 발생했습니다.";
+  return t.startsWith("※") ? t : `※ ${t}`;
+}
+
+async function parseResponseJson(response: Response): Promise<unknown> {
+  const text = await response.text();
+  if (!text.trim()) return null;
+  try {
+    return JSON.parse(text) as unknown;
+  } catch {
+    return null;
+  }
+}
 const InfoText: React.FC<{
   message: string | null;
   type: "error" | "helper";
@@ -39,6 +85,8 @@ const InfoText: React.FC<{
 export default function PasswordScreen() {
   const params = useLocalSearchParams();
   const mode = (params.mode as string) || "find"; // 'find' | 'change'
+  const insets = useSafeAreaInsets();
+  const keyboardFooterOffset = useKeyboardFooterOffset(insets.bottom);
 
   // Refs
   const currentPasswordRef = useRef<RNTextInput>(null);
@@ -151,9 +199,10 @@ export default function PasswordScreen() {
         setCurrentPasswordError(null);
         setStep(3);
       } else {
-        const data = await response.json();
+        const data = await parseResponseJson(response);
+        const raw = extractApiErrorMessage(data);
         setCurrentPasswordError(
-          data.error || "※ 비밀번호가 일치하지 않습니다.",
+          raw ? withFieldErrorPrefix(raw) : "※ 비밀번호가 일치하지 않습니다.",
         );
       }
     } catch (error) {
@@ -177,15 +226,13 @@ export default function PasswordScreen() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ email: email }),
       });
-      const data = await response.json();
+      const data = await parseResponseJson(response);
 
       if (response.ok) {
         return true;
       } else {
-        let errorMessage = "※ 오류가 발생했습니다.";
-        if (data.email) errorMessage = `※ ${data.email[0]}`;
-        // ... 에러 처리
-        setEmailError(errorMessage);
+        const raw = extractApiErrorMessage(data);
+        setEmailError(raw ? withFieldErrorPrefix(raw) : "※ 오류가 발생했습니다.");
         return false;
       }
     } catch (error) {
@@ -238,12 +285,17 @@ export default function PasswordScreen() {
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ email: email.trim(), code: authCode.trim() }),
         });
-        const data = await response.json();
+        const data = await parseResponseJson(response);
         if (response.ok) {
           setAuthCode("");
           setStep(3);
         } else {
-          setAuthCodeError(data.error || "※ 인증코드가 올바르지 않습니다.");
+          const raw = extractApiErrorMessage(data);
+          setAuthCodeError(
+            raw
+              ? withFieldErrorPrefix(raw)
+              : "※ 인증코드가 올바르지 않습니다.",
+          );
         }
       } catch (error) {
         Alert.alert("오류", "서버와 통신할 수 없습니다.");
@@ -388,13 +440,12 @@ export default function PasswordScreen() {
       <Stack.Screen options={{ headerShown: false }} />
       <SafeAreaView style={styles.safeArea} edges={["top", "left", "right"]}>
         <DismissKeyboard>
-          <KeyboardAvoidingView
-            behavior={Platform.OS === "ios" ? "padding" : "height"}
-            style={styles.contentContainer}
-          >
+          <KeyboardAvoidingView style={styles.contentContainer}>
             <ModalShield dismissKeyboard>
               <View style={styles.innerContainer}>
                 <ScrollView
+                  style={styles.scrollFlex}
+                  contentContainerStyle={styles.scrollContent}
                   showsVerticalScrollIndicator={false}
                   keyboardShouldPersistTaps="handled"
                 >
@@ -599,27 +650,36 @@ export default function PasswordScreen() {
                   </View>
                 </ScrollView>
 
-                {/* 하단 버튼 */}
-                <TouchableOpacity
+                <View
                   style={[
-                    styles.nextButton,
-                    isLoading && styles.disabledButton,
+                    styles.nextButtonFooter,
+                    {
+                      paddingBottom:
+                        keyboardFooterOffset > 0
+                          ? 0
+                          : Math.max(insets.bottom, 0),
+                      marginBottom: keyboardFooterOffset,
+                    },
                   ]}
-                  onPress={step === 1 ? handleSendAuthCode : handleNextPress}
-                  activeOpacity={0.8}
-                  disabled={isLoading}
                 >
-                  {isLoading ? (
-                    <ActivityIndicator
-                      color="#FFFFFF"
-                      style={{ marginBottom: 10 }}
-                    />
-                  ) : (
-                    <Text style={styles.nextButtonText}>
-                      {step === 3 ? "완료" : "다음"}
-                    </Text>
-                  )}
-                </TouchableOpacity>
+                  <TouchableOpacity
+                    style={[
+                      styles.nextButton,
+                      isLoading && styles.disabledButton,
+                    ]}
+                    onPress={step === 1 ? handleSendAuthCode : handleNextPress}
+                    activeOpacity={0.8}
+                    disabled={isLoading}
+                  >
+                    {isLoading ? (
+                      <ActivityIndicator color="#FFFFFF" />
+                    ) : (
+                      <Text style={styles.nextButtonText}>
+                        {step === 3 ? "완료" : "다음"}
+                      </Text>
+                    )}
+                  </TouchableOpacity>
+                </View>
               </View>
             </ModalShield>
           </KeyboardAvoidingView>
@@ -639,7 +699,15 @@ const styles = StyleSheet.create({
   },
   innerContainer: {
     flex: 1,
-    justifyContent: "space-between",
+    flexDirection: "column",
+  },
+  scrollFlex: {
+    flex: 1,
+    minHeight: 0,
+  },
+  scrollContent: {
+    flexGrow: 1,
+    paddingBottom: 24,
   },
   disabledButton: {
     backgroundColor: "#A9A9A9",
@@ -736,9 +804,12 @@ const styles = StyleSheet.create({
   linkTextDisabled: {
     color: "#A9A9A9",
   },
+  nextButtonFooter: {
+    backgroundColor: "#2A3F96",
+  },
   nextButton: {
     width: width,
-    height: 86,
+    height: NEXT_BUTTON_HEIGHT,
     backgroundColor: "#2A3F96",
     justifyContent: "center",
     alignItems: "center",

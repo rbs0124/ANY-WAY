@@ -136,15 +136,24 @@ export default function WriteQuestionScreen() {
       return;
     }
 
+    const MAX_ATTACHMENT_BYTES = 15 * 1024 * 1024;
+
     const result = await ImagePicker.launchImageLibraryAsync({
-      mediaTypes: ImagePicker.MediaTypeOptions.Images, // 이미지만 선택
-      allowsEditing: true, // 편집(크롭) 허용 여부
-      aspect: [1, 1], // 1:1 비율 권장 (UI 박스가 정사각형이므로)
+      mediaTypes: ImagePicker.MediaTypeOptions.Images,
+      allowsEditing: false,
       quality: 1,
     });
 
     if (!result.canceled) {
-      setSelectedImage(result.assets[0].uri);
+      const asset = result.assets[0];
+      if (asset.fileSize != null && asset.fileSize > MAX_ATTACHMENT_BYTES) {
+        Alert.alert(
+          "알림",
+          "이미지 용량이 15MB를 넘습니다. 더 작은 사진을 선택해주세요.",
+        );
+        return;
+      }
+      setSelectedImage(asset.uri);
     }
   };
 
@@ -259,7 +268,7 @@ export default function WriteQuestionScreen() {
                   <Image
                     source={{ uri: selectedImage }}
                     style={styles.previewImage}
-                    resizeMode="cover"
+                    resizeMode="contain"
                   />
                   <TouchableOpacity
                     style={styles.removeImageButton}

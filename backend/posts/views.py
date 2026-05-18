@@ -3,6 +3,7 @@ import logging
 from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.db import DatabaseError, IntegrityError, transaction
+from django.db.models import Count
 from django.utils import timezone
 from django_filters.rest_framework import DjangoFilterBackend
 from rest_framework import generics, status, permissions, serializers
@@ -29,7 +30,8 @@ from users.models import UserNotificationSettings
 
 User = get_user_model()
 
-from chatsettlement.models import ChatRoom, ChatParticipant, ParticipantRole
+from chatsettlement.models import ChatRoom, ChatParticipant, ChatRoomStatus, ParticipantRole
+from chatsettlement.services import publish_system_message
 
 # =========================================================
 # 1. 공고 CRUD (기반: feature/post)
@@ -42,10 +44,13 @@ class PostListView(generics.ListAPIView):
     filterset_class = TaxiPostFilter
     
     def get_queryset(self):
-        # 모집 중 + 미래 시간인 것만 조회
-        return Post.objects.filter(
-            boarding_time__gte=timezone.now()
-        ).order_by('boarding_time')
+        # 모집 중 + 미래 시간 + 실제 참가자 1명 이상(방장 이탈 등으로 0명이 된 공고는 제외)
+        return (
+            Post.objects.filter(boarding_time__gte=timezone.now())
+            .annotate(_pcount=Count("participants"))
+            .filter(_pcount__gt=0)
+            .order_by("boarding_time")
+        )
 
     def list(self, request, *args, **kwargs):
         queryset_filtered = self.filter_queryset(self.get_queryset())
@@ -112,10 +117,17 @@ class PostCreateView(generics.CreateAPIView):
         serializer = self.get_serializer(data=request.data)
         serializer.is_valid(raise_exception=True)
 
-        # 중복 공고 방지
-        existing_open_post = Post.objects.filter(
-            author=request.user, boarding_time__gte=timezone.now()
-        ).exists()
+        # 중복 공고 방지: "모집 중"은 실제 참가자가 1명 이상일 때만 해당
+        # (방장이 leave로 빠져 참가자 0명인 Post는 DB에 남을 수 있으나 신규 작성을 막지 않음)
+        existing_open_post = (
+            Post.objects.filter(
+                author=request.user,
+                boarding_time__gte=timezone.now(),
+            )
+            .annotate(_pcount=Count("participants"))
+            .filter(_pcount__gt=0)
+            .exists()
+        )
         if existing_open_post:
             raise ValidationError(
                 {"non_field_errors": ["이미 모집 중인 공고가 있습니다."]}
@@ -191,16 +203,39 @@ class PostDetailUpdateDeleteView(generics.RetrieveUpdateDestroyAPIView):
 
     def destroy(self, request, *args, **kwargs):
         instance = self.get_object()
-        if instance.boarding_time < timezone.now():
-            return Response({"message": "마감된 공고는 삭제할 수 없습니다."}, status=status.HTTP_403_FORBIDDEN)
-        
+        now = timezone.now()
+        settlement_ended = False
+        if instance.chatroom_id:
+            settlement_ended = ChatRoom.objects.filter(
+                pk=instance.chatroom_id,
+                room_status__in=[
+                    ChatRoomStatus.SETTLED,
+                    ChatRoomStatus.FORCE_CLOSED,
+                ],
+            ).exists()
+
+        # 탑승 시간이 지난 공고는 기본 삭제 불가. 예외: 채팅 정산이 끝난 상태면 공고·채팅방 정리 허용
+        if instance.boarding_time < now and not settlement_ended:
+            return Response(
+                {"message": "마감된 공고는 삭제할 수 없습니다."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+
         post_id = instance.id
+        chatroom_id = instance.chatroom_id
         self.perform_destroy(instance)
 
-        broadcast_room_event("room.deleted", {
-            "post_id": post_id,
-            "author_id": request.user.id,
-        })
+        if chatroom_id:
+            ChatRoom.objects.filter(pk=chatroom_id).delete()
+
+        broadcast_room_event(
+            "room.deleted",
+            {
+                "post_id": post_id,
+                "chatroom_id": chatroom_id,
+                "author_id": request.user.id,
+            },
+        )
 
         return Response({"message": "공고가 삭제되었습니다."}, status=status.HTTP_200_OK)
 
@@ -237,9 +272,20 @@ class PostJoinView(generics.CreateAPIView):
                         'left_at': None,
                     },
                 )
-                if not created and participant.left_at is not None:
+                announce_join = False
+                if created:
+                    announce_join = True
+                elif participant.left_at is not None:
                     participant.left_at = None
-                    participant.save()
+                    participant.save(update_fields=["left_at"])
+                    announce_join = True
+
+                if announce_join:
+                    publish_system_message(
+                        post.chatroom,
+                        f"{nickname} 님이 채팅방에 입장했습니다.",
+                    )
+
                 print(
                     f"DEBUG: Existing post participant {user.id} synced to chat room {post.chatroom.id}, created={created}"
                 )
@@ -272,11 +318,19 @@ class PostJoinView(generics.CreateAPIView):
                     'left_at': None  # 참여 중으로 설정
                 }
             )
-            if not created:
-                # 이미 존재하지만 left_at이 있으면 재참여
-                if participant.left_at is not None:
-                    participant.left_at = None
-                    participant.save()
+            announce_join = False
+            if created:
+                announce_join = True
+            elif participant.left_at is not None:
+                participant.left_at = None
+                participant.save(update_fields=["left_at"])
+                announce_join = True
+
+            if announce_join:
+                publish_system_message(
+                    post.chatroom,
+                    f"{nickname} 님이 채팅방에 입장했습니다.",
+                )
             print(f"DEBUG: User {user.id} joined chat room {post.chatroom.id}, created={created}")
         else:
             print(f"DEBUG: Post {post.id} has no chatroom")

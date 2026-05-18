@@ -173,6 +173,10 @@ STATIC_URL = "static/"
 # (참고) STATICFILES_DIRS: 앱 외부의 공통 정적 파일 경로
 # (참고) STATIC_ROOT: 'collectstatic' 명령으로 모든 정적 파일을 모을 경로 (배포 시 사용)
 
+# 업로드 파일(정산 캡처 등): DEBUG일 때 urls.py에서 MEDIA 서빙
+MEDIA_URL = "/media/"
+MEDIA_ROOT = BASE_DIR / "media"
+
 
 # --- 12. 기본 Primary Key 설정 ---
 
@@ -232,7 +236,7 @@ SIMPLE_JWT = {
 
 SOCKET_SERVER_URL = os.environ.get(
     "SOCKET_SERVER_URL",
-    "http://100.102.26.100:3001",
+    "http://100.127.6.89:3001",
 )
 
 # --- 15. 커스텀 유저 모델 설정 ---

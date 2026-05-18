@@ -3,13 +3,20 @@
 # 뷰에서는 이 서비스 함수들을 호출하여 실제 동작을 수행합니다.
 
 from datetime import timedelta  # 시간 계산을 위한 모듈
+import logging
+from typing import Optional
+
+import requests
+from django.conf import settings  # 소켓 서버 URL
 from django.db import transaction  # 트랜잭션 관리 모듈
 from django.utils import timezone  # 타임존이 포함된 현재 시각 처리 모듈
-from django.core.exceptions import ValidationError  # 검증 에러 클래스를 위한 모듈
+from django.core.exceptions import ValidationError
+from rest_framework.exceptions import ValidationError as ApiValidationError
 
 from .models import (
     ChatRoom,
     ChatParticipant,
+    Message,
     Settlement,
     SettlementShare,
     SettlementHistory,
@@ -18,6 +25,8 @@ from .models import (
     SettlementStatus,
     TransferStatus,
 )
+
+logger = logging.getLogger(__name__)
 
 
 # 정산 시작 시 한 사람당 금액을 계산하는 헬퍼 함수입니다.
@@ -172,10 +181,15 @@ def confirm_share_service(
         raise ValidationError("정산을 시작한 사용자만 확인할 수 있습니다.")
 
     # share는 확인 대상 정산 항목을 나타내는 객체입니다.
-    share = SettlementShare.objects.select_for_update().get(
-        id=share_id,
-        settlement=settlement,
-    )
+    try:
+        share = SettlementShare.objects.select_for_update().get(
+            id=share_id,
+            settlement=settlement,
+        )
+    except SettlementShare.DoesNotExist:
+        raise ApiValidationError(
+            "해당 정산 항목을 찾을 수 없습니다. 채팅방을 나갔다가 다시 들어온 뒤 시도해주세요."
+        )
 
     # 해당 항목의 상태를 확정으로 변경합니다.
     share.transfer_status = TransferStatus.CONFIRMED_BY_PAYER
@@ -294,3 +308,53 @@ def auto_close_settlement_service(chat_room: ChatRoom) -> None:
 
     # 강제 종료된 상태로도 히스토리를 생성합니다.
     create_settlement_histories_for_room(chat_room, settlement)
+
+
+def broadcast_chat_message_payload(chat_room_id: int, message_payload: dict) -> None:
+    """
+    Node 소켓 서버(/events)로 chat.message 이벤트를 전송합니다.
+    """
+    try:
+        url = f"{settings.SOCKET_SERVER_URL.rstrip('/')}/events"
+        requests.post(
+            url,
+            json={
+                "event": "chat.message",
+                "payload": {
+                    "chat_room_id": chat_room_id,
+                    "message": message_payload,
+                },
+            },
+            timeout=2,
+        )
+    except Exception as exc:
+        logger.warning("Socket chat.message broadcast failed: %s", exc)
+
+
+def create_system_message(chat_room: ChatRoom, content: str) -> Optional[Message]:
+    """
+    시스템 안내 메시지를 DB에만 기록합니다 (브로드캐스트 없음).
+    """
+    sender_participant = chat_room.participants.order_by("joined_at", "id").first()
+    if sender_participant is None:
+        return None
+    return Message.objects.create(
+        chat_room=chat_room,
+        sender_participant=sender_participant,
+        sender_name="SYSTEM",
+        content=content,
+        is_system_message=True,
+    )
+
+
+def publish_system_message(chat_room: ChatRoom, content: str) -> Optional[Message]:
+    """
+    시스템 메시지를 저장하고 소켓으로 브로드캐스트합니다.
+    """
+    from .serializers import MessageSerializer
+
+    msg = create_system_message(chat_room, content)
+    if msg is None:
+        return None
+    broadcast_chat_message_payload(chat_room.id, MessageSerializer(msg).data)
+    return msg

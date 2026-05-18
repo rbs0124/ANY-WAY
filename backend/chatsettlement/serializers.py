@@ -2,6 +2,8 @@
 # REST API에서 사용할 직렬화/역직렬화 로직을 정의하는 파일입니다.
 # 모델 인스턴스를 JSON으로 변환하거나, 요청 데이터를 검증하는 역할을 합니다.
 
+from typing import Optional
+
 from rest_framework import serializers  # DRF 직렬화를 위한 모듈
 from .models import (
     ChatRoom,
@@ -45,8 +47,15 @@ class SettlementShareSerializer(serializers.ModelSerializer):
         source="participant.nickname",
         read_only=True,
     )
+    # participant_id는 정산 대상 ChatParticipant PK (클라이언트가 share_id와 매칭할 때 사용)
+    participant_id = serializers.IntegerField(
+        source="participant.id",
+        read_only=True,
+    )
     # is_confirmed는 해당 사용자의 정산이 완료(결제자 확인)되었는지 여부입니다.
     is_confirmed = serializers.SerializerMethodField()
+    # 입금 캡처 이미지 URL (동승자 업로드 후 방장 화면에 표시)
+    transfer_proof_image = serializers.SerializerMethodField()
 
     class Meta:
         # 직렬화할 모델 클래스를 나타내는 변수입니다.
@@ -54,10 +63,12 @@ class SettlementShareSerializer(serializers.ModelSerializer):
         # 포함할 필드 목록을 나타내는 리스트입니다.
         fields = [
             "id",
+            "participant_id",
             "participant_nickname",
             "amount",
             "transfer_status",
             "is_confirmed",
+            "transfer_proof_image",
         ]
 
     def get_is_confirmed(self, obj) -> bool:
@@ -65,6 +76,15 @@ class SettlementShareSerializer(serializers.ModelSerializer):
         transfer_status가 결제자 확인 상태인지 여부를 반환합니다.
         """
         return obj.transfer_status == TransferStatus.CONFIRMED_BY_PAYER
+
+    def get_transfer_proof_image(self, obj) -> Optional[str]:
+        if not obj.transfer_proof_image or not obj.transfer_proof_image.name:
+            return None
+        request = self.context.get("request")
+        url = obj.transfer_proof_image.url
+        if request:
+            return request.build_absolute_uri(url)
+        return url
 
 
 class SettlementSerializer(serializers.ModelSerializer):
@@ -213,8 +233,17 @@ class UploadProofSerializer(serializers.Serializer):
     동승자가 입금 캡처를 업로드할 때 사용하는 입력 데이터 시리얼라이저입니다.
     """
 
+    _MAX_IMAGE_BYTES = 15 * 1024 * 1024
+
     # image는 업로드할 이미지 파일을 나타내는 필드입니다.
     image = serializers.ImageField()
+
+    def validate_image(self, value):
+        if value.size > self._MAX_IMAGE_BYTES:
+            raise serializers.ValidationError(
+                "이미지는 15MB 이하여야 합니다."
+            )
+        return value
 
 
 class ConfirmShareSerializer(serializers.Serializer):

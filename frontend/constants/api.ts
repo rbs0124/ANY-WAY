@@ -9,13 +9,13 @@ import Constants from "expo-constants";
  * 기본 백엔드 호스트: `http://100.102.26.100:8000`. DRF 라우트는 `/api` 아래입니다.
  * `app.json` `expo.extra`로 덮어쓸 수 있습니다.
  */
-export const DEFAULT_API_ORIGIN = "http://100.102.26.100:8000";
+export const DEFAULT_API_ORIGIN = "http://100.127.6.89:8000";
 
 /** 백엔드 오리진 (기본 `http://100.102.26.100:8000`) */
 export const API_ORIGIN = DEFAULT_API_ORIGIN;
 
 const DEFAULT_API_BASE = `${DEFAULT_API_ORIGIN}/api`;
-const DEFAULT_SOCKET_URL = "http://100.102.26.100:3001";
+const DEFAULT_SOCKET_URL = "http://100.127.6.89:3001";
 
 type Extra = { apiBaseUrl?: string; socketUrl?: string } | undefined;
 

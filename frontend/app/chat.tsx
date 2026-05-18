@@ -35,7 +35,7 @@ import { ModalShield } from "@/components/DismissKeyboard";
 import CardIcon from "@/components/Credit_card";
 
 import io from "socket.io-client";
-import { SOCKET_URL } from "@/constants/api";
+import { API_BASE_URL, SOCKET_URL } from "@/constants/api";
 import { apiClient } from "@/lib/api";
 
 // ====================================================
@@ -89,6 +89,8 @@ function getAccessTokenUserId(accessToken: string | null): number | null {
 interface User {
   id: number; // ChatParticipant의 ID
   userId?: number; // 실제 User 테이블의 ID (정산 확인 요청 때 필요)
+  /** settlement API의 SettlementShare PK — 입금 확인(share_id)에 사용 */
+  settlementShareId?: number | null;
   name: string; // nickname
   studentId: string; // 학번
   role: "OWNER" | "MEMBER";
@@ -129,6 +131,33 @@ function messageFromApiPayload(
     userId: m.sender_name ?? "",
     time: sent.length >= 16 ? sent.substring(11, 16) : "방금",
   };
+}
+
+/** GET /chat/rooms/:id/ 응답의 participants·settlement를 User[] 로 매핑 */
+function mapRoomDataToUsers(roomData: any): User[] {
+  return roomData.participants.map((p: any) => {
+    const share = roomData.settlement?.shares?.find(
+      (s: any) =>
+        s.participant_id === p.id ||
+        s.participant_nickname === p.nickname,
+    );
+    return {
+      id: p.id,
+      userId: p.user_id,
+      settlementShareId: share?.id ?? null,
+      name: p.nickname,
+      studentId: p.nickname,
+      role: p.role,
+      settlementStatus: share ? share.transfer_status : "WAITING",
+      isPaid: share ? share.is_confirmed : false,
+      isHost: p.role === "OWNER",
+      status: p.can_leave ? "참여중" : "대기중",
+      time: "00:00",
+      bank: "정보없음",
+      accountNumber: "",
+      paydoneImage: share?.transfer_proof_image ?? null,
+    };
+  });
 }
 
 // ====================================================
@@ -289,6 +318,8 @@ export default function ChatScreen() {
 
   // UI 애니메이션 Refs
   const flatListRef = useRef<FlatList>(null);
+  /** params에 없을 때 GET room 응답의 ride_post_id (공고 이탈 API용) */
+  const ridePostIdRef = useRef<string | number | null>(null);
   const slideAnim = useRef(new Animated.Value(width)).current;
   const rippleScale = useRef(new Animated.Value(1)).current;
   const rippleOpacity = useRef(new Animated.Value(0.8)).current;
@@ -359,6 +390,9 @@ export default function ChatScreen() {
           headers: { Authorization: `Bearer ${token}` },
         });
         const roomData = roomRes.data;
+        if (roomData?.ride_post_id != null) {
+          ridePostIdRef.current = roomData.ride_post_id;
+        }
         const msgRes = await apiClient.get(`chat/rooms/${roomId}/messages/`, {
           headers: { Authorization: `Bearer ${token}` },
         });
@@ -368,28 +402,7 @@ export default function ChatScreen() {
 
         // 3. 백엔드 데이터를 프론트 User 형식으로 변환 (매핑)
         // (기존 코드 유지)
-        const mappedUsers: User[] = roomData.participants.map((p: any) => {
-          // 정산 정보(Shares)에서 내 상태 찾기
-          const myShare = roomData.settlement?.shares?.find(
-            (s: any) => s.participant_nickname === p.nickname,
-          );
-
-          return {
-            id: p.id, // 참여자 ID (PK)
-            userId: p.user_id,
-            name: p.nickname,
-            studentId: p.nickname, // 레거시 UI 호환(표시용)
-            role: p.role,
-            settlementStatus: myShare ? myShare.transfer_status : "WAITING", // 정산 상태 매핑
-            isPaid: myShare ? myShare.is_confirmed : false,
-            isHost: p.role === "OWNER",
-            status: p.can_leave ? "참여중" : "대기중",
-            time: "00:00", // [임시] 입장 시간 정보 없음 -> 기본값 처리
-            bank: "정보없음", // [임시] 은행 정보 없음 -> 기본값 처리
-            accountNumber: "", // [임시] 계좌번호 정보 없음 -> 기본값 처리
-            paydoneImage: myShare?.transfer_proof_image || null, // [임시] 이미지 URL 없음 -> null
-          };
-        });
+        const mappedUsers: User[] = mapRoomDataToUsers(roomData);
         setUsers(mappedUsers);
 
         // 4. 내 역할(방장 여부) 설정
@@ -427,6 +440,29 @@ export default function ChatScreen() {
           if (rid == null || String(rid) !== String(roomId)) return;
           const newMsg = payload?.message;
           if (newMsg?.id == null) return;
+
+          if (newMsg.is_system_message) {
+            const body = String(newMsg.content ?? "");
+            if (body.includes("정산") && body.includes("시작")) {
+              const me = usersRef.current.find((u) => u.userId === myUserId);
+              if (me && !me.isHost) {
+                setIsDepositRequestReceived(true);
+              }
+            }
+            if (body.includes("입금 캡처") && body.includes("업로드")) {
+              void (async () => {
+                try {
+                  const roomRes = await apiClient.get(`chat/rooms/${roomId}/`, {
+                    headers: { Authorization: `Bearer ${token}` },
+                  });
+                  setUsers(mapRoomDataToUsers(roomRes.data));
+                } catch (e) {
+                  console.error("[chat] 입금 캡처 후 방 동기화 실패:", e);
+                }
+              })();
+            }
+          }
+
           setMessages((prev) => {
             if (prev.some((x) => x.id === String(newMsg.id))) return prev;
             const us = usersRef.current;
@@ -439,7 +475,42 @@ export default function ChatScreen() {
           );
         };
 
+        const onRoomDeleted = (payload: any) => {
+          const eventRoomId = payload?.chatroom_id ?? payload?.chat_room_id;
+          const eventPostId = payload?.post_id;
+          const authorId = payload?.author_id;
+
+          const matchesRoom =
+            eventRoomId != null && String(eventRoomId) === String(roomId);
+          const matchesPost =
+            eventPostId != null &&
+            ridePostIdRef.current != null &&
+            String(eventPostId) === String(ridePostIdRef.current);
+
+          if (!matchesRoom && !matchesPost) return;
+
+          // 방장(삭제 실행자)은 이미 화면 이탈 중일 수 있음 — 알림 없이 목록만 동기화
+          if (
+            authorId != null &&
+            myUserId != null &&
+            Number(authorId) === Number(myUserId)
+          ) {
+            DeviceEventEmitter.emit("event.refreshPosts");
+            return;
+          }
+
+          showCustomAlert(
+            "채팅방 종료",
+            "방장이 공고를 종료했습니다.\n홈으로 이동합니다.",
+            () => {
+              DeviceEventEmitter.emit("event.refreshPosts");
+              router.replace("/");
+            },
+          );
+        };
+
         socket.on("chat.message", onChatMessage);
+        socket.on("room.deleted", onRoomDeleted);
       } catch (error) {
         console.error("[chat] 데이터 로딩 실패:", error);
       } finally {
@@ -452,6 +523,7 @@ export default function ChatScreen() {
     return () => {
       if (socket) {
         socket.off("chat.message");
+        socket.off("room.deleted");
         socket.disconnect();
       }
     };
@@ -595,6 +667,96 @@ export default function ChatScreen() {
   // [Handlers] 이벤트 핸들러
   // ------------------------------------------------
 
+  const getEffectivePostId = (): string | number | undefined => {
+    const raw = postId ?? ridePostIdRef.current;
+    return Array.isArray(raw) ? raw[0] : raw;
+  };
+
+  /** 공고 참여 취소(방장·참가자 공통) 후 홈으로 */
+  const leavePostAndGoHome = async () => {
+    const effectivePostId = getEffectivePostId();
+    if (
+      effectivePostId != null &&
+      String(effectivePostId) !== "" &&
+      String(effectivePostId) !== "undefined"
+    ) {
+      try {
+        await apiClient.post(
+          `posts/${effectivePostId}/leave/`,
+          {},
+          { headers: { Authorization: `Bearer ${token}` } },
+        );
+      } catch (e) {
+        console.error("[chat] 공고 이탈 실패:", e);
+      }
+    }
+    DeviceEventEmitter.emit("event.refreshPosts");
+    router.replace("/");
+  };
+
+  /** 방장용: 공고 DELETE (탑승 시간 경과 + 정산 종료 시 백엔드에서 허용) */
+  const runDeletePostApi = async (): Promise<void> => {
+    const effectivePostId = getEffectivePostId();
+    if (
+      effectivePostId == null ||
+      String(effectivePostId) === "" ||
+      String(effectivePostId) === "undefined"
+    ) {
+      return;
+    }
+    await apiClient.delete(`posts/${effectivePostId}/`, {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+  };
+
+  const deletePostAndGoHome = async () => {
+    try {
+      await runDeletePostApi();
+    } catch (e) {
+      console.error("[chat] 공고·채팅방 삭제 실패:", e);
+      throw e;
+    }
+    DeviceEventEmitter.emit("event.refreshPosts");
+    router.replace("/");
+  };
+
+  /** 방장은 공고·채팅방 삭제, 참가자는 이탈 */
+  const hostDeletePostOrMemberLeave = async () => {
+    if (amIPayer) {
+      try {
+        await deletePostAndGoHome();
+      } catch {
+        await leavePostAndGoHome();
+      }
+    } else {
+      await leavePostAndGoHome();
+    }
+  };
+
+  /**
+   * 출발+2시간 초과 모달에서 홈으로 나갈 때:
+   * - 미정산: force-close 후 방장은 공고 삭제·참가자는 이탈
+   * - 전원 정산: 방장은 공고 삭제·참가자는 이탈
+   */
+  const exitAfterSettlementDeadlineModal = async (
+    needsServerForceClose: boolean,
+  ) => {
+    if (needsServerForceClose) {
+      try {
+        await apiClient.post(
+          `chat/rooms/${roomId}/settlement/force-close/`,
+          {},
+          { headers: { Authorization: `Bearer ${token}` } },
+        );
+      } catch (e) {
+        console.error("[chat] 정산 강제 종료 API 실패:", e);
+      }
+    }
+
+    setForceExitVisible(false);
+    await hostDeletePostOrMemberLeave();
+  };
+
   // 1. 메시지 전송
   const handleSendMessage = async () => {
     if (!inputText.trim()) return;
@@ -642,11 +804,6 @@ export default function ChatScreen() {
       return;
     }
 
-    const currentHost = users.find((u) => u.isHost) || myUser; // 방장 정보 찾기
-    const hostName = currentHost?.name || "방장";
-    const hostBank = currentHost?.bank || "은행정보없음";
-    const hostAccount = currentHost?.accountNumber || "계좌정보없음";
-
     try {
       // 백엔드 [정산 시작] API 호출
       await apiClient.post(
@@ -661,25 +818,14 @@ export default function ChatScreen() {
       setPaymentInputVisible(false);
       setIsPriceSet(true); // UI 변경
 
-      // 시스템 메시지 추가 (프론트에서 선반영)
-      const pricePerPerson = Math.floor(Number(price) / (peopleCount || 1));
-      const sysMsg: Message = {
-        id: `sys_pay_${Date.now()}`,
-        type: "system_notice",
-        content: `${hostName}님에게 ${pricePerPerson}원을 입금해 주세요!\n계좌번호: ${hostAccount}, ${hostBank}, 예금주 ${hostName}`,
-        senderName: "SYSTEM",
-        userId: -1,
-        time: "방금",
-      };
-      setMessages((prev) => [...prev, sysMsg]);
-      if (!amIPayer) setIsDepositRequestReceived(true);
+      // 시스템 안내는 백엔드 저장 + 소켓(chat.message) 브로드캐스트로 동승자에게 전달됨
     } catch (error) {
       console.error("[chat] 정산 시작 실패:", error);
       Alert.alert("오류", "정산을 시작하지 못했습니다.");
     }
   };
 
-  // 4. [참여자] 입금 인증샷 전송
+  // 4. [참여자] 입금 인증샷 전송 (RN에서는 axios+FormData가 FILES로 안 잡히는 경우가 있어 fetch 사용)
   const handleUploadSubmit = async () => {
     if (!uploadedImage) {
       setUploadError("사진을 선택해주세요");
@@ -687,25 +833,47 @@ export default function ChatScreen() {
     }
 
     try {
+      const uri = uploadedImage;
+      const lower = uri.toLowerCase();
+      const mime = lower.endsWith(".png") || lower.includes("image/png")
+        ? "image/png"
+        : lower.endsWith(".webp")
+          ? "image/webp"
+          : "image/jpeg";
+      const ext =
+        mime === "image/png" ? "png" : mime === "image/webp" ? "webp" : "jpg";
+
       const formData = new FormData();
-      const fileData = {
-        uri: uploadedImage,
-        type: "image/jpeg",
-        name: "payment_proof.jpg",
-      } as any;
+      formData.append("image", {
+        uri,
+        name: `payment_proof.${ext}`,
+        type: mime,
+      } as any);
 
-      formData.append("image", fileData);
+      const rid = Array.isArray(roomId) ? roomId[0] : roomId;
+      const uploadUrl = `${API_BASE_URL}/chat/rooms/${rid}/settlement/upload-proof/`;
 
-      // [API] 입금 인증샷 업로드
-      await apiClient.post(
-        `chat/rooms/${roomId}/settlement/upload-proof/`,
-        formData,
-        {
-          headers: {
-            Authorization: `Bearer ${token}`,
-          },
+      const response = await fetch(uploadUrl, {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${token}`,
+          Accept: "application/json",
         },
-      );
+        body: formData,
+      });
+
+      if (!response.ok) {
+        const errBody = (await response.json().catch(() => ({}))) as {
+          image?: string[];
+          detail?: string;
+        };
+        console.error("[chat] upload-proof 응답:", response.status, errBody);
+        const msg =
+          errBody.image?.[0] ||
+          errBody.detail ||
+          "사진 업로드에 실패했습니다.";
+        throw new Error(msg);
+      }
 
       // 성공 시 처리
       if (myUser) {
@@ -722,35 +890,42 @@ export default function ChatScreen() {
       }
       setUploadModalVisible(false);
       setWaitingConfirmModalVisible(true);
-    } catch (error) {
+    } catch (error: unknown) {
       console.error("[chat] 입금 인증 업로드 실패:", error);
-      Alert.alert("실패", "사진 업로드에 실패했습니다.");
+      const msg =
+        error instanceof Error ? error.message : "사진 업로드에 실패했습니다.";
+      Alert.alert("실패", msg);
     }
   };
 
   // 5. [방장] 입금 확인 처리
-  const togglePaymentConfirm = async (targetUserId: number) => {
-    // 서버 응답 없이 내 화면에서만 강제로 '입금 완료(파란색)'로 변경
-    setUsers((prev) =>
-      prev.map((u) => (u.id === targetUserId ? { ...u, isPaid: true } : u)),
-    );
+  const togglePaymentConfirm = async (
+    participantId: number,
+    settlementShareId: number | null | undefined,
+  ) => {
+    if (settlementShareId == null) {
+      Alert.alert(
+        "알림",
+        "정산 항목을 찾을 수 없습니다. 채팅방을 나갔다가 다시 들어온 뒤 시도해주세요.",
+      );
+      return;
+    }
 
-    // 체크리스트 에러 메시지 초기화
     setChecklistError("");
 
     try {
-      // [API] 입금 확인 처리
       await apiClient.post(
         `chat/rooms/${roomId}/settlement/confirm/`,
         {
-          share_id: targetUserId, // 혹은 targetUser.userId (백엔드 스펙에 맞춤) [todo: API 스펙 확인 후 조정 필요]
+          share_id: settlementShareId,
         },
         { headers: { Authorization: `Bearer ${token}` } },
       );
 
-      // UI 업데이트 (API 성공 시)
       setUsers((prev) =>
-        prev.map((u) => (u.id === targetUserId ? { ...u, isPaid: true } : u)),
+        prev.map((u) =>
+          u.id === participantId ? { ...u, isPaid: true } : u,
+        ),
       );
       setChecklistError("");
     } catch (error) {
@@ -759,54 +934,63 @@ export default function ChatScreen() {
     }
   };
 
-  // 6. [방장] 최종 정산 완료
-  const handleCheckListSubmit = () => {
+  // 6. [방장] 최종 정산 완료 — 서버에서 이미 SETTLED인 경우 공고·채팅방 DELETE
+  const handleCheckListSubmit = async () => {
     const others = users.filter((u) => !u.isHost);
     const allPaid = others.every((u) => u.isPaid);
-    // 방장(자신)을 제외한 인원 필터링 로직 (실제 데이터에 맞게 조정 필요)
-    //const targetUsers = users.filter(u => u.studentId !== MY_STUDENT_ID);
-    //const allPaid = targetUsers.every(u => u.isPaid);
 
     if (!allPaid) {
       setChecklistError("모든 인원의 입금을 확인해주세요");
       return;
     }
 
-    // 필요하다면 정산 완료 API 호출 추가
-    // await axios.post(...)
-
-    // 정산 완료 처리 후 홈으로
     setCheckListVisible(false);
-    showCustomAlert("정산 완료", "정산이 완료되어 채팅방이 종료됩니다.", () =>
-      router.replace("/"),
-    );
+    try {
+      await runDeletePostApi();
+      DeviceEventEmitter.emit("event.refreshPosts");
+      showCustomAlert(
+        "정산 완료",
+        "정산이 완료되어 공고와 채팅방이 삭제되었습니다.",
+        () => router.replace("/"),
+      );
+    } catch (error: any) {
+      console.error("[chat] 정산 후 공고 삭제 실패:", error);
+      const errMsg =
+        error.response?.data?.message ||
+        "공고를 삭제하지 못했습니다. 입금 확인이 모두 반영된 뒤 다시 시도해주세요.";
+      showCustomAlert("오류", errMsg);
+    }
   };
 
   // 갤러리 열기 핸들러
   const pickImage = async () => {
     // 1. 갤러리 권한 요청 및 열기
+    const MAX_PROOF_BYTES = 15 * 1024 * 1024; // 서버와 동일 (비정상 대용량만 차단)
+
     let result = await ImagePicker.launchImageLibraryAsync({
-      mediaTypes: ImagePicker.MediaTypeOptions.Images, // 이미지만 (동영상 X)
-      allowsEditing: true, // 편집(크롭) 허용 여부
-      aspect: [4, 3], // 비율
-      quality: 1, // 화질 (0~1)
+      mediaTypes: ImagePicker.MediaTypeOptions.Images,
+      allowsEditing: false, // 원본 비율·해상도 유지 (강제 크롭 없음)
+      quality: 1,
     });
 
-    // 2. 선택을 취소하지 않았다면 -> 상태에 저장
     if (!result.canceled) {
-      setUploadedImage(result.assets[0].uri);
-      setUploadError(""); // 에러 메시지 초기화
+      const asset = result.assets[0];
+      if (asset.fileSize != null && asset.fileSize > MAX_PROOF_BYTES) {
+        showCustomAlert(
+          "알림",
+          "이미지 용량이 15MB를 넘습니다. 더 작은 사진을 선택해주세요.",
+        );
+        return;
+      }
+      setUploadedImage(asset.uri);
+      setUploadError("");
     }
   };
 
   // 공고 및 채팅방 삭제 핸들러
   const handleDeletePost = async () => {
     try {
-      await apiClient.delete(`posts/${postId}/`, {
-        headers: {
-          Authorization: `Bearer ${token}`,
-        },
-      });
+      await runDeletePostApi();
       showCustomAlert(
         "삭제 완료",
         "공고 및 채팅방이 성공적으로 삭제되었습니다.",
@@ -1170,69 +1354,53 @@ export default function ChatScreen() {
               <Text style={styles.drawerTitle}>채팅방 참여자</Text>
             </View>
 
-            {/* 나가기 / 삭제 버튼 */}
-            {amIPayer
-              ? // [방장] 공고 삭제 버튼 (백엔드 로직에 따라 출발 시간 전까지만 삭제 가능)
-                !isArrivalConfirmed && (
-                  <TouchableOpacity
+            {/* 나가기 / 삭제: 방장은 출발 전에만 공고 삭제 (이후에는 정산 완료 시 checklist에서 공고 삭제) */}
+            {amIPayer ? (
+              !isArrivalConfirmed && (
+                <TouchableOpacity
+                  style={[
+                    styles.headerLeaveButton,
+                    { backgroundColor: "#FFEDED" },
+                  ]}
+                  onPress={() => {
+                    showCustomAlert(
+                      "공고 삭제",
+                      "정말로 이 공고를 삭제하시겠습니까?\n삭제 시 참여자 모두가 퇴장됩니다.",
+                      handleDeletePost,
+                      true,
+                    );
+                  }}
+                >
+                  <Text
                     style={[
-                      styles.headerLeaveButton,
-                      { backgroundColor: "#FFEDED" },
+                      styles.headerLeaveText,
+                      { color: "#FF2121", fontWeight: "600" },
                     ]}
-                    onPress={() => {
-                      showCustomAlert(
-                        "공고 삭제",
-                        "정말로 이 공고를 삭제하시겠습니까?\n삭제 시 참여자 모두가 퇴장됩니다.",
-                        handleDeletePost, // 확인 눌렀을 때 실행
-                        true, // 취소 버튼 활성화
-                      );
-                    }}
                   >
-                    <Text
-                      style={[
-                        styles.headerLeaveText,
-                        { color: "#FF2121", fontWeight: "600" },
-                      ]}
-                    >
-                      공고 삭제
-                    </Text>
-                  </TouchableOpacity>
-                )
-              : // [참여자] 기존 채팅방 나가기 버튼
-                (!isArrivalConfirmed || // 출발 전이거나
-                  (myUser?.isPaid && !amIPayer)) && ( // 입금 확인을 받은 멤버거나
-                  <TouchableOpacity
-                    style={styles.headerLeaveButton}
-                    onPress={() => {
-                      showCustomAlert(
-                        "나가기",
-                        "채팅방을 나가시겠습니까?",
-                        async () => {
-                          try {
-                            await apiClient.post(
-                              `posts/${postId}/leave/`,
-                              {},
-                              {
-                                headers: {
-                                  Authorization: `Bearer ${token}`,
-                                },
-                              },
-                            );
-                            DeviceEventEmitter.emit("event.refreshPosts");
-                            router.replace("/");
-                          } catch (e) {
-                            console.error("[chat] 퇴장 요청 실패:", e);
-                            DeviceEventEmitter.emit("event.refreshPosts");
-                            router.replace("/"); // 오류가 나더라도 일단 프론트에서는 내보냄
-                          }
-                        },
-                        true,
-                      );
-                    }}
-                  >
-                    <Text style={styles.headerLeaveText}>채팅방 나가기</Text>
-                  </TouchableOpacity>
-                )}
+                    공고 삭제
+                  </Text>
+                </TouchableOpacity>
+              )
+            ) : (
+              (!isArrivalConfirmed ||
+                (myUser?.isPaid && !amIPayer)) && (
+                <TouchableOpacity
+                  style={styles.headerLeaveButton}
+                  onPress={() => {
+                    showCustomAlert(
+                      "나가기",
+                      "채팅방을 나가시겠습니까?",
+                      () => {
+                        void leavePostAndGoHome();
+                      },
+                      true,
+                    );
+                  }}
+                >
+                  <Text style={styles.headerLeaveText}>채팅방 나가기</Text>
+                </TouchableOpacity>
+              )
+            )}
           </View>
           <Text style={styles.drawerSubtitle}>
             현재 {users.length}명이 참여 중입니다
@@ -1452,7 +1620,9 @@ export default function ChatScreen() {
                     styles.checkButton,
                     u.isPaid ? styles.checkBtnActive : styles.checkBtnInactive,
                   ]}
-                  onPress={() => togglePaymentConfirm(u.id)}
+                  onPress={() =>
+                    togglePaymentConfirm(u.id, u.settlementShareId)
+                  }
                 >
                   <Text
                     style={[
@@ -1478,40 +1648,14 @@ export default function ChatScreen() {
           ) : null}
           <TouchableOpacity
             style={styles.confirmButton}
-            onPress={handleCheckListSubmit}
+            onPress={() => {
+              void handleCheckListSubmit();
+            }}
           >
             <Text style={styles.confirmButtonText}>확인</Text>
           </TouchableOpacity>
         </View>
       </AnimatedModal>
-
-      <Modal
-        visible={!!selectedImage}
-        transparent={true}
-        onRequestClose={() => setSelectedImage(null)}
-      >
-        <View
-          style={{
-            flex: 1,
-            backgroundColor: "black",
-            justifyContent: "center",
-          }}
-        >
-          <TouchableOpacity
-            style={{ position: "absolute", top: 50, right: 20 }}
-            onPress={() => setSelectedImage(null)}
-          >
-            <Ionicons name="close" size={30} color="white" />
-          </TouchableOpacity>
-          {selectedImage && (
-            <Image
-              source={{ uri: selectedImage }}
-              style={{ width: "100%", height: "80%" }}
-              resizeMode="contain"
-            />
-          )}
-        </View>
-      </Modal>
 
       {/* 5. [참여자] 업로드 */}
       <AnimatedModal
@@ -1697,7 +1841,9 @@ export default function ChatScreen() {
 
               <TouchableOpacity
                 style={[styles.confirmButton, { backgroundColor: "#FF2121" }]}
-                onPress={() => router.replace("/")} // 홈으로 강제 이동
+                onPress={() => {
+                  void exitAfterSettlementDeadlineModal(true);
+                }}
               >
                 <Text style={styles.confirmButtonText}>확인 및 홈으로</Text>
               </TouchableOpacity>
@@ -1721,7 +1867,9 @@ export default function ChatScreen() {
 
               <TouchableOpacity
                 style={[styles.confirmButton, { backgroundColor: "#2A3F96" }]}
-                onPress={() => router.replace("/")}
+                onPress={() => {
+                  void exitAfterSettlementDeadlineModal(false);
+                }}
               >
                 <Text style={styles.confirmButtonText}>홈으로 돌아가기</Text>
               </TouchableOpacity>
@@ -1786,32 +1934,41 @@ export default function ChatScreen() {
             top: 0,
             left: 0,
             right: 0,
-            bottom: 0, // 전체 화면 덮기
-            backgroundColor: "rgba(0,0,0,0.9)",
-            zIndex: 9999, // 체크리스트보다 무조건 위에 뜨게 함
-            elevation: 9999, // 안드로이드용 z-index
+            bottom: 0,
+            backgroundColor: "#000",
+            zIndex: 9999,
+            elevation: 9999,
             justifyContent: "center",
             alignItems: "center",
+            paddingHorizontal: 12,
+            paddingTop: insets.top + 8,
+            paddingBottom: insets.bottom + 12,
           }}
         >
-          {/* 닫기 버튼 */}
           <TouchableOpacity
             style={{
               position: "absolute",
-              top: 50,
-              right: 20,
+              top: insets.top + 8,
+              right: 16,
               zIndex: 10000,
-              padding: 10,
+              padding: 8,
             }}
             onPress={() => setSelectedImage(null)}
+            accessibilityLabel="이미지 닫기"
           >
-            <Ionicons name="close" size={40} color="white" />
+            <Ionicons name="close" size={36} color="white" />
           </TouchableOpacity>
 
-          {/* 이미지 영역 */}
           <Image
             source={{ uri: String(selectedImage) }}
-            style={{ width: "90%", height: "70%", borderRadius: 8 }}
+            style={{
+              width: width - 24,
+              height: Math.max(
+                120,
+                height - insets.top - insets.bottom - 72,
+              ),
+              borderRadius: 8,
+            }}
             resizeMode="contain"
             onError={(e) =>
               console.log("이미지 로드 실패:", e.nativeEvent.error)

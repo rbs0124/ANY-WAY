@@ -12,8 +12,9 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 
 import logging
-import requests
-from django.conf import settings
+
+from notifications.models import Notification
+from users.models import UserNotificationSettings
 
 from .models import (
     ChatParticipant,
@@ -36,50 +37,13 @@ from .serializers import (
 from .services import (
     auto_close_settlement_service,
     confirm_share_service,
+    broadcast_chat_message_payload,
+    publish_system_message,
     start_settlement_service,
     upload_transfer_proof_service,
 )
 
 logger = logging.getLogger(__name__)
-
-
-def broadcast_chat_message(chat_room_id: int, message_payload: dict) -> None:
-    """
-    Node socket 서버(/events)로 chat.message 이벤트를 보냅니다.
-    payload: { chat_room_id, message: MessageSerializer dict }
-    """
-    try:
-        url = f"{settings.SOCKET_SERVER_URL.rstrip('/')}/events"
-        requests.post(
-            url,
-            json={
-                "event": "chat.message",
-                "payload": {
-                    "chat_room_id": chat_room_id,
-                    "message": message_payload,
-                },
-            },
-            timeout=2,
-        )
-    except Exception as exc:
-        logger.warning("Socket chat.message broadcast failed: %s", exc)
-
-
-def _create_system_message(chat_room: ChatRoom, content: str) -> None:
-    """
-    시스템 안내 메시지를 채팅방에 기록합니다.
-    """
-    # sender_participant는 시스템 메시지에서도 FK 제약을 맞추기 위해 첫 참여자를 사용합니다.
-    sender_participant = chat_room.participants.order_by("joined_at", "id").first()
-    if sender_participant is None:
-        return
-    Message.objects.create(
-        chat_room=chat_room,
-        sender_participant=sender_participant,
-        sender_name="SYSTEM",
-        content=content,
-        is_system_message=True,
-    )
 
 
 class ChatRoomViewSet(viewsets.ModelViewSet):
@@ -137,7 +101,7 @@ class ChatRoomViewSet(viewsets.ModelViewSet):
             nickname=nickname,
             role=ParticipantRole.OWNER,
         )
-        _create_system_message(chat_room, "채팅방이 생성되었습니다.")
+        publish_system_message(chat_room, "채팅방이 생성되었습니다.")
 
     @action(detail=True, methods=["post"], url_path="join")
     def join(self, request, pk=None):
@@ -170,7 +134,10 @@ class ChatRoomViewSet(viewsets.ModelViewSet):
             nickname=nickname,
             role=ParticipantRole.MEMBER,
         )
-        _create_system_message(chat_room, f"{participant.nickname} 님이 입장했습니다.")
+        publish_system_message(
+            chat_room,
+            f"{participant.nickname} 님이 채팅방에 입장했습니다.",
+        )
         return Response(ChatRoomSerializer(chat_room, context={"request": request}).data, status=status.HTTP_201_CREATED)
 
     @action(detail=True, methods=["post"], url_path="leave")
@@ -193,7 +160,10 @@ class ChatRoomViewSet(viewsets.ModelViewSet):
             )
         participant.left_at = timezone.now()
         participant.save(update_fields=["left_at"])
-        _create_system_message(chat_room, f"{participant.nickname} 님이 퇴장했습니다.")
+        publish_system_message(
+            chat_room,
+            f"{participant.nickname} 님이 채팅방을 나갔습니다.",
+        )
         return Response(status=status.HTTP_204_NO_CONTENT)
 
     @action(detail=True, methods=["get", "post"], url_path="messages")
@@ -240,7 +210,7 @@ class ChatRoomViewSet(viewsets.ModelViewSet):
             is_system_message=False,
         )
         data = MessageSerializer(message).data
-        broadcast_chat_message(chat_room.id, data)
+        broadcast_chat_message_payload(chat_room.id, data)
         return Response(data, status=status.HTTP_201_CREATED)
 
     @action(detail=True, methods=["post"], url_path="settlement/start")
@@ -269,14 +239,32 @@ class ChatRoomViewSet(viewsets.ModelViewSet):
             total_amount=serializer.validated_data["total_amount"],
             participant_ids=serializer.validated_data["participant_ids"],
         )
-        _create_system_message(
+        total = settlement.total_amount
+        per_user = settlement.per_user_amount
+        payer_name = payer_participant.nickname
+
+        publish_system_message(
             chat_room,
-            "출발 시간이 되었습니다. 결제자는 최종 결제금액을 입력해 정산을 시작해주세요.",
+            f"정산이 시작되었습니다. 총 {total}원(1인당 {per_user}원). "
+            f"{payer_name}님께 입금 후 채팅에서 입금 캡처를 업로드해주세요.",
         )
-        _create_system_message(
-            chat_room,
-            "동승자는 입금 후 캡처 이미지를 업로드해주세요. 결제자가 확인하면 퇴장할 수 있습니다.",
-        )
+
+        for cp in chat_room.participants.filter(left_at__isnull=True).exclude(
+            user=request.user
+        ):
+            settings, _ = UserNotificationSettings.objects.get_or_create(user=cp.user)
+            if settings.allow_payment:
+                note = (
+                    f"{payer_name}님이 정산을 시작했습니다. "
+                    f"1인당 {per_user}원 입금 후 채팅에서 캡처를 올려주세요."
+                )
+                Notification.objects.create(
+                    user=cp.user,
+                    message=note[:255],
+                    notification_type="chat",
+                    target_id=chat_room.id,
+                )
+
         return Response(SettlementSerializer(settlement).data, status=status.HTTP_201_CREATED)
 
     @action(detail=True, methods=["post"], url_path="settlement/upload-proof")
@@ -292,7 +280,7 @@ class ChatRoomViewSet(viewsets.ModelViewSet):
             user=request.user,
             image=serializer.validated_data["image"],
         )
-        _create_system_message(
+        publish_system_message(
             chat_room,
             f"{share.participant.nickname} 님이 입금 캡처를 업로드했습니다. 결제자는 확인해주세요.",
         )
@@ -311,9 +299,16 @@ class ChatRoomViewSet(viewsets.ModelViewSet):
             payer_user=request.user,
             share_id=serializer.validated_data["share_id"],
         )
-        _create_system_message(chat_room, f"{share.participant.nickname} 님의 입금이 확인되었습니다.")
+        publish_system_message(
+            chat_room,
+            f"{share.participant.nickname} 님의 입금이 확인되었습니다.",
+        )
+        chat_room.refresh_from_db()
         if chat_room.room_status == ChatRoomStatus.SETTLED:
-            _create_system_message(chat_room, "모든 정산이 완료되었습니다. 채팅방이 종료됩니다.")
+            publish_system_message(
+                chat_room,
+                "모든 정산이 완료되었습니다. 채팅방이 종료됩니다.",
+            )
         return Response({"detail": "확인 완료"}, status=status.HTTP_200_OK)
 
     @action(detail=True, methods=["get"], url_path="settlement")
@@ -340,7 +335,7 @@ class ChatRoomViewSet(viewsets.ModelViewSet):
         """
         chat_room = self.get_object()
         auto_close_settlement_service(chat_room)
-        _create_system_message(chat_room, "정산이 강제 종료되었습니다.")
+        publish_system_message(chat_room, "정산이 강제 종료되었습니다.")
         return Response({"detail": "강제 종료 완료"}, status=status.HTTP_200_OK)
 
 

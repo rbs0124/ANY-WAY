@@ -922,165 +922,172 @@ export default function TabIndexScreen() {
                   },
                 ]}
               >
-              <Pressable
-                style={styles.closeIconButton}
-                onPress={() => closeModalAnimated()}
-                hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
-              >
-                <Ionicons name="close" size={normalize(24)} color="black" />
-              </Pressable>
-              <Text style={styles.popupTitle}>새로운 공고 작성</Text>
-              <Text style={styles.popupSubText}>
-                목적지까지 함께 갈 동승자를 모집합니다.{"\n"}필요한 정보를
-                입력해 주세요!
-              </Text>
+                <Pressable
+                  style={styles.closeIconButton}
+                  onPress={() => closeModalAnimated()}
+                  hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+                >
+                  <Ionicons name="close" size={normalize(24)} color="black" />
+                </Pressable>
+                <Text style={styles.popupTitle}>새로운 공고 작성</Text>
+                <Text style={styles.popupSubText}>
+                  목적지까지 함께 갈 동승자를 모집합니다.{"\n"}필요한 정보를
+                  입력해 주세요!
+                </Text>
 
-              <View style={[styles.inputRow, { zIndex: 20 }]}>
-                <Text style={styles.inputLabel}>목적지</Text>
-                <View style={{ flex: 1, position: "relative" }}>
-                  <Pressable
-                    style={styles.inputValueBox}
-                    onPress={() => setIsDestinationOpen(!isDestinationOpen)}
-                  >
-                    <Text
-                      style={[
-                        styles.inputValueText,
-                        {
-                          color: isDestinationOpen
-                            ? "#152980"
-                            : "rgba(0,0,0,0.7)",
-                        },
-                      ]}
+                <View style={[styles.inputRow, { zIndex: 20 }]}>
+                  <Text style={styles.inputLabel}>목적지</Text>
+                  <View style={{ flex: 1, position: "relative" }}>
+                    <Pressable
+                      style={styles.inputValueBox}
+                      onPress={() => setIsDestinationOpen(!isDestinationOpen)}
                     >
-                      {destination}
-                    </Text>
-                    <Ionicons
-                      name={isDestinationOpen ? "chevron-up" : "chevron-down"}
-                      size={normalize(16)}
-                      color="#8E8E93"
-                    />
-                  </Pressable>
+                      <Text
+                        style={[
+                          styles.inputValueText,
+                          {
+                            color: isDestinationOpen
+                              ? "#152980"
+                              : "rgba(0,0,0,0.7)",
+                          },
+                        ]}
+                      >
+                        {destination}
+                      </Text>
+                      <Ionicons
+                        name={isDestinationOpen ? "chevron-up" : "chevron-down"}
+                        size={normalize(16)}
+                        color="#8E8E93"
+                      />
+                    </Pressable>
 
-                  {isDestinationOpen && (
-                    <View style={styles.destinationDropdown}>
-                      {DESTINATIONS.map((item, index) => (
-                        <Pressable
-                          key={item}
-                          style={[
-                            styles.destinationOption,
-                            destination === item &&
-                              styles.destinationOptionSelected,
-                            index === DESTINATIONS.length - 1 && {
-                              borderBottomWidth: 0,
-                            },
-                          ]}
-                          onPress={() => {
-                            setDestination(item);
-                            setIsDestinationOpen(false);
-                          }}
-                        >
-                          <Text
+                    {isDestinationOpen && (
+                      <View style={styles.destinationDropdown}>
+                        {DESTINATIONS.map((item, index) => (
+                          <Pressable
+                            key={item}
                             style={[
-                              styles.destinationOptionText,
-                              destination === item && {
-                                color: "#152980",
-                                fontWeight: "700",
+                              styles.destinationOption,
+                              destination === item &&
+                                styles.destinationOptionSelected,
+                              index === DESTINATIONS.length - 1 && {
+                                borderBottomWidth: 0,
                               },
                             ]}
+                            onPress={() => {
+                              setDestination(item);
+                              setIsDestinationOpen(false);
+                            }}
                           >
-                            {item}
-                          </Text>
-                          {destination === item && (
-                            <Ionicons
-                              name="checkmark"
-                              size={normalize(14)}
-                              color="#152980"
-                            />
-                          )}
-                        </Pressable>
-                      ))}
-                    </View>
-                  )}
-                </View>
-              </View>
-
-              <View style={[styles.inputRow, { zIndex: 10 }]}>
-                <Text style={styles.inputLabel}>출발 시간</Text>
-                <View style={styles.timePickerRow}>
-                  <TextInput
-                    style={styles.timeInput}
-                    value={hour}
-                    onChangeText={(t) => handleTimeChange(t, "hour")}
-                    onBlur={() => onBlurTime("hour")}
-                    keyboardType="number-pad"
-                    maxLength={2}
-                    placeholder="00"
-                    placeholderTextColor="#999"
-                    selectTextOnFocus
-                  />
-                  <TextInput
-                    style={styles.timeInput}
-                    value={minute}
-                    onChangeText={(t) => handleTimeChange(t, "minute")}
-                    onBlur={() => onBlurTime("minute")}
-                    keyboardType="number-pad"
-                    maxLength={2}
-                    placeholder="00"
-                    placeholderTextColor="#999"
-                    selectTextOnFocus
-                  />
-                </View>
-              </View>
-
-              <View style={styles.inputRow}>
-                <Text style={styles.inputLabel}>모집 인원</Text>
-                <View style={styles.participantPicker}>
-                  <Pressable onPress={() => handleCountChange(-1)} hitSlop={5}>
-                    <Ionicons
-                      name="remove"
-                      size={normalize(14)}
-                      color="#240D74"
-                    />
-                  </Pressable>
-                  <View style={styles.participantCircle}>
-                    <Text style={styles.participantText}>{recruitCount}</Text>
+                            <Text
+                              style={[
+                                styles.destinationOptionText,
+                                destination === item && {
+                                  color: "#152980",
+                                  fontWeight: "700",
+                                },
+                              ]}
+                            >
+                              {item}
+                            </Text>
+                            {destination === item && (
+                              <Ionicons
+                                name="checkmark"
+                                size={normalize(14)}
+                                color="#152980"
+                              />
+                            )}
+                          </Pressable>
+                        ))}
+                      </View>
+                    )}
                   </View>
-                  <Pressable onPress={() => handleCountChange(1)} hitSlop={5}>
-                    <Ionicons name="add" size={normalize(14)} color="#240D74" />
+                </View>
+
+                <View style={[styles.inputRow, { zIndex: 10 }]}>
+                  <Text style={styles.inputLabel}>출발 시간</Text>
+                  <View style={styles.timePickerRow}>
+                    <TextInput
+                      style={styles.timeInput}
+                      value={hour}
+                      onChangeText={(t) => handleTimeChange(t, "hour")}
+                      onBlur={() => onBlurTime("hour")}
+                      keyboardType="number-pad"
+                      maxLength={2}
+                      placeholder="00"
+                      placeholderTextColor="#999"
+                      selectTextOnFocus
+                    />
+                    <TextInput
+                      style={styles.timeInput}
+                      value={minute}
+                      onChangeText={(t) => handleTimeChange(t, "minute")}
+                      onBlur={() => onBlurTime("minute")}
+                      keyboardType="number-pad"
+                      maxLength={2}
+                      placeholder="00"
+                      placeholderTextColor="#999"
+                      selectTextOnFocus
+                    />
+                  </View>
+                </View>
+
+                <View style={styles.inputRow}>
+                  <Text style={styles.inputLabel}>모집 인원</Text>
+                  <View style={styles.participantPicker}>
+                    <Pressable
+                      onPress={() => handleCountChange(-1)}
+                      hitSlop={5}
+                    >
+                      <Ionicons
+                        name="remove"
+                        size={normalize(14)}
+                        color="#240D74"
+                      />
+                    </Pressable>
+                    <View style={styles.participantCircle}>
+                      <Text style={styles.participantText}>{recruitCount}</Text>
+                    </View>
+                    <Pressable onPress={() => handleCountChange(1)} hitSlop={5}>
+                      <Ionicons
+                        name="add"
+                        size={normalize(14)}
+                        color="#240D74"
+                      />
+                    </Pressable>
+                  </View>
+                </View>
+
+                <View style={[styles.inputRow, { zIndex: 10 }]}>
+                  <Text style={styles.inputLabel}>설명</Text>
+                  <View style={styles.inputValueBox}>
+                    <TextInput
+                      style={{
+                        flex: 1,
+                        fontSize: normalize(11),
+                        color: "black",
+                        padding: 0,
+                      }}
+                      placeholder="예) 아무나 두 분 구해요!"
+                      placeholderTextColor="#999"
+                      value={description}
+                      onChangeText={setDescription}
+                      maxLength={30} // 카드에 너무 길게 들어가지 않도록 제한
+                    />
+                  </View>
+                </View>
+
+                <View style={styles.popupActionRow}>
+                  <Pressable
+                    style={styles.submitButton}
+                    onPress={() => submitPost()}
+                  >
+                    <Text style={styles.submitButtonText}>공고 등록하기</Text>
                   </Pressable>
                 </View>
-              </View>
-
-              <View style={[styles.inputRow, { zIndex: 10 }]}>
-                <Text style={styles.inputLabel}>설명</Text>
-                <View style={styles.inputValueBox}>
-                  <TextInput
-                    style={{
-                      flex: 1,
-                      fontSize: normalize(11),
-                      color: "black",
-                      padding: 0,
-                    }}
-                    placeholder="예) 아무나 두 분 구해요!"
-                    placeholderTextColor="#999"
-                    value={description}
-                    onChangeText={setDescription}
-                    maxLength={30} // 카드에 너무 길게 들어가지 않도록 제한
-                  />
-                </View>
-              </View>
-
-              <View style={styles.popupActionRow}>
-                <Pressable
-                  style={styles.submitButton}
-                  onPress={() => submitPost()}
-                >
-                  <Text style={styles.submitButtonText}>공고 등록하기</Text>
-                </Pressable>
-              </View>
-            </Animated.View>
-          </ModalShield>
-        </View>
+              </Animated.View>
+            </ModalShield>
+          </View>
         </View>
       </Modal>
 
@@ -1114,66 +1121,72 @@ export default function TabIndexScreen() {
                   },
                 ]}
               >
-              <Pressable
-                style={styles.closeIconButton}
-                onPress={() => closeJoinModalAnimated()}
-                hitSlop={10}
-              >
-                <Ionicons name="close" size={normalize(24)} color="black" />
-              </Pressable>
-
-              <Text style={styles.popupTitle}>파티 참여하기</Text>
-              <Text style={styles.popupSubText}>
-                선택하신 공고의 정보를 확인해주세요.{"\n"}
-                참여하시겠습니까?
-              </Text>
-
-              <View
-                style={[
-                  styles.inputRow,
-                  { marginTop: normalize(10), justifyContent: "space-between" },
-                ]}
-              >
-                <Text style={styles.inputLabel}>목적지</Text>
-                <Text
-                  style={[
-                    styles.inputValueText,
-                    { color: "#152980", fontWeight: "700" },
-                  ]}
+                <Pressable
+                  style={styles.closeIconButton}
+                  onPress={() => closeJoinModalAnimated()}
+                  hitSlop={10}
                 >
-                  {selectedParty?.destination || "운동장"}
-                </Text>
-              </View>
+                  <Ionicons name="close" size={normalize(24)} color="black" />
+                </Pressable>
 
-              <View
-                style={[
-                  styles.inputRow,
-                  { marginTop: normalize(8), justifyContent: "space-between" },
-                ]}
-              >
-                <Text style={styles.inputLabel}>출발 시간</Text>
-                <Text
+                <Text style={styles.popupTitle}>파티 참여하기</Text>
+                <Text style={styles.popupSubText}>
+                  선택하신 공고의 정보를 확인해주세요.{"\n"}
+                  참여하시겠습니까?
+                </Text>
+
+                <View
                   style={[
-                    styles.inputValueText,
+                    styles.inputRow,
                     {
-                      color: "black",
-                      fontSize: normalize(14),
-                      fontWeight: "600",
+                      marginTop: normalize(10),
+                      justifyContent: "space-between",
                     },
                   ]}
                 >
-                  {selectedParty?.time}
-                </Text>
-              </View>
+                  <Text style={styles.inputLabel}>목적지</Text>
+                  <Text
+                    style={[
+                      styles.inputValueText,
+                      { color: "#152980", fontWeight: "700" },
+                    ]}
+                  >
+                    {selectedParty?.destination || "운동장"}
+                  </Text>
+                </View>
 
-              <View style={styles.popupActionRow}>
-                <Pressable style={styles.submitButton} onPress={confirmJoin}>
-                  <Text style={styles.submitButtonText}>참여하기</Text>
-                </Pressable>
-              </View>
-            </Animated.View>
-          </ModalShield>
-        </View>
+                <View
+                  style={[
+                    styles.inputRow,
+                    {
+                      marginTop: normalize(8),
+                      justifyContent: "space-between",
+                    },
+                  ]}
+                >
+                  <Text style={styles.inputLabel}>출발 시간</Text>
+                  <Text
+                    style={[
+                      styles.inputValueText,
+                      {
+                        color: "black",
+                        fontSize: normalize(14),
+                        fontWeight: "600",
+                      },
+                    ]}
+                  >
+                    {selectedParty?.time}
+                  </Text>
+                </View>
+
+                <View style={styles.popupActionRow}>
+                  <Pressable style={styles.submitButton} onPress={confirmJoin}>
+                    <Text style={styles.submitButtonText}>참여하기</Text>
+                  </Pressable>
+                </View>
+              </Animated.View>
+            </ModalShield>
+          </View>
         </View>
       </Modal>
     </SafeAreaView>
@@ -1521,7 +1534,7 @@ const styles = StyleSheet.create({
   },
   popupContainer: {
     width: "85%",
-    maxWidth: normalize(400),
+    maxWidth: normalize(325),
     alignSelf: "center",
     backgroundColor: "#F8F8F8",
     borderRadius: normalize(12),

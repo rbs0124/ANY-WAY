@@ -34,6 +34,7 @@ class ChatParticipantSerializer(serializers.ModelSerializer):
             "role",
             "can_leave",
             "settlement_status",
+            "left_at",
         ]
 
 

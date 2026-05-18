@@ -133,9 +133,12 @@ function messageFromApiPayload(
   };
 }
 
-/** GET /chat/rooms/:id/ 응답의 participants·settlement를 User[] 로 매핑 */
+/** GET /chat/rooms/:id/ 응답의 participants·settlement를 User[] 로 매핑 (left_at 있으면 퇴장한 인원 제외) */
 function mapRoomDataToUsers(roomData: any): User[] {
-  return roomData.participants.map((p: any) => {
+  const raw = roomData.participants ?? [];
+  return raw
+    .filter((p: any) => p.left_at == null)
+    .map((p: any) => {
     const share = roomData.settlement?.shares?.find(
       (s: any) =>
         s.participant_id === p.id ||
@@ -157,7 +160,7 @@ function mapRoomDataToUsers(roomData: any): User[] {
       accountNumber: "",
       paydoneImage: share?.transfer_proof_image ?? null,
     };
-  });
+    });
 }
 
 // ====================================================
@@ -225,7 +228,14 @@ const AnimatedModal = ({
               },
             ]}
           >
-            {children}
+            <View
+              style={{
+                width: Math.min(width * 0.85, 400),
+                maxWidth: "100%",
+              }}
+            >
+              {children}
+            </View>
           </Animated.View>
         </Pressable>
       </Pressable>
@@ -320,6 +330,10 @@ export default function ChatScreen() {
   const flatListRef = useRef<FlatList>(null);
   /** params에 없을 때 GET room 응답의 ride_post_id (공고 이탈 API용) */
   const ridePostIdRef = useRef<string | number | null>(null);
+  /** 출발 시각 경과 후 활성 참가자가 본인만 남은 경우 자동 정리 1회 */
+  const soloAfterDepartureAutoExitRef = useRef(false);
+  /** 복수 인원일 때 출발 시각 도착 안내 1회만 */
+  const departureArrivalAlertShownRef = useRef(false);
   const slideAnim = useRef(new Animated.Value(width)).current;
   const rippleScale = useRef(new Animated.Value(1)).current;
   const rippleOpacity = useRef(new Animated.Value(0.8)).current;
@@ -529,23 +543,17 @@ export default function ChatScreen() {
     };
   }, [roomId, token, myUserId]);
 
-  // 초기 안내 팝업
+  useEffect(() => {
+    soloAfterDepartureAutoExitRef.current = false;
+    departureArrivalAlertShownRef.current = false;
+  }, [roomId]);
+
+  // 초기 안내 팝업 (입장 1회)
   useEffect(() => {
     const timer = setTimeout(() => {
       showCustomAlert(
         "채팅방 이용 안내",
         `출발시간이 지난 이후로는 결제 확인까지 \n채팅방에서 퇴장하실 수 없습니다.\n출발시간까지 도착하지 못하실 경우,\n미리 말씀하시고 채팅방에서 퇴장해주세요.`,
-      );
-    }, 300);
-    return () => clearTimeout(timer);
-  }, []);
-
-  // 화면 진입 시 초기 안내 팝업 자동 호출
-  useEffect(() => {
-    const timer = setTimeout(() => {
-      showCustomAlert(
-        "채팅방 이용 안내",
-        `출발시간이 지난 이후로는 결제 확인까지\n채팅방에서 퇴장하실 수 없습니다.\n출발시간까지 도착하지 못하실 경우,\n미리 말씀하시고 채팅방에서 퇴장해주세요.`,
       );
     }, 300);
     return () => clearTimeout(timer);
@@ -623,13 +631,42 @@ export default function ChatScreen() {
       const diff = calculateTimeDiff(departureTime, now);
       setRemainingTime(diff);
 
-      // 출발 시간이 되면 알림 띄우기
+      // 출발 시간 도달: 활성 참가자가 본인만 있으면 퇴장 안내, 그 외에는 탑승·정산 안내
       if (diff === "00:00" && !isArrivalConfirmed) {
-        showCustomAlert(
-          "출발시간 도착",
-          "택시 탑승이 시작되었습니다.\n목적지에 도착하여 결제가 완료되면,\n방장님은 하단의 카드 버튼을 눌러\n최종 결제 금액을 입력해주세요!",
-          () => setIsArrivalConfirmed(true),
-        );
+        if (
+          users.length === 1 &&
+          !isLoading &&
+          !isForceExitVisible &&
+          !soloAfterDepartureAutoExitRef.current
+        ) {
+          soloAfterDepartureAutoExitRef.current = true;
+          showCustomAlert(
+            "채팅방 종료 안내",
+            "출발 시간이 지났고 채팅방에 남은 참여자가 없습니다.\n확인을 누르면 이 채팅방이 종료되고 홈으로 이동합니다.",
+            async () => {
+              try {
+                await hostDeletePostOrMemberLeave();
+              } catch (e) {
+                console.error("[chat] 출발 후 단독 잔류 자동 정리 실패:", e);
+                soloAfterDepartureAutoExitRef.current = false;
+                Alert.alert(
+                  "오류",
+                  "채팅방을 종료하지 못했습니다.\n잠시 후 다시 시도해주세요.",
+                );
+              }
+            },
+          );
+        } else if (
+          users.length > 1 &&
+          !departureArrivalAlertShownRef.current
+        ) {
+          departureArrivalAlertShownRef.current = true;
+          showCustomAlert(
+            "출발시간 도착",
+            "택시 탑승이 시작되었습니다.\n목적지에 도착하여 결제가 완료되면,\n방장님은 하단의 카드 버튼을 눌러\n최종 결제 금액을 입력해주세요!",
+            () => setIsArrivalConfirmed(true),
+          );
+        }
       }
 
       // 2시간 경과 시 강제 종료
@@ -654,7 +691,13 @@ export default function ChatScreen() {
     }, 1000); // 1초마다 갱신
 
     return () => clearInterval(timer); // 화면 나가면 타이머 종료
-  }, [departureTime, isArrivalConfirmed, users]);
+  }, [
+    departureTime,
+    isArrivalConfirmed,
+    users,
+    isLoading,
+    isForceExitVisible,
+  ]);
 
   // 파라미터가 늦게 도착해도 시간을 강제로 업데이트
   useEffect(() => {
@@ -1142,8 +1185,36 @@ export default function ChatScreen() {
     // [반응형 스타일 계산]
     const commonHorizontalPadding = width * 0.04; // 숫자가 커질수록 안쪽으로 모임
     const inputHeight = Math.max(48, height * 0.055);
+    const inputScrollMaxHeight = Math.min(height * 0.22, inputHeight * 3);
+    /** 모바일 멀티라인에서는 Enter가 줄바꿈이라 전송 콜백이 안 올라옴 → 웹만 멀티라인 */
+    const isMultilineChatInput = Platform.OS === "web";
 
+    const chatInputWebProps =
+      Platform.OS === "web"
+        ? ({
+            onKeyDown: (e: {
+              key?: string;
+              shiftKey?: boolean;
+              preventDefault?: () => void;
+              isComposing?: boolean;
+              nativeEvent?: { isComposing?: boolean };
+            }) => {
+              const composing =
+                Boolean(e.isComposing) ||
+                Boolean(e.nativeEvent && e.nativeEvent.isComposing);
+              if (composing) return;
 
+              const key = e.key ?? "";
+              if (
+                (key === "Enter" || key === "NumpadEnter") &&
+                !e.shiftKey
+              ) {
+                e.preventDefault?.();
+                void handleSendMessage();
+              }
+            },
+          } as const)
+        : null;
   return (
     <View style={styles.container}>
       <StatusBar
@@ -1229,7 +1300,7 @@ export default function ChatScreen() {
           )}
 
           {/* 입력창 & 카드 아이콘 */}
-          <View style={[styles.inputContainer, { height: inputHeight }]}>
+          <View style={[styles.inputContainer, { minHeight: inputHeight }]}>
             <TouchableOpacity
               style={styles.cardIconBox}
               onPress={() => {
@@ -1293,11 +1364,34 @@ export default function ChatScreen() {
             </TouchableOpacity>
 
             <TextInput
-              style={styles.input}
+              style={[
+                styles.input,
+                isMultilineChatInput
+                  ? {
+                      minHeight: inputHeight - 14,
+                      maxHeight: inputScrollMaxHeight,
+                    }
+                  : {
+                      height: inputHeight - 14,
+                    },
+              ]}
               placeholder="메시지 입력"
               placeholderTextColor="#828282"
               value={inputText}
               onChangeText={setInputText}
+              multiline={isMultilineChatInput}
+              blurOnSubmit={false}
+              scrollEnabled={isMultilineChatInput}
+              textAlignVertical={isMultilineChatInput ? "top" : "center"}
+              returnKeyType={isMultilineChatInput ? "default" : "send"}
+              onSubmitEditing={
+                isMultilineChatInput
+                  ? undefined
+                  : () => {
+                      void handleSendMessage();
+                    }
+              }
+              {...(chatInputWebProps ?? {})}
             />
             <TouchableOpacity onPress={handleSendMessage}>
               <Ionicons name="arrow-forward" size={24} color="#1E2941" />
@@ -1481,7 +1575,7 @@ export default function ChatScreen() {
         visible={isPaymentInputVisible}
         onClose={() => setPaymentInputVisible(false)}
       >
-        <ModalShield dismissKeyboard>
+        <ModalShield dismissKeyboard fill={false}>
           <View style={styles.modalContainer}>
             <Text style={styles.modalTitle}>최종 결제 금액 입력</Text>
             <Text style={styles.modalSubtitle}>
@@ -1880,12 +1974,7 @@ export default function ChatScreen() {
 
       {/* 9. Alert 대체용 공용 모달 */}
       <AnimatedModal visible={alertConfig.visible} onClose={closeAlert}>
-        <View
-          style={[
-            styles.modalContainer,
-            { width: width * 0.85, maxWidth: 340 },
-          ]}
-        >
+        <View style={styles.modalContainer}>
           <Text style={styles.modalTitle}>{alertConfig.title}</Text>
           <Text style={styles.modalContent}>{alertConfig.content}</Text>
 
@@ -2101,8 +2190,18 @@ const styles = StyleSheet.create({
     paddingHorizontal: 10,
     backgroundColor: "white",
   },
-  input: { flex: 1, color: "333", fontSize: 14 },
-  cardIconBox: { marginRight: 8, justifyContent: "center", height: "100%" },
+  input: {
+    flex: 1,
+    color: "#333",
+    fontSize: 14,
+    paddingTop: Platform.OS === "ios" ? 8 : 6,
+    paddingBottom: Platform.OS === "ios" ? 8 : 6,
+  },
+  cardIconBox: {
+    marginRight: 8,
+    justifyContent: "center",
+    alignSelf: "center",
+  },
 
   // Buttons
   actionButton: {
@@ -2147,8 +2246,7 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     padding: 24,
     alignItems: "center",
-    width: "85%",
-    maxWidth: 400,
+    width: "100%",
     shadowColor: "#000",
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.1,

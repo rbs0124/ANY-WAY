@@ -396,6 +396,26 @@ class PostLeaveView(generics.CreateAPIView):
         post.status = 'OPEN' # 한 명 나갔으니 다시 오픈
         post.save()
 
+        remaining = post.participants.count()
+
+        # 출발 시각 경과 후 남은 참가자가 0명이면 공고·채팅방 자동 폐쇄 (단독 잔류 시 자동 이탈 등)
+        if remaining == 0 and post.boarding_time <= timezone.now():
+            chatroom_id = post.chatroom_id
+            post_pk = post.id
+            author_id = post.author_id
+            post.delete()
+            if chatroom_id:
+                ChatRoom.objects.filter(pk=chatroom_id).delete()
+            broadcast_room_event(
+                "room.deleted",
+                {
+                    "post_id": post_pk,
+                    "chatroom_id": chatroom_id,
+                    "author_id": author_id,
+                },
+            )
+            return Response({"message": "공고에서 이탈했습니다."}, status=status.HTTP_200_OK)
+
         # 3. 알림 전송
         # 남은 참여자들을 일단 명단에 넣고 (set을 써서 중복 방지)
         members_to_notify = set([p.user for p in post.participants.all()])

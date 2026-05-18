@@ -6,6 +6,7 @@ import React, {
   PropsWithChildren,
   useMemo,
   useCallback,
+  useRef,
 } from "react";
 import * as SecureStore from "expo-secure-store";
 import { Platform } from "react-native";
@@ -44,6 +45,8 @@ const JWT_CHUNK_MAX = 1800;
 const JWT_STORE_LEGACY = "sessionToken";
 const JWT_STORE_META = "sessionJwt_v1_n";
 const JWT_STORE_CHUNK = (i: number) => `sessionJwt_v1_${i}`;
+/** SimpleJWT refresh — 별도 키(액세스와 혼동 방지) */
+const REFRESH_STORE_KEY = "sessionRefreshJwt_v1";
 
 async function secureStoreJwt(value: string): Promise<void> {
   await SecureStore.deleteItemAsync(JWT_STORE_LEGACY).catch(() => {});
@@ -99,6 +102,18 @@ async function secureLoadJwt(): Promise<string | null> {
   return legacy;
 }
 
+async function secureDeleteRefresh(): Promise<void> {
+  await SecureStore.deleteItemAsync(REFRESH_STORE_KEY).catch(() => {});
+}
+
+async function secureStoreRefresh(value: string): Promise<void> {
+  await SecureStore.setItemAsync(REFRESH_STORE_KEY, value);
+}
+
+async function secureLoadRefresh(): Promise<string | null> {
+  return SecureStore.getItemAsync(REFRESH_STORE_KEY).catch(() => null);
+}
+
 async function secureDeleteJwt(): Promise<void> {
   await SecureStore.deleteItemAsync(JWT_STORE_LEGACY).catch(() => {});
   const meta = await SecureStore.getItemAsync(JWT_STORE_META).catch(() => null);
@@ -140,6 +155,41 @@ function decodeJwtPayload(token: string): Record<string, unknown> | null {
 function isRefreshToken(token: string): boolean {
   const payload = decodeJwtPayload(token);
   return !!payload && payload.token_type === "refresh";
+}
+
+/** 액세스 JWT 만료 여부 (exp 기준, skew 초만큼 일찍 만료로 간주) */
+function isAccessTokenExpired(token: string, skewSec = 60): boolean {
+  const payload = decodeJwtPayload(token);
+  if (!payload || typeof payload.exp !== "number") return true;
+  const now = Math.floor(Date.now() / 1000);
+  return now >= payload.exp - skewSec;
+}
+
+async function requestAccessFromRefresh(
+  refreshToken: string,
+): Promise<string | null> {
+  try {
+    const res = await fetch(`${API_BASE_URL}/users/token/refresh/`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ refresh: refreshToken }),
+    });
+    const raw = await res.text();
+    let data: Record<string, unknown> = {};
+    if (raw.trim()) {
+      try {
+        data = JSON.parse(raw) as Record<string, unknown>;
+      } catch {
+        return null;
+      }
+    }
+    if (!res.ok) return null;
+    const access = typeof data.access === "string" ? data.access : null;
+    if (!access || isRefreshToken(access)) return null;
+    return access;
+  } catch {
+    return null;
+  }
 }
 
 function extractDetail(data: unknown): string | null {
@@ -225,6 +275,8 @@ interface AuthContextType {
     autoLogin: boolean,
   ) => Promise<LoginResult>;
   logout: () => Promise<void>;
+  /** 만료 시 refresh로 액세스 토큰을 갱신해 반환. 불가하면 null(저장소 정리). */
+  ensureAccessToken: () => Promise<string | null>;
 }
 
 const AuthContext = createContext<AuthContextType | null>(null);
@@ -241,16 +293,53 @@ export function AuthProvider({ children }: PropsWithChildren) {
   const [token, setToken] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [isProcessing, setIsProcessing] = useState(false);
+  const refreshTokenRef = useRef<string | null>(null);
 
   useEffect(() => {
     const loadToken = async () => {
       try {
-        const storedToken = await secureLoadJwt();
-        if (storedToken && !isRefreshToken(storedToken)) {
-          setToken(storedToken);
-        } else if (storedToken) {
+        let storedToken = await secureLoadJwt();
+        const storedRefresh = await secureLoadRefresh();
+
+        if (storedToken && isRefreshToken(storedToken)) {
           console.warn("Stored JWT is a refresh token and will be cleared.");
           await secureDeleteJwt();
+          storedToken = null;
+        }
+
+        if (storedToken && !isAccessTokenExpired(storedToken)) {
+          setToken(storedToken);
+          return;
+        }
+
+        if (storedToken && isAccessTokenExpired(storedToken) && storedRefresh) {
+          const newAccess = await requestAccessFromRefresh(storedRefresh);
+          if (newAccess) {
+            await secureStoreJwt(newAccess);
+            setToken(newAccess);
+            return;
+          }
+          await secureDeleteJwt();
+          await secureDeleteRefresh();
+          setToken(null);
+          return;
+        }
+
+        if (storedToken && isAccessTokenExpired(storedToken)) {
+          await secureDeleteJwt();
+          setToken(null);
+          return;
+        }
+
+        if (!storedToken && storedRefresh) {
+          const newAccess = await requestAccessFromRefresh(storedRefresh);
+          if (newAccess) {
+            await secureStoreJwt(newAccess);
+            setToken(newAccess);
+          } else {
+            await secureDeleteRefresh();
+            setToken(null);
+          }
         }
       } catch (e) {
         console.error("Failed to load token:", e);
@@ -392,6 +481,12 @@ export function AuthProvider({ children }: PropsWithChildren) {
           };
         }
 
+        const refreshTok =
+          typeof data.refresh === "string" && data.refresh
+            ? data.refresh
+            : null;
+        refreshTokenRef.current = refreshTok;
+
         sessionToken = token;
         setToken(sessionToken);
       } catch (error) {
@@ -422,6 +517,11 @@ export function AuthProvider({ children }: PropsWithChildren) {
       if (autoLogin) {
         try {
           await secureStoreJwt(sessionToken);
+          if (refreshTokenRef.current) {
+            await secureStoreRefresh(refreshTokenRef.current);
+          } else {
+            await secureDeleteRefresh();
+          }
         } catch (e) {
           console.error("SecureStore setItem failed (auto login):", e);
           persistFailed = true;
@@ -429,6 +529,7 @@ export function AuthProvider({ children }: PropsWithChildren) {
       } else {
         try {
           await secureDeleteJwt();
+          await secureDeleteRefresh();
         } catch {
           /* no stored session */
         }
@@ -444,14 +545,53 @@ export function AuthProvider({ children }: PropsWithChildren) {
     setIsProcessing(true);
     try {
       disconnectHomeSocket();
+      refreshTokenRef.current = null;
       setToken(null);
       await secureDeleteJwt();
+      await secureDeleteRefresh();
     } catch (e) {
       console.error("Failed to logout:", e);
     } finally {
       setIsProcessing(false);
     }
   }, []);
+
+  const ensureAccessToken = useCallback(async (): Promise<string | null> => {
+    const fromState = token;
+    const fromStore =
+      fromState === null ? await secureLoadJwt() : null;
+    const candidate = fromState ?? fromStore;
+
+    if (
+      candidate &&
+      !isRefreshToken(candidate) &&
+      !isAccessTokenExpired(candidate)
+    ) {
+      return candidate;
+    }
+
+    const rt = refreshTokenRef.current ?? (await secureLoadRefresh());
+    if (!rt) {
+      if (candidate) {
+        setToken(null);
+        await secureDeleteJwt();
+      }
+      return null;
+    }
+
+    const newAccess = await requestAccessFromRefresh(rt);
+    if (!newAccess) {
+      refreshTokenRef.current = null;
+      setToken(null);
+      await secureDeleteJwt();
+      await secureDeleteRefresh();
+      return null;
+    }
+
+    setToken(newAccess);
+    await secureStoreJwt(newAccess);
+    return newAccess;
+  }, [token]);
 
   const value = useMemo(
     () => ({
@@ -460,8 +600,9 @@ export function AuthProvider({ children }: PropsWithChildren) {
       isProcessing,
       login,
       logout,
+      ensureAccessToken,
     }),
-    [token, isLoading, isProcessing, login, logout],
+    [token, isLoading, isProcessing, login, logout, ensureAccessToken],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

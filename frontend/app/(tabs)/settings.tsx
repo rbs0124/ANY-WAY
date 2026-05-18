@@ -12,6 +12,7 @@ import {
   PixelRatio,
   Modal,
   TextInput,
+  KeyboardAvoidingView,
 } from "react-native";
 import LogoutPopup from "../logout_popup";
 import { Ionicons } from "@expo/vector-icons";
@@ -71,7 +72,7 @@ const SectionTitle = ({ title }: { title: string }) => (
 
 export default function SettlementScreen() {
   const router = useRouter();
-  const { logout, token, isProcessing: isLoggingOut } = useAuth();
+  const { logout, ensureAccessToken, isProcessing: isLoggingOut } = useAuth();
   const [isPopupVisible, setIsPopupVisible] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
   const [deletePassword, setDeletePassword] = useState("");
@@ -97,11 +98,20 @@ export default function SettlementScreen() {
 
     setIsDeleting(true);
     try {
+      const access = await ensureAccessToken();
+      if (!access) {
+        Alert.alert(
+          "로그인 만료",
+          "세션이 만료되었습니다. 다시 로그인한 뒤 시도해주세요.",
+        );
+        return;
+      }
+
       const response = await fetch(`${API_BASE_URL}/users/account/delete/`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
-          Authorization: `Bearer ${token}`,
+          Authorization: `Bearer ${access}`,
         },
         body: JSON.stringify({
           password: deletePassword, // 사용자가 입력한 비번 전송
@@ -109,15 +119,20 @@ export default function SettlementScreen() {
       });
 
       if (response.ok) {
+        setIsDeleteModalVisible(false);
+        setDeletePassword("");
         Alert.alert("계정 탈퇴 완료", "이용해 주셔서 감사합니다.");
         await logout();
         router.replace("/");
       } else {
-        const data = await response.json();
-        Alert.alert(
-          "탈퇴 실패",
-          data.detail || "비밀번호가 올바르지 않습니다.",
-        );
+        let message = "비밀번호가 올바르지 않습니다.";
+        try {
+          const data = (await response.json()) as { detail?: string };
+          if (data.detail) message = data.detail;
+        } catch {
+          /* non-JSON */
+        }
+        Alert.alert("탈퇴 실패", message);
       }
     } catch (error) {
       Alert.alert("오류", "서버 통신 실패");
@@ -126,17 +141,26 @@ export default function SettlementScreen() {
     }
   };
 
-  // 3. 회원탈퇴 확인 얼럿
+  // 3. 회원탈퇴 확인 (2단계: 안내 → 최종 확인)
   const handleDeleteAccount = () => {
     Alert.alert(
       "계정 탈퇴 확인",
-      "정말로 계정을 탈퇴하시겠습니까?\n모든 정보가 영구적으로 삭제되며 이 작업은 되돌릴 수 없습니다.",
+      "모든 정보가 영구적으로 삭제되며 이 작업은 되돌릴 수 없습니다.",
       [
         { text: "취소", style: "cancel" },
         {
-          text: "계정 탈퇴",
+          text: "다음",
           style: "destructive",
-          onPress: () => setIsDeleteModalVisible(true),
+          onPress: () => {
+            Alert.alert("최종 확인", "정말 탈퇴하시겠습니까?", [
+              { text: "취소", style: "cancel" },
+              {
+                text: "탈퇴하기",
+                style: "destructive",
+                onPress: () => setIsDeleteModalVisible(true),
+              },
+            ]);
+          },
         },
       ],
     );
@@ -196,6 +220,65 @@ export default function SettlementScreen() {
           />
         </ScrollView>
       </View>
+
+      <Modal
+        visible={isDeleteModalVisible}
+        transparent
+        animationType="fade"
+        onRequestClose={() => {
+          if (!isDeleting) {
+            setIsDeleteModalVisible(false);
+            setDeletePassword("");
+          }
+        }}
+      >
+        <KeyboardAvoidingView
+          style={styles.deleteModalOverlay}
+          behavior={Platform.OS === "ios" ? "padding" : undefined}
+        >
+          <View style={styles.deleteModalCard}>
+            <Text style={styles.deleteModalTitle}>비밀번호 확인</Text>
+            <Text style={styles.deleteModalHint}>
+              탈퇴를 완료하려면 현재 비밀번호를 입력해주세요.
+            </Text>
+            <TextInput
+              style={styles.deletePasswordInput}
+              placeholder="비밀번호"
+              placeholderTextColor="#8E8E93"
+              secureTextEntry
+              value={deletePassword}
+              onChangeText={setDeletePassword}
+              autoCapitalize="none"
+              autoCorrect={false}
+              editable={!isDeleting}
+            />
+            <View style={styles.deleteModalActions}>
+              <TouchableOpacity
+                style={[styles.deleteModalBtn, styles.deleteModalBtnCancel]}
+                onPress={() => {
+                  if (isDeleting) return;
+                  setIsDeleteModalVisible(false);
+                  setDeletePassword("");
+                }}
+                disabled={isDeleting}
+              >
+                <Text style={styles.deleteModalBtnCancelText}>취소</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={[styles.deleteModalBtn, styles.deleteModalBtnDanger]}
+                onPress={() => void processDeleteAccount()}
+                disabled={isDeleting}
+              >
+                {isDeleting ? (
+                  <ActivityIndicator color="white" />
+                ) : (
+                  <Text style={styles.deleteModalBtnDangerText}>탈퇴하기</Text>
+                )}
+              </TouchableOpacity>
+            </View>
+          </View>
+        </KeyboardAvoidingView>
+      </Modal>
     </SafeAreaView>
   );
 }
@@ -262,5 +345,69 @@ const styles = StyleSheet.create({
   },
   divider: {
     height: normalize(10),
+  },
+  deleteModalOverlay: {
+    flex: 1,
+    backgroundColor: "rgba(0,0,0,0.45)",
+    justifyContent: "center",
+    alignItems: "center",
+    paddingHorizontal: normalize(24),
+  },
+  deleteModalCard: {
+    width: "100%",
+    maxWidth: 360,
+    backgroundColor: "white",
+    borderRadius: normalize(16),
+    padding: normalize(20),
+  },
+  deleteModalTitle: {
+    fontSize: normalize(18),
+    fontWeight: "700",
+    color: "#1a1a1a",
+    marginBottom: normalize(8),
+  },
+  deleteModalHint: {
+    fontSize: normalize(14),
+    color: "#666",
+    marginBottom: normalize(16),
+    lineHeight: normalize(20),
+  },
+  deletePasswordInput: {
+    borderWidth: 1,
+    borderColor: "rgba(0,0,0,0.15)",
+    borderRadius: normalize(12),
+    paddingHorizontal: normalize(14),
+    paddingVertical: Platform.OS === "ios" ? normalize(12) : normalize(10),
+    fontSize: normalize(16),
+    marginBottom: normalize(20),
+  },
+  deleteModalActions: {
+    flexDirection: "row",
+    gap: normalize(12),
+    justifyContent: "flex-end",
+  },
+  deleteModalBtn: {
+    minWidth: normalize(100),
+    paddingVertical: normalize(12),
+    paddingHorizontal: normalize(16),
+    borderRadius: normalize(12),
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  deleteModalBtnCancel: {
+    backgroundColor: "#E8E8E8",
+  },
+  deleteModalBtnCancelText: {
+    fontSize: normalize(15),
+    fontWeight: "600",
+    color: "#333",
+  },
+  deleteModalBtnDanger: {
+    backgroundColor: "#B71313",
+  },
+  deleteModalBtnDangerText: {
+    fontSize: normalize(15),
+    fontWeight: "600",
+    color: "white",
   },
 });

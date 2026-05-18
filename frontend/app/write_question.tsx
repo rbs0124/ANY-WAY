@@ -58,7 +58,7 @@ function SuccessPopup({ visible, onConfirm }: SuccessPopupProps) {
   return (
     <Modal transparent visible={visible} animationType="none">
       <View style={popupStyles.modalOverlay}>
-        <ModalShield>
+        <ModalShield fill={false}>
           <Animated.View
             style={[
               popupStyles.popupContainer,

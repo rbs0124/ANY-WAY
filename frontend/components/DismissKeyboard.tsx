@@ -29,6 +29,11 @@ export function DismissKeyboard({ children, style }: DismissKeyboardProps) {
 type ModalShieldProps = PropsWithChildren<{
   /** true면 네이티브에서 바깥 탭 시 Keyboard.dismiss (모달 안에 TextInput이 있을 때) */
   dismissKeyboard?: boolean;
+  /**
+   * false: 자식 높이에 맞춤(화면 중앙 카드 팝업 등).
+   * true: 부모 레이아웃에서 flex:1로 채움(폼/전체 화면 모달).
+   */
+  fill?: boolean;
 }>;
 
 /**
@@ -37,20 +42,23 @@ type ModalShieldProps = PropsWithChildren<{
 export function ModalShield({
   children,
   dismissKeyboard = false,
+  fill = true,
 }: ModalShieldProps) {
+  const innerStyle: ViewStyle = fill ? { flex: 1 } : {};
+
   if (Platform.OS === "web") {
-    return <View style={{ flex: 1 }}>{children}</View>;
+    return <View style={innerStyle}>{children}</View>;
   }
   if (dismissKeyboard) {
     return (
       <TouchableWithoutFeedback onPress={Keyboard.dismiss} accessible={false}>
-        <View style={{ flex: 1 }}>{children}</View>
+        <View style={innerStyle}>{children}</View>
       </TouchableWithoutFeedback>
     );
   }
   return (
     <TouchableWithoutFeedback accessible={false}>
-      <View style={{ flex: 1 }}>{children}</View>
+      <View style={innerStyle}>{children}</View>
     </TouchableWithoutFeedback>
   );
 }

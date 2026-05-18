@@ -55,7 +55,7 @@ export default function ExitPopup({
         style={styles.exitModalOverlay}
         onPress={() => handleAction(onClose)}
       >
-        <ModalShield>
+        <ModalShield fill={false}>
           <Animated.View
             style={[
               styles.exitPopupContainer,

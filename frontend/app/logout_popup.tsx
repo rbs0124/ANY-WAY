@@ -6,6 +6,7 @@ import {
   Modal,
   Pressable,
   Animated,
+  useWindowDimensions,
 } from "react-native";
 import { ModalShield } from "@/components/DismissKeyboard";
 
@@ -20,6 +21,14 @@ export default function LogoutPopup({
   onClose,
   onConfirm,
 }: LogoutPopupProps) {
+  const { width: windowWidth, height: windowHeight } = useWindowDimensions();
+  const popupWidth = Math.min(windowWidth * 0.75, 300);
+  const popupMinHeight = Math.max(
+    Math.round(windowHeight * 0.21),
+    148,
+  );
+  const popupPadding = Math.max(12, Math.round(windowWidth * 0.04));
+
   const animValue = useRef(new Animated.Value(0)).current;
 
   // [1] 모달 열릴 때: Spring 애니메이션 (띠용~ 효과)
@@ -59,11 +68,14 @@ export default function LogoutPopup({
         style={styles.modalOverlay}
         onPress={() => handleAction(onClose)}
       >
-        <ModalShield>
+        <ModalShield fill={false}>
           <Animated.View
             style={[
               styles.popupContainer,
               {
+                width: popupWidth,
+                minHeight: popupMinHeight,
+                padding: popupPadding,
                 opacity: animValue,
                 transform: [
                   {
@@ -113,11 +125,8 @@ const styles = StyleSheet.create({
     alignItems: "center",
   },
   popupContainer: {
-    width: "75%",
-    height: "21%",
     backgroundColor: "#F8F8F8",
     borderRadius: 12,
-    padding: "4%",
     alignItems: "center",
     shadowColor: "#000",
     shadowOffset: { width: 0, height: 4 },

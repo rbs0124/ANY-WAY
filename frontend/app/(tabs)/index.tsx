@@ -358,6 +358,11 @@ export default function TabIndexScreen() {
   const router = useRouter();
   const { height: windowHeight, width: windowWidth } = useWindowDimensions();
   const { token } = useAuth();
+  /** alignItems:'center' 때문에 % 너비가 콘텐츠 기준으로 잡히는 걸 막기 (웹·네이티브 동일 폭) */
+  const popupCardWidth = Math.min(
+    (windowWidth - normalize(12) * 2) * 0.85,
+    normalize(325),
+  );
   const dynamicCharacterHeight = windowHeight * 0.26;
   const [viewMode, setViewMode] = useState<"home" | "list">("home");
   const [selection, setSelection] = useState({
@@ -905,10 +910,11 @@ export default function TabIndexScreen() {
             accessibilityLabel="모달 닫기"
           />
           <View style={styles.modalContentWrap} pointerEvents="box-none">
-            <ModalShield dismissKeyboard>
+            <ModalShield dismissKeyboard fill={false}>
               <Animated.View
                 style={[
                   styles.popupContainer,
+                  { width: popupCardWidth },
                   {
                     opacity: animationValue,
                     transform: [
@@ -1104,10 +1110,11 @@ export default function TabIndexScreen() {
             accessibilityLabel="모달 닫기"
           />
           <View style={styles.modalContentWrap} pointerEvents="box-none">
-            <ModalShield>
+            <ModalShield fill={false}>
               <Animated.View
                 style={[
                   styles.popupContainer,
+                  { width: popupCardWidth },
                   {
                     opacity: animationValue,
                     transform: [
@@ -1533,8 +1540,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: normalize(12),
   },
   popupContainer: {
-    width: "85%",
-    maxWidth: normalize(325),
     alignSelf: "center",
     backgroundColor: "#F8F8F8",
     borderRadius: normalize(12),

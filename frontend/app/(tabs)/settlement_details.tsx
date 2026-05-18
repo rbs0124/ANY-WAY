@@ -144,7 +144,7 @@ const SettlementDetailModal = ({
   return (
     <Modal transparent visible={visible} onRequestClose={closeModalAnimated}>
       <Pressable style={styles.modalOverlay} onPress={closeModalAnimated}>
-        <ModalShield>
+        <ModalShield fill={false}>
           <Animated.View
             style={[
               styles.popupContainer,

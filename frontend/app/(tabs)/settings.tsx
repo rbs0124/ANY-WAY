@@ -10,11 +10,10 @@ import {
   Dimensions,
   Platform,
   PixelRatio,
-  Modal,
-  TextInput,
-  KeyboardAvoidingView,
 } from "react-native";
 import LogoutPopup from "../logout_popup";
+import DeleteAccountPopup from "../delete_account_popup";
+import ConfirmModal from "../confirm_modal";
 import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import { useAuth } from "../../context/AuthContext";
@@ -77,6 +76,8 @@ export default function SettlementScreen() {
   const [isDeleting, setIsDeleting] = useState(false);
   const [deletePassword, setDeletePassword] = useState("");
   const [isDeleteModalVisible, setIsDeleteModalVisible] = useState(false);
+  const [deleteConfirm1Visible, setDeleteConfirm1Visible] = useState(false);
+  const [deleteConfirm2Visible, setDeleteConfirm2Visible] = useState(false);
 
   // 1. 로그아웃 확정 로직
   const handleLogoutConfirm = async () => {
@@ -141,29 +142,9 @@ export default function SettlementScreen() {
     }
   };
 
-  // 3. 회원탈퇴 확인 (2단계: 안내 → 최종 확인)
+  // 3. 회원탈퇴: 커스텀 확인 모달 2단계 → 비밀번호 입력 모달
   const handleDeleteAccount = () => {
-    Alert.alert(
-      "계정 탈퇴 확인",
-      "모든 정보가 영구적으로 삭제되며 이 작업은 되돌릴 수 없습니다.",
-      [
-        { text: "취소", style: "cancel" },
-        {
-          text: "다음",
-          style: "destructive",
-          onPress: () => {
-            Alert.alert("최종 확인", "정말 탈퇴하시겠습니까?", [
-              { text: "취소", style: "cancel" },
-              {
-                text: "탈퇴하기",
-                style: "destructive",
-                onPress: () => setIsDeleteModalVisible(true),
-              },
-            ]);
-          },
-        },
-      ],
-    );
+    setDeleteConfirm1Visible(true);
   };
 
   return (
@@ -221,64 +202,47 @@ export default function SettlementScreen() {
         </ScrollView>
       </View>
 
-      <Modal
+      <ConfirmModal
+        visible={deleteConfirm1Visible}
+        title="계정 탈퇴 확인"
+        message="모든 정보가 영구적으로 삭제되며 이 작업은 되돌릴 수 없습니다."
+        cancelText="취소"
+        confirmText="다음"
+        confirmVariant="primary"
+        onClose={() => setDeleteConfirm1Visible(false)}
+        onConfirm={() => {
+          setDeleteConfirm1Visible(false);
+          setDeleteConfirm2Visible(true);
+        }}
+      />
+
+      <ConfirmModal
+        visible={deleteConfirm2Visible}
+        title="최종 확인"
+        message="정말 탈퇴하시겠습니까?"
+        cancelText="취소"
+        confirmText="탈퇴하기"
+        confirmVariant="danger"
+        onClose={() => setDeleteConfirm2Visible(false)}
+        onConfirm={() => {
+          setDeleteConfirm2Visible(false);
+          setIsDeleteModalVisible(true);
+        }}
+      />
+
+      <DeleteAccountPopup
         visible={isDeleteModalVisible}
-        transparent
-        animationType="fade"
-        onRequestClose={() => {
+        onClose={() => {
           if (!isDeleting) {
             setIsDeleteModalVisible(false);
             setDeletePassword("");
           }
         }}
-      >
-        <KeyboardAvoidingView
-          style={styles.deleteModalOverlay}
-          behavior={Platform.OS === "ios" ? "padding" : undefined}
-        >
-          <View style={styles.deleteModalCard}>
-            <Text style={styles.deleteModalTitle}>비밀번호 확인</Text>
-            <Text style={styles.deleteModalHint}>
-              탈퇴를 완료하려면 현재 비밀번호를 입력해주세요.
-            </Text>
-            <TextInput
-              style={styles.deletePasswordInput}
-              placeholder="비밀번호"
-              placeholderTextColor="#8E8E93"
-              secureTextEntry
-              value={deletePassword}
-              onChangeText={setDeletePassword}
-              autoCapitalize="none"
-              autoCorrect={false}
-              editable={!isDeleting}
-            />
-            <View style={styles.deleteModalActions}>
-              <TouchableOpacity
-                style={[styles.deleteModalBtn, styles.deleteModalBtnCancel]}
-                onPress={() => {
-                  if (isDeleting) return;
-                  setIsDeleteModalVisible(false);
-                  setDeletePassword("");
-                }}
-                disabled={isDeleting}
-              >
-                <Text style={styles.deleteModalBtnCancelText}>취소</Text>
-              </TouchableOpacity>
-              <TouchableOpacity
-                style={[styles.deleteModalBtn, styles.deleteModalBtnDanger]}
-                onPress={() => void processDeleteAccount()}
-                disabled={isDeleting}
-              >
-                {isDeleting ? (
-                  <ActivityIndicator color="white" />
-                ) : (
-                  <Text style={styles.deleteModalBtnDangerText}>탈퇴하기</Text>
-                )}
-              </TouchableOpacity>
-            </View>
-          </View>
-        </KeyboardAvoidingView>
-      </Modal>
+        onConfirm={processDeleteAccount}
+        password={deletePassword}
+        onChangePassword={setDeletePassword}
+        isDeleting={isDeleting}
+      />
     </SafeAreaView>
   );
 }
@@ -345,69 +309,5 @@ const styles = StyleSheet.create({
   },
   divider: {
     height: normalize(10),
-  },
-  deleteModalOverlay: {
-    flex: 1,
-    backgroundColor: "rgba(0,0,0,0.45)",
-    justifyContent: "center",
-    alignItems: "center",
-    paddingHorizontal: normalize(24),
-  },
-  deleteModalCard: {
-    width: "100%",
-    maxWidth: 360,
-    backgroundColor: "white",
-    borderRadius: normalize(16),
-    padding: normalize(20),
-  },
-  deleteModalTitle: {
-    fontSize: normalize(18),
-    fontWeight: "700",
-    color: "#1a1a1a",
-    marginBottom: normalize(8),
-  },
-  deleteModalHint: {
-    fontSize: normalize(14),
-    color: "#666",
-    marginBottom: normalize(16),
-    lineHeight: normalize(20),
-  },
-  deletePasswordInput: {
-    borderWidth: 1,
-    borderColor: "rgba(0,0,0,0.15)",
-    borderRadius: normalize(12),
-    paddingHorizontal: normalize(14),
-    paddingVertical: Platform.OS === "ios" ? normalize(12) : normalize(10),
-    fontSize: normalize(16),
-    marginBottom: normalize(20),
-  },
-  deleteModalActions: {
-    flexDirection: "row",
-    gap: normalize(12),
-    justifyContent: "flex-end",
-  },
-  deleteModalBtn: {
-    minWidth: normalize(100),
-    paddingVertical: normalize(12),
-    paddingHorizontal: normalize(16),
-    borderRadius: normalize(12),
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  deleteModalBtnCancel: {
-    backgroundColor: "#E8E8E8",
-  },
-  deleteModalBtnCancelText: {
-    fontSize: normalize(15),
-    fontWeight: "600",
-    color: "#333",
-  },
-  deleteModalBtnDanger: {
-    backgroundColor: "#B71313",
-  },
-  deleteModalBtnDangerText: {
-    fontSize: normalize(15),
-    fontWeight: "600",
-    color: "white",
   },
 });

@@ -375,6 +375,9 @@ export default function ChatScreen() {
   const [isDepositRequestReceived, setIsDepositRequestReceived] =
     useState(false);
 
+  const canShowDepartAction =
+    amIPayer && !isArrivalConfirmed && users.length > 1;
+
   // 모달 가시성
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const [isPaymentInputVisible, setPaymentInputVisible] = useState(false);
@@ -812,12 +815,16 @@ export default function ChatScreen() {
       setRemainingTime(diff);
 
       const me = usersRef.current.find((u) => u.userId === myUserId);
+      const activeUserCount = usersRef.current.length;
       if (
         me?.isHost &&
         !isArrivalConfirmed &&
+        activeUserCount > 1 &&
         isDepartureTimePassed(departureTime, now)
       ) {
         setShowDepartReminder(true);
+      } else if (activeUserCount <= 1) {
+        setShowDepartReminder(false);
       }
 
       if (isArrivalConfirmed) {
@@ -1028,6 +1035,8 @@ export default function ChatScreen() {
   };
 
   const handleDepartPress = () => {
+    if (users.length <= 1) return;
+
     showCustomAlert(
       "출발 확인",
       "택시가 출발했나요?\n출발 후에는 결제 확인까지\n채팅방에서 퇴장할 수 없습니다.",
@@ -1514,7 +1523,7 @@ export default function ChatScreen() {
         </TouchableOpacity>
       </View>
 
-      {amIPayer && !isArrivalConfirmed && showDepartReminder && (
+      {canShowDepartAction && showDepartReminder && (
         <View style={styles.departReminderBanner}>
           <Ionicons name="alert-circle" size={18} color="#B45309" />
           <Text style={styles.departReminderText}>
@@ -1550,7 +1559,7 @@ export default function ChatScreen() {
         }}
       >
         <View style={[styles.inputWrapper, { paddingBottom: 0 }]}>
-          {amIPayer && !isArrivalConfirmed && (
+          {canShowDepartAction && (
             <TouchableOpacity
               style={[
                 styles.departButton,

@@ -112,6 +112,10 @@ def depart_chat_room_service(
     ]:
         raise ValidationError("종료된 채팅방입니다.")
 
+    active_count = chat_room.participants.filter(left_at__isnull=True).count()
+    if active_count <= 1:
+        raise ValidationError("동승자가 없으면 출발할 수 없습니다.")
+
     now = timezone.now()
     chat_room.departed_at = now
     chat_room.save(update_fields=["departed_at", "updated_at"])

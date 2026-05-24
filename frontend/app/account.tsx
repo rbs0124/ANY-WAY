@@ -76,7 +76,7 @@ const InfoText: React.FC<{
 
 export default function AccountScreen() {
   const insets = useSafeAreaInsets();
-  const { token, login } = useAuth();
+  const { token } = useAuth();
   const params = useLocalSearchParams();
   const fromSignupParam = (() => {
     const raw = params.fromSignup;
@@ -238,9 +238,7 @@ export default function AccountScreen() {
 
     setIsLoading(true);
     try {
-      let authToken = token;
-
-      if (isSignupFlow && !authToken) {
+      if (isSignupFlow && !token) {
         const draft = await loadSignupDraft();
         if (!draft) {
           Alert.alert(
@@ -259,6 +257,8 @@ export default function AccountScreen() {
             password: draft.password,
             password_confirm: draft.passwordConfirm,
             nickname: draft.nickname,
+            bank_name: selectedBank!.name,
+            account_number: accountNumber,
           }),
         });
         const signupData = await signupRes.json().catch(() => ({}));
@@ -275,26 +275,15 @@ export default function AccountScreen() {
           return;
         }
 
-        const loginResult = await login(draft.email, draft.password, true);
-        if (!loginResult.success) {
-          Alert.alert(
-            "회원가입 완료",
-            "계좌 등록을 위해 다시 로그인해주세요.",
-            [{ text: "확인", onPress: () => router.replace("/login") }],
-          );
-          return;
-        }
-
-        authToken = loginResult.accessToken ?? null;
         await clearSignupDraft();
+        router.replace("/registerSuccess");
+        return;
       }
 
-      if (!authToken) {
+      if (!token) {
         Alert.alert(
           "알림",
-          isSignupFlow
-            ? "로그인 정보가 없습니다. 다시 로그인해주세요."
-            : "로그인이 필요합니다.",
+          "로그인이 필요합니다.",
           [{ text: "확인", onPress: () => router.replace("/login") }],
         );
         return;
@@ -306,12 +295,10 @@ export default function AccountScreen() {
           bank_name: selectedBank!.name,
           account_number: accountNumber,
         },
-        { headers: { Authorization: `Bearer ${authToken}` } },
+        { headers: { Authorization: `Bearer ${token}` } },
       );
 
-      if (isSignupFlow) {
-        router.replace("/registerSuccess");
-      } else if (router.canGoBack()) {
+      if (router.canGoBack()) {
         router.back();
       } else {
         router.replace("/(tabs)/settings");

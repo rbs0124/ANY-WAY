@@ -217,6 +217,24 @@ class SignupFinalView(APIView):
                 email=email, password=password, **extra_fields
             )
 
+            bank_name = str(request.data.get("bank_name", "")).strip()
+            account_number = str(
+                request.data.get("account_number")
+                or request.data.get("bank_account")
+                or ""
+            ).strip()
+            if account_number:
+                if len(account_number) < 10:
+                    user.delete()
+                    return Response(
+                        {"error": "계좌번호를 다시 확인해주세요."},
+                        status=status.HTTP_400_BAD_REQUEST,
+                    )
+                user.bank_account = (
+                    f"{bank_name} {account_number}" if bank_name else account_number
+                )
+                user.save(update_fields=["bank_account"])
+
             if hasattr(request, "session"):
                 request.session.pop(f"signup_verified_{email}", None)
 

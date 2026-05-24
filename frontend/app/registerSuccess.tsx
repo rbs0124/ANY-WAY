@@ -5,8 +5,8 @@ import { useRouter, Stack } from "expo-router";
 const RegisterSuccessScreen: React.FC = () => {
   const router = useRouter();
 
-  const handlePressHome = () => {
-    router.replace("/");
+  const handlePressLogin = () => {
+    router.replace("/login");
   };
 
   return (
@@ -16,9 +16,9 @@ const RegisterSuccessScreen: React.FC = () => {
       <View style={styles.container}>
         <View style={styles.modalContainer}>
           <Text style={styles.title}>회원가입이 완료되었습니다!</Text>
-          <Text style={styles.subtitle}>ANY-WAY를 자유롭게 이용해보세요</Text>
-          <TouchableOpacity style={styles.button} onPress={handlePressHome}>
-            <Text style={styles.buttonText}>홈화면으로 이동</Text>
+          <Text style={styles.subtitle}>로그인 후 ANY-WAY를 이용해주세요</Text>
+          <TouchableOpacity style={styles.button} onPress={handlePressLogin}>
+            <Text style={styles.buttonText}>로그인하기</Text>
           </TouchableOpacity>
         </View>
       </View>

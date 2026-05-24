@@ -47,11 +47,14 @@ const InitialLayout = () => {
       segments[0] === "login" ||
       segments[0] === "register" ||
       segments[0] === "agreement";
+    const inSignupFlow =
+      segments[0] === "account" || segments[0] === "registerSuccess";
     const inTabsGroup = segments[0] === "(tabs)";
 
     if (token) {
-      // 토큰이 있는데 로그인 관련 페이지에 있다면 메인으로 이동
-      if (inAuthGroup || segments[0] === undefined) {
+      // 토큰이 있는데 로그인/회원가입 페이지에 있다면 메인으로 이동
+      // (회원가입 중 계좌·완료 화면은 제외)
+      if ((inAuthGroup || segments[0] === undefined) && !inSignupFlow) {
         router.replace("/(tabs)");
       }
     } else {

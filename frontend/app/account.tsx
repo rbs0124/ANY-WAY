@@ -12,6 +12,7 @@ import {
   Modal,
   Pressable,
   ScrollView,
+  ActivityIndicator,
   BackHandler,
 } from "react-native";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
@@ -23,6 +24,11 @@ import { Ionicons } from "@expo/vector-icons";
 import { useAuth } from "../context/AuthContext";
 import { apiClient } from "@/lib/api";
 import { matchBankId, parseBankAccount } from "@/lib/bank-account";
+import {
+  clearSignupDraft,
+  loadSignupDraft,
+} from "@/lib/signup-draft";
+import { API_BASE_URL } from "@/constants/api";
 
 const { height } = Dimensions.get("window");
 
@@ -70,9 +76,14 @@ const InfoText: React.FC<{
 
 export default function AccountScreen() {
   const insets = useSafeAreaInsets();
-  const { token } = useAuth();
+  const { token, login } = useAuth();
   const params = useLocalSearchParams();
-  const fromSignup = String(params.fromSignup ?? "") === "1";
+  const fromSignupParam = (() => {
+    const raw = params.fromSignup;
+    const value = Array.isArray(raw) ? raw[0] : raw;
+    return String(value ?? "") === "1";
+  })();
+  const [isSignupFlow, setIsSignupFlow] = useState(fromSignupParam);
   const keyboardFooterOffset = useKeyboardFooterOffset(insets.bottom);
   // Refs
   const accountNumberRef = useRef<RNTextInput>(null);
@@ -87,13 +98,50 @@ export default function AccountScreen() {
   // UI States
   const [isBankModalVisible, setBankModalVisible] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
-  const [isLoadingProfile, setIsLoadingProfile] = useState(!fromSignup);
+  const [isLoadingProfile, setIsLoadingProfile] = useState(!fromSignupParam);
+  const [isSignupDraftReady, setIsSignupDraftReady] = useState(!fromSignupParam);
 
   // Errors
   const [accountError, setAccountError] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!token || fromSignup) return;
+    if (fromSignupParam) {
+      setIsSignupFlow(true);
+    }
+  }, [fromSignupParam]);
+
+  useEffect(() => {
+    if (token && !fromSignupParam) {
+      setIsSignupDraftReady(true);
+      return;
+    }
+
+    let cancelled = false;
+    void (async () => {
+      const draft = await loadSignupDraft();
+      if (cancelled) return;
+
+      if (draft) {
+        setIsSignupFlow(true);
+        setIsSignupDraftReady(true);
+        return;
+      }
+
+      if (fromSignupParam && !token) {
+        router.replace("/register");
+        return;
+      }
+
+      setIsSignupDraftReady(true);
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [fromSignupParam, token]);
+
+  useEffect(() => {
+    if (!token || isSignupFlow) return;
 
     let cancelled = false;
     (async () => {
@@ -126,7 +174,7 @@ export default function AccountScreen() {
     return () => {
       cancelled = true;
     };
-  }, [token, fromSignup]);
+  }, [token, isSignupFlow]);
 
   // Focus Effect
   useEffect(() => {
@@ -188,29 +236,80 @@ export default function AccountScreen() {
 
     if (hasError) return;
 
-    if (!token) {
-      Alert.alert(
-        "알림",
-        fromSignup
-          ? "로그인 정보가 없습니다. 다시 로그인해주세요."
-          : "로그인이 필요합니다.",
-        [{ text: "확인", onPress: () => router.replace("/login") }],
-      );
-      return;
-    }
-
     setIsLoading(true);
     try {
+      let authToken = token;
+
+      if (isSignupFlow && !authToken) {
+        const draft = await loadSignupDraft();
+        if (!draft) {
+          Alert.alert(
+            "알림",
+            "회원가입 정보가 없습니다. 처음부터 다시 진행해주세요.",
+            [{ text: "확인", onPress: () => router.replace("/register") }],
+          );
+          return;
+        }
+
+        const signupRes = await fetch(`${API_BASE_URL}/users/signup/`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            email: draft.email,
+            password: draft.password,
+            password_confirm: draft.passwordConfirm,
+            nickname: draft.nickname,
+          }),
+        });
+        const signupData = await signupRes.json().catch(() => ({}));
+
+        if (!signupRes.ok) {
+          const errMsg =
+            signupData.nickname?.[0] ||
+            signupData.email?.[0] ||
+            signupData.password?.[0] ||
+            signupData.error ||
+            signupData.detail ||
+            "회원가입에 실패했습니다.";
+          setAccountError(`※ ${errMsg}`);
+          return;
+        }
+
+        const loginResult = await login(draft.email, draft.password, true);
+        if (!loginResult.success) {
+          Alert.alert(
+            "회원가입 완료",
+            "계좌 등록을 위해 다시 로그인해주세요.",
+            [{ text: "확인", onPress: () => router.replace("/login") }],
+          );
+          return;
+        }
+
+        authToken = loginResult.accessToken ?? null;
+        await clearSignupDraft();
+      }
+
+      if (!authToken) {
+        Alert.alert(
+          "알림",
+          isSignupFlow
+            ? "로그인 정보가 없습니다. 다시 로그인해주세요."
+            : "로그인이 필요합니다.",
+          [{ text: "확인", onPress: () => router.replace("/login") }],
+        );
+        return;
+      }
+
       await apiClient.patch(
         "users/settings/account/",
         {
           bank_name: selectedBank!.name,
           account_number: accountNumber,
         },
-        { headers: { Authorization: `Bearer ${token}` } },
+        { headers: { Authorization: `Bearer ${authToken}` } },
       );
 
-      if (fromSignup) {
+      if (isSignupFlow) {
         router.replace("/registerSuccess");
       } else if (router.canGoBack()) {
         router.back();
@@ -267,6 +366,19 @@ export default function AccountScreen() {
     </Pressable>
   );
 
+  if (isSignupFlow && !isSignupDraftReady) {
+    return (
+      <>
+        <Stack.Screen options={{ headerShown: false }} />
+        <SafeAreaView style={styles.container} edges={["top", "left", "right"]}>
+          <View style={styles.loadingContainer}>
+            <ActivityIndicator size="large" color="#2A3F96" />
+          </View>
+        </SafeAreaView>
+      </>
+    );
+  }
+
   return (
     <>
       <Stack.Screen options={{ headerShown: false }} />
@@ -283,9 +395,9 @@ export default function AccountScreen() {
                   keyboardShouldPersistTaps="handled"
                 >
                 <Text style={styles.title}>
-                  {fromSignup ? "계좌 정보 등록" : "계좌 정보 입력"}
+                  {isSignupFlow ? "계좌 정보 등록" : "계좌 정보 입력"}
                 </Text>
-                {fromSignup ? (
+                {isSignupFlow ? (
                   <Text style={styles.subtitle}>
                     정산을 위해 계좌 정보를 등록해주세요.
                   </Text>
@@ -331,7 +443,7 @@ export default function AccountScreen() {
                 </ScrollView>
 
                 <BottomNextButton
-                  label={fromSignup ? "등록 완료" : "다음"}
+                  label={isSignupFlow ? "등록 완료" : "다음"}
                   onPress={handleNextPress}
                   bottomInset={insets.bottom}
                   keyboardOffset={keyboardFooterOffset}
@@ -403,6 +515,11 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: "white",
+  },
+  loadingContainer: {
+    flex: 1,
+    justifyContent: "center",
+    alignItems: "center",
   },
   contentContainer: {
     flex: 1,

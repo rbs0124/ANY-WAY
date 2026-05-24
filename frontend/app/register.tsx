@@ -16,10 +16,14 @@ import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context"
 import { DismissKeyboard, ModalShield } from "@/components/DismissKeyboard";
 import { BottomNextButton } from "@/components/BottomNextButton";
 import { useKeyboardFooterOffset } from "@/hooks/useKeyboardFooterOffset";
-import { useAuth } from "../context/AuthContext";
 import { router, Stack } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import { API_BASE_URL } from "@/constants/api";
+import {
+  clearSignupDraft,
+  loadSignupDraft,
+  setSignupDraft,
+} from "@/lib/signup-draft";
 
 const InfoText: React.FC<{
   message: string | null;
@@ -35,7 +39,6 @@ const InfoText: React.FC<{
 
 export default function RegisterScreen() {
   const insets = useSafeAreaInsets();
-  const { login } = useAuth();
   const keyboardFooterOffset = useKeyboardFooterOffset(insets.bottom);
   const emailRef = useRef<RNTextInput>(null);
   const authCodeRef = useRef<RNTextInput>(null);
@@ -236,42 +239,16 @@ export default function RegisterScreen() {
 
       setIsLoading(true);
       try {
-        const response = await fetch(`${API_BASE_URL}/users/signup/`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            email: email.trim(),
-            password: password,
-            password_confirm: passwordConfirm,
-            nickname: studentId.trim(),
-          }),
+        await setSignupDraft({
+          email: email.trim(),
+          password,
+          passwordConfirm,
+          nickname: studentId.trim(),
         });
-
-        const data = await response.json();
-        if (response.ok) {
-          const loginResult = await login(email.trim(), password, true);
-          if (loginResult.success) {
-            router.replace({
-              pathname: "/account",
-              params: { fromSignup: "1" },
-            });
-          } else {
-            Alert.alert(
-              "회원가입 완료",
-              "계좌 등록을 위해 다시 로그인해주세요.",
-              [{ text: "확인", onPress: () => router.replace("/login") }],
-            );
-          }
-        } else {
-          // 필드별 에러 처리 강화
-          if (data.nickname) setStudentIdError(`※ ${data.nickname[0]}`);
-          else if (data.email) setEmailError(`※ ${data.email[0]}`);
-          else if (data.password) setPasswordHelperType("error");
-          else
-            Alert.alert("오류", data.error || data.detail || "회원가입 실패");
-        }
-      } catch (error) {
-        Alert.alert("오류", "서버 통신 실패");
+        router.push({
+          pathname: "/account",
+          params: { fromSignup: "1" },
+        });
       } finally {
         setIsLoading(false);
       }
@@ -479,7 +456,7 @@ export default function RegisterScreen() {
                 </View>
                 </ScrollView>
                 <BottomNextButton
-                  label={step === 3 ? "완료" : "다음"}
+                  label="다음"
                   onPress={step === 1 ? handleSendAuthCode : handleNextPress}
                   bottomInset={insets.bottom}
                   keyboardOffset={keyboardFooterOffset}

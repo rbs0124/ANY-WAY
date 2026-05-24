@@ -276,6 +276,8 @@ export interface LoginResult {
   error?: string;
   /** 자동 로그인 저장(SecureStore)만 실패한 경우. 이번 세션 로그인은 성공. */
   persistFailed?: boolean;
+  /** 로그인 직후 API 호출용 (상태 반영 전에 사용) */
+  accessToken?: string;
 }
 
 interface AuthContextType {
@@ -538,7 +540,7 @@ export function AuthProvider({ children }: PropsWithChildren) {
       })();
 
       console.log("[login] success", { elapsedMs: Date.now() - startedAt });
-      return { success: true };
+      return { success: true, accessToken: sessionToken };
     },
     [],
   );

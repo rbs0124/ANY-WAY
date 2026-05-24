@@ -327,6 +327,30 @@ const applyRoomMetaFromPayload = (
   }
 };
 
+const CHAT_LAYOUT = {
+  headerExtraTop: 10,
+  headerPaddingBottom: 12,
+  footerPaddingTop: 8,
+  footerMinSafeBottom: 16,
+  footerExtraBottom: 12,
+  inputBarMinHeight: 52,
+  inputBarHeightRatio: 0.055,
+  inputContainerPaddingVertical: 10,
+  inputHorizontalPadding: 18,
+} as const;
+
+function getChatHeaderPaddingTop(insetTop: number) {
+  return Math.max(insetTop, 20) + CHAT_LAYOUT.headerExtraTop;
+}
+
+function getChatFooterPaddingBottom(insetBottom: number, keyboardHeight: number) {
+  return (
+    keyboardHeight +
+    Math.max(insetBottom, CHAT_LAYOUT.footerMinSafeBottom) +
+    CHAT_LAYOUT.footerExtraBottom
+  );
+}
+
 // ====================================================
 // 3. Main Component (ChatScreen)
 // ====================================================
@@ -873,13 +897,16 @@ export default function ChatScreen() {
   useEffect(() => {
     if (!isChatLocked) return;
 
-    const subscription = BackHandler.addEventListener("hardwareBackPress", () => {
-      showCustomAlert(
-        "알림",
-        "출발 후에는 정산이 완료될 때까지\n채팅방을 나갈 수 없습니다.",
-      );
-      return true;
-    });
+    const subscription = BackHandler.addEventListener(
+      "hardwareBackPress",
+      () => {
+        showCustomAlert(
+          "알림",
+          "출발 후에는 정산이 완료될 때까지\n채팅방을 나갈 수 없습니다.",
+        );
+        return true;
+      },
+    );
 
     return () => subscription.remove();
   }, [isChatLocked]);
@@ -1494,9 +1521,16 @@ export default function ChatScreen() {
   }
 
   // [반응형 스타일 계산]
-  const commonHorizontalPadding = width * 0.04; // 숫자가 커질수록 안쪽으로 모임
-  const inputHeight = Math.max(48, height * 0.055);
-  const inputScrollMaxHeight = Math.min(height * 0.22, inputHeight * 3);
+  const commonHorizontalPadding = width * 0.04;
+  const inputBarMinHeight = Math.max(
+    CHAT_LAYOUT.inputBarMinHeight,
+    height * CHAT_LAYOUT.inputBarHeightRatio,
+  );
+  const inputScrollMaxHeight = Math.min(height * 0.22, inputBarMinHeight * 3);
+  const footerPaddingBottom = getChatFooterPaddingBottom(
+    insets.bottom,
+    keyboardHeight,
+  );
   /** 모바일 멀티라인에서는 Enter가 줄바꿈이라 전송 콜백이 안 올라옴 → 웹만 멀티라인 */
   const isMultilineChatInput = Platform.OS === "web";
 
@@ -1526,189 +1560,174 @@ export default function ChatScreen() {
   return (
     <>
       <Stack.Screen options={{ gestureEnabled: !isChatLocked }} />
-    <View style={styles.container}>
-      <StatusBar
-        barStyle="light-content"
-        backgroundColor="transparent"
-        translucent={true}
-      />
+      <View style={styles.container}>
+        <StatusBar
+          barStyle="light-content"
+          backgroundColor="transparent"
+          translucent={true}
+        />
 
-      {/* --- Header --- */}
-      <View
-        style={[
-          styles.header,
-          {
-            paddingTop: insets.top > 0 ? insets.top : 20,
-            paddingHorizontal: commonHorizontalPadding,
-          },
-        ]}
-      >
-        <TouchableOpacity
-          onPress={handleHeaderBackPress}
-          style={styles.iconButton}
-          disabled={isChatLocked}
-        >
-          <Ionicons
-            name="arrow-back"
-            size={24}
-            color={isChatLocked ? "transparent" : "white"}
-          />
-        </TouchableOpacity>
-
+        {/* --- Header --- */}
         <View
-          style={{ flex: 1, alignItems: "center", justifyContent: "center" }}
+          style={[
+            styles.header,
+            {
+              paddingTop: getChatHeaderPaddingTop(insets.top),
+              paddingHorizontal: commonHorizontalPadding,
+            },
+          ]}
         >
-          <Text style={styles.headerTitle}>
-            출발시간 [{departureTime}] | 남은시간 [{remainingTime}]
-          </Text>
-        </View>
+          <TouchableOpacity
+            onPress={handleHeaderBackPress}
+            style={styles.iconButton}
+            disabled={isChatLocked}
+          >
+            <Ionicons
+              name="arrow-back"
+              size={24}
+              color={isChatLocked ? "transparent" : "white"}
+            />
+          </TouchableOpacity>
 
-        <TouchableOpacity
-          style={styles.iconButton}
-          onPress={() => {
-            Keyboard.dismiss();
-            setIsMenuOpen(true);
-          }}
-        >
-          <Ionicons name="menu" size={24} color="white" />
-        </TouchableOpacity>
-      </View>
-
-      {isSoloStuckState && (
-        <View style={styles.soloStuckBanner}>
-          <Ionicons name="warning-outline" size={18} color="#B91C1C" />
-          <View style={styles.soloStuckContent}>
-            <Text style={styles.soloStuckTitle}>
-              동승자가 없는 상태입니다
+          <View
+            style={{ flex: 1, alignItems: "center", justifyContent: "center" }}
+          >
+            <Text style={styles.headerTitle}>
+              출발시간 [{departureTime}] | 남은시간 [{remainingTime}]
             </Text>
-            <Text style={styles.soloStuckText}>
-              정산을 진행할 수 없습니다. 아래 버튼으로 채팅방을 종료해주세요.
-            </Text>
-            <TouchableOpacity
-              style={styles.soloStuckButton}
-              onPress={handleSoloDepartedEscape}
-            >
-              <Text style={styles.soloStuckButtonText}>채팅방 나가기</Text>
-            </TouchableOpacity>
           </View>
+
+          <TouchableOpacity
+            style={styles.iconButton}
+            onPress={() => {
+              Keyboard.dismiss();
+              setIsMenuOpen(true);
+            }}
+          >
+            <Ionicons name="menu" size={24} color="white" />
+          </TouchableOpacity>
         </View>
-      )}
 
-      {canShowDepartAction && showDepartReminder && (
-        <View style={styles.departReminderBanner}>
-          <Ionicons name="alert-circle" size={18} color="#B45309" />
-          <Text style={styles.departReminderText}>
-            예정 출발 시간이 지났습니다.{"\n"}
-            탑승 후 아래 「출발」 버튼을 눌러주세요.
-          </Text>
-        </View>
-      )}
-
-      {/* --- Body (Chat List) --- */}
-      <FlatList
-        ref={flatListRef}
-        data={messages}
-        renderItem={renderMessageItem}
-        keyExtractor={(item) => item.id}
-        style={[styles.chatContainer, { flex: 1 }]}
-        contentContainerStyle={{
-          paddingTop: 16,
-          paddingBottom: 0,
-          paddingHorizontal: commonHorizontalPadding,
-        }}
-        onContentSizeChange={() =>
-          flatListRef.current?.scrollToEnd({ animated: false })
-        }
-        onLayout={() => flatListRef.current?.scrollToEnd({ animated: false })}
-      />
-
-      {/* --- Footer (Input) --- */}
-      <View
-        style={{
-          backgroundColor: "white",
-          paddingBottom: keyboardHeight + (insets.bottom || 20),
-        }}
-      >
-        <View style={[styles.inputWrapper, { paddingBottom: 0 }]}>
-          {canShowDepartAction && (
-            <TouchableOpacity
-              style={[
-                styles.departButton,
-                isDeparting && styles.departButtonDisabled,
-              ]}
-              onPress={handleDepartPress}
-              disabled={isDeparting}
-            >
-              {isDeparting ? (
-                <ActivityIndicator color="white" size="small" />
-              ) : (
-                <>
-                  <Ionicons name="car-outline" size={18} color="white" />
-                  <Text style={styles.departButtonText}>출발</Text>
-                </>
-              )}
-            </TouchableOpacity>
-          )}
-
-          {/* 도착 후 상황별 액션 버튼 */}
-          {isArrivalConfirmed && amIPayer && isPriceSet && (
-            <View style={{ marginBottom: 10 }}>
+        {isSoloStuckState && (
+          <View style={styles.soloStuckBanner}>
+            <Ionicons name="warning-outline" size={18} color="#B91C1C" />
+            <View style={styles.soloStuckContent}>
+              <Text style={styles.soloStuckTitle}>
+                동승자가 없는 상태입니다
+              </Text>
+              <Text style={styles.soloStuckText}>
+                정산을 진행할 수 없습니다. 아래 버튼으로 채팅방을 종료해주세요.
+              </Text>
               <TouchableOpacity
-                style={styles.actionButton}
-                onPress={() => setCheckListVisible(true)}
+                style={styles.soloStuckButton}
+                onPress={handleSoloDepartedEscape}
               >
-                <Text style={styles.actionButtonText}>
-                  결제 확인 (체크리스트)
-                </Text>
+                <Text style={styles.soloStuckButtonText}>채팅방 나가기</Text>
               </TouchableOpacity>
             </View>
-          )}
+          </View>
+        )}
 
-          {/* 입력창 & 카드 아이콘 */}
-          <View style={[styles.inputContainer, { minHeight: inputHeight }]}>
-            <TouchableOpacity
-              style={styles.cardIconBox}
-              onPress={() => {
-                if (amIPayer) {
-                  if (isPriceSet) setCheckListVisible(true);
-                  else setPaymentInputVisible(true);
-                } else {
-                  // 1. 정산 요청을 받았을 때만 업로드 모달을 띄움
-                  if (isDepositRequestReceived) {
-                    handleParticipantButton();
-                  }
-                  // 2. 아직 정산 요청 안 왔으면 알림 띄움
-                  else {
-                    showCustomAlert(
-                      "알림",
-                      "방장이 결제 금액을 입력 중입니다.\n잠시만 기다려주세요.",
-                    );
-                  }
-                }
-              }}
+        {canShowDepartAction && showDepartReminder && (
+          <View style={styles.departReminderBanner}>
+            <Ionicons name="alert-circle" size={18} color="#B45309" />
+            <Text style={styles.departReminderText}>
+              예정 출발 시간이 지났습니다.{"\n"}
+              탑승 후 아래 「출발」 버튼을 눌러주세요.
+            </Text>
+          </View>
+        )}
+
+        {/* --- Body (Chat List) --- */}
+        <FlatList
+          ref={flatListRef}
+          data={messages}
+          renderItem={renderMessageItem}
+          keyExtractor={(item) => item.id}
+          style={[styles.chatContainer, { flex: 1 }]}
+          contentContainerStyle={{
+            paddingTop: 16,
+            paddingBottom: 0,
+            paddingHorizontal: commonHorizontalPadding,
+          }}
+          onContentSizeChange={() =>
+            flatListRef.current?.scrollToEnd({ animated: false })
+          }
+          onLayout={() => flatListRef.current?.scrollToEnd({ animated: false })}
+        />
+
+        {/* --- Footer (Input) --- */}
+        <View
+          style={[styles.footerBar, { paddingBottom: footerPaddingBottom }]}
+        >
+          <View style={styles.inputWrapper}>
+            {canShowDepartAction && (
+              <TouchableOpacity
+                style={[
+                  styles.departButton,
+                  isDeparting && styles.departButtonDisabled,
+                ]}
+                onPress={handleDepartPress}
+                disabled={isDeparting}
+              >
+                {isDeparting ? (
+                  <ActivityIndicator color="white" size="small" />
+                ) : (
+                  <>
+                    <Ionicons name="car-outline" size={18} color="white" />
+                    <Text style={styles.departButtonText}>출발</Text>
+                  </>
+                )}
+              </TouchableOpacity>
+            )}
+
+            {/* 도착 후 상황별 액션 버튼 */}
+            {isArrivalConfirmed && amIPayer && isPriceSet && (
+              <View style={{ marginBottom: 10 }}>
+                <TouchableOpacity
+                  style={styles.actionButton}
+                  onPress={() => setCheckListVisible(true)}
+                >
+                  <Text style={styles.actionButtonText}>
+                    결제 확인 (체크리스트)
+                  </Text>
+                </TouchableOpacity>
+              </View>
+            )}
+
+            {/* 입력창 & 카드 아이콘 */}
+            <View
+              style={[
+                styles.inputContainer,
+                {
+                  minHeight: inputBarMinHeight,
+                  alignItems: isMultilineChatInput ? "flex-end" : "center",
+                },
+              ]}
             >
-              {/* 방장용 알림 (파동 효과) */}
-              {amIPayer && isArrivalConfirmed && !isPriceSet && (
-                <Animated.View
-                  style={{
-                    position: "absolute",
-                    width: 36,
-                    height: 36,
-                    borderRadius: 18,
-                    backgroundColor: "transparent",
-                    borderWidth: 3,
-                    borderColor: "#2A3F96",
-                    zIndex: -1,
-                    marginLeft: -6,
-                    transform: [{ scale: rippleScale }],
-                    opacity: rippleOpacity,
-                  }}
-                />
-              )}
-              {/* 참여자용 알림: 정산 요청 받음 + 아직 사진을 안 올렸을 때만 깜빡임 */}
-              {!amIPayer &&
-                isDepositRequestReceived &&
-                !users.find((u) => u.id === 2)?.paydoneImage && (
+              <TouchableOpacity
+                style={styles.cardIconBox}
+                onPress={() => {
+                  if (amIPayer) {
+                    if (isPriceSet) setCheckListVisible(true);
+                    else setPaymentInputVisible(true);
+                  } else {
+                    // 1. 정산 요청을 받았을 때만 업로드 모달을 띄움
+                    if (isDepositRequestReceived) {
+                      handleParticipantButton();
+                    }
+                    // 2. 아직 정산 요청 안 왔으면 알림 띄움
+                    else {
+                      showCustomAlert(
+                        "알림",
+                        "방장이 결제 금액을 입력 중입니다.\n잠시만 기다려주세요.",
+                      );
+                    }
+                  }
+                }}
+              >
+                {/* 방장용 알림 (파동 효과) */}
+                {amIPayer && isArrivalConfirmed && !isPriceSet && (
                   <Animated.View
                     style={{
                       position: "absolute",
@@ -1725,97 +1744,117 @@ export default function ChatScreen() {
                     }}
                   />
                 )}
-              <CardIcon size={24} color="#1E2941" />
-            </TouchableOpacity>
+                {/* 참여자용 알림: 정산 요청 받음 + 아직 사진을 안 올렸을 때만 깜빡임 */}
+                {!amIPayer &&
+                  isDepositRequestReceived &&
+                  !users.find((u) => u.id === 2)?.paydoneImage && (
+                    <Animated.View
+                      style={{
+                        position: "absolute",
+                        width: 36,
+                        height: 36,
+                        borderRadius: 18,
+                        backgroundColor: "transparent",
+                        borderWidth: 3,
+                        borderColor: "#2A3F96",
+                        zIndex: -1,
+                        marginLeft: -6,
+                        transform: [{ scale: rippleScale }],
+                        opacity: rippleOpacity,
+                      }}
+                    />
+                  )}
+                <CardIcon size={24} color="#1E2941" />
+              </TouchableOpacity>
 
-            <TextInput
-              style={[
-                styles.input,
-                isMultilineChatInput
-                  ? {
-                      minHeight: inputHeight - 14,
-                      maxHeight: inputScrollMaxHeight,
-                    }
-                  : {
-                      height: inputHeight - 14,
-                    },
-              ]}
-              placeholder="메시지 입력"
-              placeholderTextColor="#828282"
-              value={inputText}
-              onChangeText={setInputText}
-              multiline={isMultilineChatInput}
-              blurOnSubmit={false}
-              scrollEnabled={isMultilineChatInput}
-              textAlignVertical={isMultilineChatInput ? "top" : "center"}
-              returnKeyType={isMultilineChatInput ? "default" : "send"}
-              onSubmitEditing={
-                isMultilineChatInput
-                  ? undefined
-                  : () => {
-                      void handleSendMessage();
-                    }
-              }
-              {...(chatInputWebProps ?? {})}
-            />
-            <TouchableOpacity onPress={handleSendMessage}>
-              <Ionicons name="arrow-forward" size={24} color="#1E2941" />
-            </TouchableOpacity>
+              <TextInput
+                style={[
+                  styles.input,
+                  isMultilineChatInput && {
+                    minHeight: inputBarMinHeight - 20,
+                    maxHeight: inputScrollMaxHeight,
+                  },
+                ]}
+                placeholder="메시지 입력"
+                placeholderTextColor="#828282"
+                value={inputText}
+                onChangeText={setInputText}
+                multiline={isMultilineChatInput}
+                blurOnSubmit={false}
+                scrollEnabled={isMultilineChatInput}
+                textAlignVertical={isMultilineChatInput ? "top" : "center"}
+                returnKeyType={isMultilineChatInput ? "default" : "send"}
+                onSubmitEditing={
+                  isMultilineChatInput
+                    ? undefined
+                    : () => {
+                        void handleSendMessage();
+                      }
+                }
+                {...(chatInputWebProps ?? {})}
+              />
+              <TouchableOpacity
+                onPress={handleSendMessage}
+                style={styles.sendIconButton}
+                hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+              >
+                <Ionicons name="arrow-forward" size={24} color="#1E2941" />
+              </TouchableOpacity>
+            </View>
           </View>
         </View>
-      </View>
 
-      {/* --- Drawers & Modals --- */}
+        {/* --- Drawers & Modals --- */}
 
-      {/* 사이드 메뉴 */}
-      {isMenuOpen && (
-        <TouchableOpacity
-          style={styles.backdrop}
-          activeOpacity={1}
-          onPress={() => setIsMenuOpen(false)}
-        />
-      )}
-
-      {/* 오른쪽에서 스르륵 나오는 서랍(Drawer) */}
-      <Animated.View
-        style={[
-          styles.drawer,
-          {
-            transform: [{ translateX: slideAnim }],
-            paddingTop: insets.top + 10,
-          },
-        ]}
-        pointerEvents={isMenuOpen ? "auto" : "none"} // 메뉴가 열렸을 때만 터치 가능
-      >
-        {/* 1. 메뉴 헤더 */}
-        <View style={styles.drawerHeader}>
+        {/* 사이드 메뉴 */}
+        {isMenuOpen && (
           <TouchableOpacity
-            style={styles.closeButton}
+            style={styles.backdrop}
+            activeOpacity={1}
             onPress={() => setIsMenuOpen(false)}
-          >
-            <Ionicons name="close" size={24} color="#0A0A0A" />
-          </TouchableOpacity>
+          />
+        )}
 
-          <View
-            style={{
-              flexDirection: "row",
-              alignItems: "center",
-              justifyContent: "space-between",
-              marginTop: 10,
-            }}
-          >
-            <View style={{ flexDirection: "row", alignItems: "center" }}>
-              <Image
-                source={require("../assets/images/chatuser_icon.png")}
-                style={{ width: 20, height: 20, marginRight: 5 }}
-                resizeMode="contain"
-              />
-              <Text style={styles.drawerTitle}>채팅방 참여자</Text>
-            </View>
+        {/* 오른쪽에서 스르륵 나오는 서랍(Drawer) */}
+        <Animated.View
+          style={[
+            styles.drawer,
+            {
+              transform: [{ translateX: slideAnim }],
+              paddingTop: insets.top + 10,
+            },
+          ]}
+          pointerEvents={isMenuOpen ? "auto" : "none"} // 메뉴가 열렸을 때만 터치 가능
+        >
+          {/* 1. 메뉴 헤더 */}
+          <View style={styles.drawerHeader}>
+            <TouchableOpacity
+              style={styles.closeButton}
+              onPress={() => setIsMenuOpen(false)}
+            >
+              <Ionicons name="close" size={24} color="#0A0A0A" />
+            </TouchableOpacity>
 
-            {/* 나가기 / 삭제: 방장은 출발 전에만 공고 삭제 (이후에는 정산 완료 시 checklist에서 공고 삭제) */}
-            {amIPayer
-              ? isSoloStuckState ? (
+            <View
+              style={{
+                flexDirection: "row",
+                alignItems: "center",
+                justifyContent: "space-between",
+                marginTop: 10,
+              }}
+            >
+              <View style={{ flexDirection: "row", alignItems: "center" }}>
+                <Image
+                  source={require("../assets/images/chatuser_icon.png")}
+                  style={{ width: 20, height: 20, marginRight: 5 }}
+                  resizeMode="contain"
+                />
+                <Text style={styles.drawerTitle}>채팅방 참여자</Text>
+              </View>
+
+              {/* 나가기 / 삭제: 방장은 출발 전에만 공고 삭제 (이후에는 정산 완료 시 checklist에서 공고 삭제) */}
+              {amIPayer ? (
+                isSoloStuckState ? (
                   <TouchableOpacity
                     style={styles.headerLeaveButton}
                     onPress={handleSoloDepartedEscape}
@@ -1824,32 +1863,33 @@ export default function ChatScreen() {
                   </TouchableOpacity>
                 ) : (
                   !isArrivalConfirmed && (
-                  <TouchableOpacity
-                    style={[
-                      styles.headerLeaveButton,
-                      { backgroundColor: "#FFEDED" },
-                    ]}
-                    onPress={() => {
-                      showCustomAlert(
-                        "공고 삭제",
-                        "정말로 이 공고를 삭제하시겠습니까?\n삭제 시 참여자 모두가 퇴장됩니다.",
-                        handleDeletePost,
-                        true,
-                      );
-                    }}
-                  >
-                    <Text
+                    <TouchableOpacity
                       style={[
-                        styles.headerLeaveText,
-                        { color: "#FF2121", fontWeight: "600" },
+                        styles.headerLeaveButton,
+                        { backgroundColor: "#FFEDED" },
                       ]}
+                      onPress={() => {
+                        showCustomAlert(
+                          "공고 삭제",
+                          "정말로 이 공고를 삭제하시겠습니까?\n삭제 시 참여자 모두가 퇴장됩니다.",
+                          handleDeletePost,
+                          true,
+                        );
+                      }}
                     >
-                      공고 삭제
-                    </Text>
-                  </TouchableOpacity>
+                      <Text
+                        style={[
+                          styles.headerLeaveText,
+                          { color: "#FF2121", fontWeight: "600" },
+                        ]}
+                      >
+                        공고 삭제
+                      </Text>
+                    </TouchableOpacity>
+                  )
                 )
-                )
-              : (isSoloStuckState ||
+              ) : (
+                (isSoloStuckState ||
                   !isArrivalConfirmed ||
                   (myUser?.isPaid && !amIPayer)) && (
                   <TouchableOpacity
@@ -1871,587 +1911,594 @@ export default function ChatScreen() {
                   >
                     <Text style={styles.headerLeaveText}>채팅방 나가기</Text>
                   </TouchableOpacity>
-                )}
+                )
+              )}
+            </View>
+            <Text style={styles.drawerSubtitle}>
+              현재 {users.length}명이 참여 중입니다
+            </Text>
           </View>
-          <Text style={styles.drawerSubtitle}>
-            현재 {users.length}명이 참여 중입니다
-          </Text>
-        </View>
 
-        {/* 2. 참여자 리스트 */}
-        <View style={{ flex: 1, paddingHorizontal: 1, marginTop: 8 }}>
-          {users
-            // 방장(isHost=true)을 맨 위로 올리는 정렬 (옵션)
-            // .sort((a, b) => (a.isHost === b.isHost ? 0 : a.isHost ? -1 : 1))
-            .map((u, index) => (
-              <View key={u.id} style={styles.userCard}>
-                <View
-                  style={{
-                    flexDirection: "row",
-                    justifyContent: "space-between",
-                    alignItems: "flex-start",
-                  }}
-                >
-                  <View>
-                    <Text style={styles.userCardId}>{u.studentId}</Text>
+          {/* 2. 참여자 리스트 */}
+          <View style={{ flex: 1, paddingHorizontal: 1, marginTop: 8 }}>
+            {users
+              // 방장(isHost=true)을 맨 위로 올리는 정렬 (옵션)
+              // .sort((a, b) => (a.isHost === b.isHost ? 0 : a.isHost ? -1 : 1))
+              .map((u, index) => (
+                <View key={u.id} style={styles.userCard}>
+                  <View
+                    style={{
+                      flexDirection: "row",
+                      justifyContent: "space-between",
+                      alignItems: "flex-start",
+                    }}
+                  >
+                    <View>
+                      <Text style={styles.userCardId}>{u.studentId}</Text>
 
+                      <View
+                        style={{
+                          flexDirection: "row",
+                          alignItems: "center",
+                          marginTop: 2,
+                        }}
+                      >
+                        <Text style={styles.userCardName}>{u.name}</Text>
+
+                        {/* 아이콘: 첫 번째 사람(index 0)이나 isHost가 true면 왕관 */}
+                        {index === 0 && (
+                          <Image
+                            source={require("../assets/images/crown_icon.png")}
+                            style={{ width: 20, height: 20, marginLeft: 6 }}
+                            resizeMode="contain"
+                          />
+                        )}
+                      </View>
+                    </View>
+                    <View
+                      style={[
+                        styles.statusBadge,
+                        u.status === "대기중"
+                          ? { backgroundColor: "#F0F0F0" }
+                          : { backgroundColor: "#2A3F96" },
+                      ]}
+                    >
+                      <Text
+                        style={[
+                          styles.statusText,
+                          u.status === "대기중"
+                            ? { color: "#888" }
+                            : { color: "white" },
+                        ]}
+                      >
+                        {u.status}
+                      </Text>
+                    </View>
+                  </View>
+                  <Text style={styles.joinTime}>입장 시간: {u.time}</Text>
+                </View>
+              ))}
+          </View>
+
+          <View style={styles.menuFooter}>
+            <Text style={styles.footerTitle}>※안내사항</Text>
+            <Text style={styles.footerText}>1. 출발시간 이후 퇴장 불가</Text>
+            <Text style={styles.footerText}>2. 최대 4명까지 참여 가능</Text>
+            <Text style={styles.footerText}>3. 결제는 1인이 진행합니다</Text>
+          </View>
+        </Animated.View>
+
+        {/* 3. [방장] 금액 입력 */}
+        <AnimatedModal
+          visible={isPaymentInputVisible}
+          onClose={() => setPaymentInputVisible(false)}
+        >
+          <ModalShield dismissKeyboard fill={false}>
+            <View style={styles.modalContainer}>
+              <Text style={styles.modalTitle}>최종 결제 금액 입력</Text>
+              <Text style={styles.modalSubtitle}>
+                결제하신 택시 요금을 입력해주세요.
+              </Text>
+
+              <View style={styles.section}>
+                <Text style={styles.label}>인원 수</Text>
+                <View style={styles.segmentContainer}>
+                  {[2, 3, 4].map((num, index) => (
+                    <TouchableOpacity
+                      key={num}
+                      style={[
+                        styles.segmentButton,
+                        index === 2 && { borderRightWidth: 0 },
+                        peopleCount === num
+                          ? styles.segmentButtonSelected
+                          : styles.segmentUnselected,
+                      ]}
+                      onPress={() => {
+                        setPeopleCount(num);
+                        if (num !== users.length)
+                          setPeopleError(
+                            `현재 참여 인원(${users.length}명)과 똑같이 설정해주세요`,
+                          );
+                        else setPeopleError("");
+                      }}
+                    >
+                      <Text
+                        style={[
+                          styles.segmentText,
+                          peopleCount === num
+                            ? { color: "white" }
+                            : { color: "#0A0A0A" },
+                        ]}
+                      >
+                        {num}명
+                      </Text>
+                    </TouchableOpacity>
+                  ))}
+                </View>
+                {peopleError ? (
+                  <Text style={styles.errorText}>{peopleError}</Text>
+                ) : null}
+              </View>
+
+              <View style={styles.section}>
+                <Text style={styles.label}>결제 금액</Text>
+                <View style={styles.inputBox}>
+                  <TextInput
+                    style={styles.textInput}
+                    placeholder="예: 12000"
+                    keyboardType="numeric"
+                    value={price}
+                    onChangeText={(t) => {
+                      setPrice(t);
+                      setPriceError("");
+                    }}
+                  />
+                </View>
+                {priceError ? (
+                  <Text style={styles.errorText}>{priceError}</Text>
+                ) : null}
+              </View>
+
+              <View style={styles.yellowBox}>
+                <Text style={styles.yellowTitle}>입금 받을 계좌</Text>
+                <Text style={styles.yellowText}>
+                  {hostUser?.bank && hostUser?.accountNumber
+                    ? `${hostUser.bank} ${hostUser.accountNumber}`
+                    : "등록된 계좌가 없습니다. 설정에서 계좌를 등록해주세요."}
+                </Text>
+                <Text style={styles.yellowText}>
+                  {hostUser?.name || "예금주"}
+                </Text>
+              </View>
+
+              <TouchableOpacity
+                style={styles.confirmButton}
+                onPress={handlePaymentSubmit}
+              >
+                <Text style={styles.confirmButtonText}>확인</Text>
+              </TouchableOpacity>
+            </View>
+          </ModalShield>
+        </AnimatedModal>
+
+        {/* 4. [방장] 체크리스트 */}
+        <AnimatedModal
+          visible={isCheckListVisible && !selectedImage}
+          onClose={() => {
+            setCheckListVisible(false);
+            setPendingDepositConfirmIds(new Set());
+            setChecklistError("");
+          }}
+        >
+          <View style={styles.modalContainer}>
+            <Text style={styles.modalTitle}>최종 결제 금액 입금 확인</Text>
+            <Text style={styles.modalSubtitle}>
+              이미지를 통해 각 동승자의 입금 확인 후, 하단 '확인'을 눌러 정산을
+              완료해 주세요.
+            </Text>
+            <ScrollView
+              style={{ width: "100%", maxHeight: 200, marginBottom: 20 }}
+            >
+              {users
+                .filter((u) => !u.isHost)
+                .map((u) => (
+                  <View key={u.id} style={styles.checkListItem}>
                     <View
                       style={{
                         flexDirection: "row",
                         alignItems: "center",
-                        marginTop: 2,
+                        flex: 1,
                       }}
                     >
-                      <Text style={styles.userCardName}>{u.name}</Text>
-
-                      {/* 아이콘: 첫 번째 사람(index 0)이나 isHost가 true면 왕관 */}
-                      {index === 0 && (
+                      <Text style={styles.checkName}>{u.name}</Text>
+                      <Text style={styles.checkId}>{u.studentId}</Text>
+                      <TouchableOpacity
+                        style={{ padding: 4, marginLeft: 6 }}
+                        onPress={() => {
+                          if (u.paydoneImage) setSelectedImage(u.paydoneImage);
+                          else
+                            showCustomAlert(
+                              "알림",
+                              "아직 업로드된 입금 내역이 없습니다.",
+                            );
+                        }}
+                      >
                         <Image
-                          source={require("../assets/images/crown_icon.png")}
-                          style={{ width: 20, height: 20, marginLeft: 6 }}
+                          source={require("../assets/images/gallery_icon.png")}
+                          style={{
+                            width: 20,
+                            height: 20,
+                            marginRight: 10,
+                            tintColor: u.paydoneImage ? "#2A3F96" : "#9f9b9bff",
+                          }}
                           resizeMode="contain"
                         />
-                      )}
+                      </TouchableOpacity>
                     </View>
-                  </View>
-                  <View
-                    style={[
-                      styles.statusBadge,
-                      u.status === "대기중"
-                        ? { backgroundColor: "#F0F0F0" }
-                        : { backgroundColor: "#2A3F96" },
-                    ]}
-                  >
-                    <Text
+                    <TouchableOpacity
                       style={[
-                        styles.statusText,
-                        u.status === "대기중"
-                          ? { color: "#888" }
-                          : { color: "white" },
+                        styles.checkButton,
+                        isDepositCheckMarked(u)
+                          ? styles.checkBtnActive
+                          : styles.checkBtnInactive,
+                        u.isPaid && { opacity: 0.7 },
                       ]}
+                      onPress={() => requestDepositConfirmMark(u)}
+                      disabled={u.isPaid}
                     >
-                      {u.status}
-                    </Text>
+                      <Text
+                        style={[
+                          styles.checkBtnText,
+                          isDepositCheckMarked(u)
+                            ? { color: "white" }
+                            : { color: "#0A0A0A" },
+                        ]}
+                      >
+                        입금 확인
+                      </Text>
+                    </TouchableOpacity>
                   </View>
-                </View>
-                <Text style={styles.joinTime}>입장 시간: {u.time}</Text>
-              </View>
-            ))}
-        </View>
-
-        <View style={styles.menuFooter}>
-          <Text style={styles.footerTitle}>※안내사항</Text>
-          <Text style={styles.footerText}>1. 출발시간 이후 퇴장 불가</Text>
-          <Text style={styles.footerText}>2. 최대 4명까지 참여 가능</Text>
-          <Text style={styles.footerText}>3. 결제는 1인이 진행합니다</Text>
-        </View>
-      </Animated.View>
-
-      {/* 3. [방장] 금액 입력 */}
-      <AnimatedModal
-        visible={isPaymentInputVisible}
-        onClose={() => setPaymentInputVisible(false)}
-      >
-        <ModalShield dismissKeyboard fill={false}>
-          <View style={styles.modalContainer}>
-            <Text style={styles.modalTitle}>최종 결제 금액 입력</Text>
-            <Text style={styles.modalSubtitle}>
-              결제하신 택시 요금을 입력해주세요.
-            </Text>
-
-            <View style={styles.section}>
-              <Text style={styles.label}>인원 수</Text>
-              <View style={styles.segmentContainer}>
-                {[2, 3, 4].map((num, index) => (
-                  <TouchableOpacity
-                    key={num}
-                    style={[
-                      styles.segmentButton,
-                      index === 2 && { borderRightWidth: 0 },
-                      peopleCount === num
-                        ? styles.segmentButtonSelected
-                        : styles.segmentUnselected,
-                    ]}
-                    onPress={() => {
-                      setPeopleCount(num);
-                      if (num !== users.length)
-                        setPeopleError(
-                          `현재 참여 인원(${users.length}명)과 똑같이 설정해주세요`,
-                        );
-                      else setPeopleError("");
-                    }}
-                  >
-                    <Text
-                      style={[
-                        styles.segmentText,
-                        peopleCount === num
-                          ? { color: "white" }
-                          : { color: "#0A0A0A" },
-                      ]}
-                    >
-                      {num}명
-                    </Text>
-                  </TouchableOpacity>
                 ))}
-              </View>
-              {peopleError ? (
-                <Text style={styles.errorText}>{peopleError}</Text>
-              ) : null}
-            </View>
-
-            <View style={styles.section}>
-              <Text style={styles.label}>결제 금액</Text>
-              <View style={styles.inputBox}>
-                <TextInput
-                  style={styles.textInput}
-                  placeholder="예: 12000"
-                  keyboardType="numeric"
-                  value={price}
-                  onChangeText={(t) => {
-                    setPrice(t);
-                    setPriceError("");
-                  }}
-                />
-              </View>
-              {priceError ? (
-                <Text style={styles.errorText}>{priceError}</Text>
-              ) : null}
-            </View>
-
-            <View style={styles.yellowBox}>
-              <Text style={styles.yellowTitle}>입금 받을 계좌</Text>
-              <Text style={styles.yellowText}>
-                {hostUser?.bank && hostUser?.accountNumber
-                  ? `${hostUser.bank} ${hostUser.accountNumber}`
-                  : "등록된 계좌가 없습니다. 설정에서 계좌를 등록해주세요."}
+            </ScrollView>
+            {checklistError ? (
+              <Text
+                style={[
+                  styles.errorText,
+                  { marginBottom: 10, textAlign: "center" },
+                ]}
+              >
+                {checklistError}
               </Text>
-              <Text style={styles.yellowText}>
-                {hostUser?.name || "예금주"}
-              </Text>
-            </View>
-
+            ) : null}
             <TouchableOpacity
               style={styles.confirmButton}
-              onPress={handlePaymentSubmit}
+              onPress={() => {
+                void handleCheckListSubmit();
+              }}
             >
               <Text style={styles.confirmButtonText}>확인</Text>
             </TouchableOpacity>
           </View>
-        </ModalShield>
-      </AnimatedModal>
+        </AnimatedModal>
 
-      {/* 4. [방장] 체크리스트 */}
-      <AnimatedModal
-        visible={isCheckListVisible && !selectedImage}
-        onClose={() => {
-          setCheckListVisible(false);
-          setPendingDepositConfirmIds(new Set());
-          setChecklistError("");
-        }}
-      >
-        <View style={styles.modalContainer}>
-          <Text style={styles.modalTitle}>최종 결제 금액 입금 확인</Text>
-          <Text style={styles.modalSubtitle}>
-            이미지를 통해 각 동승자의 입금 확인 후, 하단 '확인'을 눌러 정산을
-            완료해 주세요.
-          </Text>
-          <ScrollView
-            style={{ width: "100%", maxHeight: 200, marginBottom: 20 }}
-          >
-            {users
-              .filter((u) => !u.isHost)
-              .map((u) => (
-                <View key={u.id} style={styles.checkListItem}>
-                  <View
-                    style={{
-                      flexDirection: "row",
-                      alignItems: "center",
-                      flex: 1,
-                    }}
-                  >
-                    <Text style={styles.checkName}>{u.name}</Text>
-                    <Text style={styles.checkId}>{u.studentId}</Text>
-                    <TouchableOpacity
-                      style={{ padding: 4, marginLeft: 6 }}
-                      onPress={() => {
-                        if (u.paydoneImage) setSelectedImage(u.paydoneImage);
-                        else
-                          showCustomAlert(
-                            "알림",
-                            "아직 업로드된 입금 내역이 없습니다.",
-                          );
-                      }}
-                    >
-                      <Image
-                        source={require("../assets/images/gallery_icon.png")}
-                        style={{
-                          width: 20,
-                          height: 20,
-                          marginRight: 10,
-                          tintColor: u.paydoneImage ? "#2A3F96" : "#9f9b9bff",
-                        }}
-                        resizeMode="contain"
-                      />
-                    </TouchableOpacity>
-                  </View>
+        {/* 5. [참여자] 업로드 */}
+        <AnimatedModal
+          visible={isUploadModalVisible}
+          onClose={() => setUploadModalVisible(false)}
+        >
+          <View style={styles.modalContainer}>
+            <Text style={styles.modalTitle}>최종 결제 금액 입금 확인</Text>
+            <Text style={styles.modalSubtitle}>
+              입금 완료 후 화면을 캡처해 업로드 해주세요.
+            </Text>
+            {/* --- 로직 변수 계산 --- */}
+            {(() => {
+              const myParticipant = users.find((u) => u.userId === myUserId);
+              const hasExisting = !!myParticipant?.paydoneImage; // 기존에 올린 게 있나?
+              const isNewSelected = !!uploadedImage; // 방금 새로 골랐나?
+
+              // 화면에 보여줄 이미지 결정 (새거 우선, 없으면 기존거)
+              const displayImage = isNewSelected
+                ? { uri: uploadedImage }
+                : myParticipant?.paydoneImage
+                  ? { uri: myParticipant.paydoneImage }
+                  : null;
+
+              // 버튼 텍스트 & 기능 결정
+              let btnText = "업로드";
+              let btnAction = handleUploadSubmit;
+
+              if (isNewSelected) {
+                // 1. 새 사진을 골랐으면 -> "완료" 버튼 (저장)
+                btnText = hasExisting ? "수정 완료" : "업로드";
+                btnAction = handleUploadSubmit;
+              } else if (hasExisting) {
+                // 2. 기존 사진만 있고, 새거 안 골랐으면 -> "수정하기" 버튼 (갤러리 오픈)
+                btnText = "이미지 수정하기";
+                btnAction = pickImage; // 버튼 누르면 갤러리 열림
+              }
+              // 3. 아무것도 없으면 -> "업로드" 버튼 (누르면 에러 메시지)
+
+              return (
+                <>
+                  {/* 이미지 업로드 영역 */}
                   <TouchableOpacity
-                    style={[
-                      styles.checkButton,
-                      isDepositCheckMarked(u)
-                        ? styles.checkBtnActive
-                        : styles.checkBtnInactive,
-                      u.isPaid && { opacity: 0.7 },
-                    ]}
-                    onPress={() => requestDepositConfirmMark(u)}
-                    disabled={u.isPaid}
+                    style={styles.uploadBox}
+                    onPress={pickImage} // 박스 눌러도 갤러리 열림
                   >
+                    {displayImage ? (
+                      <Image
+                        source={displayImage}
+                        style={{
+                          width: "100%",
+                          height: "100%",
+                          borderRadius: 8,
+                        }}
+                        resizeMode="cover"
+                      />
+                    ) : (
+                      <>
+                        <Ionicons name="image-outline" size={40} color="#ccc" />
+                        <Text
+                          style={{ fontSize: 12, color: "#aaa", marginTop: 8 }}
+                        >
+                          터치하여 갤러리 열기
+                        </Text>
+                      </>
+                    )}
+                  </TouchableOpacity>
+
+                  {uploadError ? (
                     <Text
                       style={[
-                        styles.checkBtnText,
-                        isDepositCheckMarked(u)
-                          ? { color: "white" }
-                          : { color: "#0A0A0A" },
+                        styles.errorText,
+                        { marginBottom: 10, textAlign: "center" },
                       ]}
                     >
-                      입금 확인
+                      {uploadError}
                     </Text>
-                  </TouchableOpacity>
-                </View>
-              ))}
-          </ScrollView>
-          {checklistError ? (
-            <Text
-              style={[
-                styles.errorText,
-                { marginBottom: 10, textAlign: "center" },
-              ]}
-            >
-              {checklistError}
-            </Text>
-          ) : null}
-          <TouchableOpacity
-            style={styles.confirmButton}
-            onPress={() => {
-              void handleCheckListSubmit();
-            }}
-          >
-            <Text style={styles.confirmButtonText}>확인</Text>
-          </TouchableOpacity>
-        </View>
-      </AnimatedModal>
+                  ) : null}
 
-      {/* 5. [참여자] 업로드 */}
-      <AnimatedModal
-        visible={isUploadModalVisible}
-        onClose={() => setUploadModalVisible(false)}
-      >
-        <View style={styles.modalContainer}>
-          <Text style={styles.modalTitle}>최종 결제 금액 입금 확인</Text>
-          <Text style={styles.modalSubtitle}>
-            입금 완료 후 화면을 캡처해 업로드 해주세요.
-          </Text>
-          {/* --- 로직 변수 계산 --- */}
-          {(() => {
-            const myParticipant = users.find((u) => u.userId === myUserId);
-            const hasExisting = !!myParticipant?.paydoneImage; // 기존에 올린 게 있나?
-            const isNewSelected = !!uploadedImage; // 방금 새로 골랐나?
-
-            // 화면에 보여줄 이미지 결정 (새거 우선, 없으면 기존거)
-            const displayImage = isNewSelected
-              ? { uri: uploadedImage }
-              : myParticipant?.paydoneImage
-                ? { uri: myParticipant.paydoneImage }
-                : null;
-
-            // 버튼 텍스트 & 기능 결정
-            let btnText = "업로드";
-            let btnAction = handleUploadSubmit;
-
-            if (isNewSelected) {
-              // 1. 새 사진을 골랐으면 -> "완료" 버튼 (저장)
-              btnText = hasExisting ? "수정 완료" : "업로드";
-              btnAction = handleUploadSubmit;
-            } else if (hasExisting) {
-              // 2. 기존 사진만 있고, 새거 안 골랐으면 -> "수정하기" 버튼 (갤러리 오픈)
-              btnText = "이미지 수정하기";
-              btnAction = pickImage; // 버튼 누르면 갤러리 열림
-            }
-            // 3. 아무것도 없으면 -> "업로드" 버튼 (누르면 에러 메시지)
-
-            return (
-              <>
-                {/* 이미지 업로드 영역 */}
-                <TouchableOpacity
-                  style={styles.uploadBox}
-                  onPress={pickImage} // 박스 눌러도 갤러리 열림
-                >
-                  {displayImage ? (
-                    <Image
-                      source={displayImage}
-                      style={{ width: "100%", height: "100%", borderRadius: 8 }}
-                      resizeMode="cover"
-                    />
-                  ) : (
-                    <>
-                      <Ionicons name="image-outline" size={40} color="#ccc" />
-                      <Text
-                        style={{ fontSize: 12, color: "#aaa", marginTop: 8 }}
-                      >
-                        터치하여 갤러리 열기
-                      </Text>
-                    </>
-                  )}
-                </TouchableOpacity>
-
-                {uploadError ? (
-                  <Text
-                    style={[
-                      styles.errorText,
-                      { marginBottom: 10, textAlign: "center" },
-                    ]}
+                  {/* 액션 버튼 (상황에 따라 기능 변신) */}
+                  <TouchableOpacity
+                    style={styles.confirmButton}
+                    onPress={btnAction}
                   >
-                    {uploadError}
-                  </Text>
-                ) : null}
-
-                {/* 액션 버튼 (상황에 따라 기능 변신) */}
-                <TouchableOpacity
-                  style={styles.confirmButton}
-                  onPress={btnAction}
-                >
-                  <Text style={styles.confirmButtonText}>{btnText}</Text>
-                </TouchableOpacity>
-              </>
-            );
-          })()}
-        </View>
-      </AnimatedModal>
-
-      {/* 6. [공통] 대기/완료 팝업 */}
-      <AnimatedModal
-        visible={isWaitingConfirmModalVisible}
-        onClose={() => setWaitingConfirmModalVisible(false)}
-      >
-        <View style={[styles.modalContainer, { paddingVertical: 20 }]}>
-          <Text style={styles.modalTitle}>최종 결제 금액 입금 확인</Text>
-          <View style={{ marginVertical: 12, alignItems: "center" }}>
-            <Text style={[styles.modalContent, { marginBottom: 4 }]}>
-              최종 결제자의 확인이 완료될 때까지
-            </Text>
-            <Text style={styles.modalContent}>잠시만 기다려주세요</Text>
+                    <Text style={styles.confirmButtonText}>{btnText}</Text>
+                  </TouchableOpacity>
+                </>
+              );
+            })()}
           </View>
-          <TouchableOpacity
-            style={styles.confirmButton}
-            onPress={() => setWaitingConfirmModalVisible(false)}
-          >
-            <Text style={styles.confirmButtonText}>확인</Text>
-          </TouchableOpacity>
-        </View>
-      </AnimatedModal>
+        </AnimatedModal>
 
-      <AnimatedModal
-        visible={isCompleteModalVisible}
-        onClose={() => setCompleteModalVisible(false)}
-      >
-        <View style={[styles.modalContainer, { paddingVertical: 20 }]}>
-          <Text style={styles.modalTitle}>최종 결제 금액 입금 확인</Text>
-          <View style={{ marginVertical: 12, alignItems: "center" }}>
-            <Text style={styles.modalContentText}>입금이 확인되었습니다.</Text>
-            <Text style={styles.modalContentText}>
-              채팅방에서 퇴장하실 수 있습니다.
-            </Text>
+        {/* 6. [공통] 대기/완료 팝업 */}
+        <AnimatedModal
+          visible={isWaitingConfirmModalVisible}
+          onClose={() => setWaitingConfirmModalVisible(false)}
+        >
+          <View style={[styles.modalContainer, { paddingVertical: 20 }]}>
+            <Text style={styles.modalTitle}>최종 결제 금액 입금 확인</Text>
+            <View style={{ marginVertical: 12, alignItems: "center" }}>
+              <Text style={[styles.modalContent, { marginBottom: 4 }]}>
+                최종 결제자의 확인이 완료될 때까지
+              </Text>
+              <Text style={styles.modalContent}>잠시만 기다려주세요</Text>
+            </View>
+            <TouchableOpacity
+              style={styles.confirmButton}
+              onPress={() => setWaitingConfirmModalVisible(false)}
+            >
+              <Text style={styles.confirmButtonText}>확인</Text>
+            </TouchableOpacity>
           </View>
-          <TouchableOpacity
-            style={styles.confirmButton}
-            onPress={() => setCompleteModalVisible(false)}
-          >
-            <Text style={styles.confirmButtonText}>확인</Text>
-          </TouchableOpacity>
-        </View>
-      </AnimatedModal>
+        </AnimatedModal>
 
-      {/* 8. [예외] 2시간 경과 강제 종료 및 미입금자 리스트 */}
-      <AnimatedModal
-        visible={isForceExitVisible}
-        onClose={() => {}}
-        closeOnBackdrop={false}
-      >
-        <View style={styles.modalContainer}>
-          {unpaidUsers.length > 0 ? (
-            // Case A: 경고 엔딩 (미입금자 존재)
-            <>
-              <Ionicons
-                name="alert-circle"
-                size={48}
-                color="#FF2121"
-                style={{ marginBottom: 10 }}
-              />
-              <Text style={[styles.modalTitle, { color: "#FF2121" }]}>
-                정산 시간 초과 (2시간)
+        <AnimatedModal
+          visible={isCompleteModalVisible}
+          onClose={() => setCompleteModalVisible(false)}
+        >
+          <View style={[styles.modalContainer, { paddingVertical: 20 }]}>
+            <Text style={styles.modalTitle}>최종 결제 금액 입금 확인</Text>
+            <View style={{ marginVertical: 12, alignItems: "center" }}>
+              <Text style={styles.modalContentText}>
+                입금이 확인되었습니다.
               </Text>
-              <Text style={styles.modalSubtitle}>
-                정산 시간이 초과되어 채팅방이 종료됩니다.{"\n"}
-                <Text style={{ fontWeight: "bold" }}>미정산 인원</Text>에게는
-                푸시 알림이 발송되었습니다.
+              <Text style={styles.modalContentText}>
+                채팅방에서 퇴장하실 수 있습니다.
               </Text>
+            </View>
+            <TouchableOpacity
+              style={styles.confirmButton}
+              onPress={() => setCompleteModalVisible(false)}
+            >
+              <Text style={styles.confirmButtonText}>확인</Text>
+            </TouchableOpacity>
+          </View>
+        </AnimatedModal>
 
-              {/* 미입금자 리스트 표시 */}
-              <View
-                style={{
-                  width: "100%",
-                  backgroundColor: "#FFF2F2",
-                  padding: 15,
-                  borderRadius: 8,
-                  marginBottom: 20,
-                }}
-              >
-                <Text
+        {/* 8. [예외] 2시간 경과 강제 종료 및 미입금자 리스트 */}
+        <AnimatedModal
+          visible={isForceExitVisible}
+          onClose={() => {}}
+          closeOnBackdrop={false}
+        >
+          <View style={styles.modalContainer}>
+            {unpaidUsers.length > 0 ? (
+              // Case A: 경고 엔딩 (미입금자 존재)
+              <>
+                <Ionicons
+                  name="alert-circle"
+                  size={48}
+                  color="#FF2121"
+                  style={{ marginBottom: 10 }}
+                />
+                <Text style={[styles.modalTitle, { color: "#FF2121" }]}>
+                  정산 시간 초과 (2시간)
+                </Text>
+                <Text style={styles.modalSubtitle}>
+                  정산 시간이 초과되어 채팅방이 종료됩니다.{"\n"}
+                  <Text style={{ fontWeight: "bold" }}>미정산 인원</Text>에게는
+                  푸시 알림이 발송되었습니다.
+                </Text>
+
+                {/* 미입금자 리스트 표시 */}
+                <View
                   style={{
-                    fontSize: 14,
-                    fontWeight: "bold",
-                    color: "#FF2121",
-                    marginBottom: 8,
+                    width: "100%",
+                    backgroundColor: "#FFF2F2",
+                    padding: 15,
+                    borderRadius: 8,
+                    marginBottom: 20,
                   }}
                 >
-                  🚨 미입금자 명단
-                </Text>
-                {unpaidUsers.map((u) => (
-                  <Text key={u.id} style={{ fontSize: 14, color: "#333" }}>
-                    • {u.name} ({u.studentId})
+                  <Text
+                    style={{
+                      fontSize: 14,
+                      fontWeight: "bold",
+                      color: "#FF2121",
+                      marginBottom: 8,
+                    }}
+                  >
+                    🚨 미입금자 명단
                   </Text>
-                ))}
-              </View>
+                  {unpaidUsers.map((u) => (
+                    <Text key={u.id} style={{ fontSize: 14, color: "#333" }}>
+                      • {u.name} ({u.studentId})
+                    </Text>
+                  ))}
+                </View>
 
-              <TouchableOpacity
-                style={[styles.confirmButton, { backgroundColor: "#FF2121" }]}
-                onPress={() => {
-                  void exitAfterSettlementDeadlineModal(true);
-                }}
-              >
-                <Text style={styles.confirmButtonText}>확인 및 홈으로</Text>
-              </TouchableOpacity>
-            </>
-          ) : (
-            // Case B: 전원 정산 완료
-            <>
-              <Ionicons
-                name="checkmark-circle"
-                size={48}
-                color="#2A3F96"
-                style={{ marginBottom: 10 }}
-              />
-              <Text style={[styles.modalTitle, { color: "#2A3F96" }]}>
-                정산 완료 및 종료
-              </Text>
-              <Text style={styles.modalSubtitle}>
-                모든 인원의 정산이 완료되었습니다.{"\n"}
-                이용해 주셔서 감사합니다!
-              </Text>
+                <TouchableOpacity
+                  style={[styles.confirmButton, { backgroundColor: "#FF2121" }]}
+                  onPress={() => {
+                    void exitAfterSettlementDeadlineModal(true);
+                  }}
+                >
+                  <Text style={styles.confirmButtonText}>확인 및 홈으로</Text>
+                </TouchableOpacity>
+              </>
+            ) : (
+              // Case B: 전원 정산 완료
+              <>
+                <Ionicons
+                  name="checkmark-circle"
+                  size={48}
+                  color="#2A3F96"
+                  style={{ marginBottom: 10 }}
+                />
+                <Text style={[styles.modalTitle, { color: "#2A3F96" }]}>
+                  정산 완료 및 종료
+                </Text>
+                <Text style={styles.modalSubtitle}>
+                  모든 인원의 정산이 완료되었습니다.{"\n"}
+                  이용해 주셔서 감사합니다!
+                </Text>
 
-              <TouchableOpacity
-                style={[styles.confirmButton, { backgroundColor: "#2A3F96" }]}
-                onPress={() => {
-                  void exitAfterSettlementDeadlineModal(false);
-                }}
-              >
-                <Text style={styles.confirmButtonText}>홈으로 돌아가기</Text>
-              </TouchableOpacity>
-            </>
-          )}
-        </View>
-      </AnimatedModal>
+                <TouchableOpacity
+                  style={[styles.confirmButton, { backgroundColor: "#2A3F96" }]}
+                  onPress={() => {
+                    void exitAfterSettlementDeadlineModal(false);
+                  }}
+                >
+                  <Text style={styles.confirmButtonText}>홈으로 돌아가기</Text>
+                </TouchableOpacity>
+              </>
+            )}
+          </View>
+        </AnimatedModal>
 
-      {/* 9. Alert 대체용 공용 모달 */}
-      <AnimatedModal visible={alertConfig.visible} onClose={closeAlert}>
-        <View style={styles.modalContainer}>
-          <Text style={styles.modalTitle}>{alertConfig.title}</Text>
-          <Text style={styles.modalContent}>{alertConfig.content}</Text>
+        {/* 9. Alert 대체용 공용 모달 */}
+        <AnimatedModal visible={alertConfig.visible} onClose={closeAlert}>
+          <View style={styles.modalContainer}>
+            <Text style={styles.modalTitle}>{alertConfig.title}</Text>
+            <Text style={styles.modalContent}>{alertConfig.content}</Text>
 
-          <View
-            style={{
-              flexDirection: "row",
-              justifyContent: "space-between",
-              width: "100%",
-            }}
-          >
-            {/* 취소 버튼 (옵션) */}
-            {alertConfig.showCancel && (
+            <View
+              style={{
+                flexDirection: "row",
+                justifyContent: "space-between",
+                width: "100%",
+              }}
+            >
+              {/* 취소 버튼 (옵션) */}
+              {alertConfig.showCancel && (
+                <TouchableOpacity
+                  style={[
+                    styles.confirmButton,
+                    { backgroundColor: "#F3F3F5", marginRight: 8, flex: 1 },
+                  ]}
+                  onPress={alertConfig.onCancel}
+                >
+                  <Text style={[styles.confirmButtonText, { color: "#666" }]}>
+                    취소
+                  </Text>
+                </TouchableOpacity>
+              )}
+
+              {/* 확인 버튼 */}
               <TouchableOpacity
                 style={[
                   styles.confirmButton,
-                  { backgroundColor: "#F3F3F5", marginRight: 8, flex: 1 },
+                  alertConfig.showCancel && { flex: 1 },
                 ]}
-                onPress={alertConfig.onCancel}
+                onPress={alertConfig.onConfirm}
               >
-                <Text style={[styles.confirmButtonText, { color: "#666" }]}>
-                  취소
+                <Text style={styles.confirmButtonText}>
+                  {alertConfig.confirmText}
                 </Text>
               </TouchableOpacity>
-            )}
-
-            {/* 확인 버튼 */}
-            <TouchableOpacity
-              style={[
-                styles.confirmButton,
-                alertConfig.showCancel && { flex: 1 },
-              ]}
-              onPress={alertConfig.onConfirm}
-            >
-              <Text style={styles.confirmButtonText}>
-                {alertConfig.confirmText}
-              </Text>
-            </TouchableOpacity>
+            </View>
           </View>
-        </View>
-      </AnimatedModal>
+        </AnimatedModal>
 
-      {selectedImage && (
-        <View
-          style={{
-            position: "absolute",
-            top: 0,
-            left: 0,
-            right: 0,
-            bottom: 0,
-            backgroundColor: "#000",
-            zIndex: 9999,
-            elevation: 9999,
-            justifyContent: "center",
-            alignItems: "center",
-            paddingHorizontal: 12,
-            paddingTop: insets.top + 8,
-            paddingBottom: insets.bottom + 12,
-          }}
-        >
-          <TouchableOpacity
+        {selectedImage && (
+          <View
             style={{
               position: "absolute",
-              top: insets.top + 8,
-              right: 16,
-              zIndex: 10000,
-              padding: 8,
+              top: 0,
+              left: 0,
+              right: 0,
+              bottom: 0,
+              backgroundColor: "#000",
+              zIndex: 9999,
+              elevation: 9999,
+              justifyContent: "center",
+              alignItems: "center",
+              paddingHorizontal: 12,
+              paddingTop: insets.top + 8,
+              paddingBottom: insets.bottom + 12,
             }}
-            onPress={() => setSelectedImage(null)}
-            accessibilityLabel="이미지 닫기"
           >
-            <Ionicons name="close" size={36} color="white" />
-          </TouchableOpacity>
+            <TouchableOpacity
+              style={{
+                position: "absolute",
+                top: insets.top + 8,
+                right: 16,
+                zIndex: 10000,
+                padding: 8,
+              }}
+              onPress={() => setSelectedImage(null)}
+              accessibilityLabel="이미지 닫기"
+            >
+              <Ionicons name="close" size={36} color="white" />
+            </TouchableOpacity>
 
-          <Image
-            source={{ uri: String(selectedImage) }}
-            style={{
-              width: width - 24,
-              height: Math.max(120, height - insets.top - insets.bottom - 72),
-              borderRadius: 8,
-            }}
-            resizeMode="contain"
-            onError={(e) =>
-              console.log("이미지 로드 실패:", e.nativeEvent.error)
-            }
-          />
-        </View>
-      )}
-    </View>
+            <Image
+              source={{ uri: String(selectedImage) }}
+              style={{
+                width: width - 24,
+                height: Math.max(120, height - insets.top - insets.bottom - 72),
+                borderRadius: 8,
+              }}
+              resizeMode="contain"
+              onError={(e) =>
+                console.log("이미지 로드 실패:", e.nativeEvent.error)
+              }
+            />
+          </View>
+        )}
+      </View>
     </>
   );
 }
@@ -2470,7 +2517,7 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    paddingBottom: 10,
+    paddingBottom: CHAT_LAYOUT.headerPaddingBottom,
     elevation: 4,
     shadowColor: "#000",
     shadowOffset: { width: 0, height: 2 },
@@ -2478,7 +2525,7 @@ const styles = StyleSheet.create({
     shadowRadius: 2,
   },
   headerTitle: { color: "white", fontSize: 15, fontWeight: "500" },
-  iconButton: { padding: 4 },
+  iconButton: { padding: 6 },
 
   // Chat Area
   chatContainer: { flex: 1, backgroundColor: "white" },
@@ -2576,10 +2623,15 @@ const styles = StyleSheet.create({
   timeText: { color: "#828282", marginBottom: 0, fontSize: 11 },
 
   // Input Bar
+  footerBar: {
+    backgroundColor: "white",
+    paddingTop: CHAT_LAYOUT.footerPaddingTop,
+  },
   inputWrapper: {
     backgroundColor: "white",
-    paddingHorizontal: 18,
-    paddingTop: 8,
+    paddingHorizontal: CHAT_LAYOUT.inputHorizontalPadding,
+    paddingTop: 12,
+    paddingBottom: 8,
   },
   inputContainer: {
     flexDirection: "row",
@@ -2588,19 +2640,27 @@ const styles = StyleSheet.create({
     borderColor: "#1E2941",
     borderRadius: 8,
     paddingHorizontal: 10,
+    paddingVertical: CHAT_LAYOUT.inputContainerPaddingVertical,
     backgroundColor: "white",
   },
   input: {
     flex: 1,
     color: "#333",
-    fontSize: 14,
-    paddingTop: Platform.OS === "ios" ? 8 : 6,
-    paddingBottom: Platform.OS === "ios" ? 8 : 6,
+    fontSize: 16,
+    lineHeight: 22,
+    paddingVertical: 0,
+    includeFontPadding: false,
+    textAlignVertical: "center",
   },
   cardIconBox: {
     marginRight: 8,
     justifyContent: "center",
     alignSelf: "center",
+  },
+  sendIconButton: {
+    justifyContent: "center",
+    alignSelf: "center",
+    marginLeft: 4,
   },
 
   // Buttons
@@ -2923,8 +2983,6 @@ const styles = StyleSheet.create({
   },
   footerText: { fontSize: 16, color: "#666", lineHeight: 22, marginBottom: 2 },
   headerLeaveButton: {
-    // width: '100%', // 필요 시 주석 해제 (보통 버튼은 내용물 크기에 맞춤)
-    // height: '100%', // React Native에서는 고정 높이보다 padding 사용 권장
     backgroundColor: "rgba(0, 0, 0, 0.10)",
     borderRadius: 6,
     paddingHorizontal: 12,

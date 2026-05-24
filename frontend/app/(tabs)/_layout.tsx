@@ -10,6 +10,7 @@ import { TabNavigationState, ParamListBase } from "@react-navigation/native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import BottomMenuBar from "@/components/BottomMenuBar";
 import ExitPopup from "@/components/ExitPopup"; // [추가] 팝업 컴포넌트
+import { useRedirectToActiveDepartureRoom } from "@/hooks/useRedirectToActiveDepartureRoom";
 
 const { Navigator } = createMaterialTopTabNavigator();
 export const MaterialTopTabs = withLayoutContext<
@@ -22,6 +23,7 @@ export const MaterialTopTabs = withLayoutContext<
 export default function TabLayout() {
   // [추가] 팝업 상태 관리
   const [exitModalVisible, setExitModalVisible] = useState(false);
+  useRedirectToActiveDepartureRoom();
 
   // [추가] 탭 레이아웃 레벨의 뒤로가기 핸들러
   useEffect(() => {

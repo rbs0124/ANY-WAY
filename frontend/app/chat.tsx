@@ -3,6 +3,7 @@ import {
   Alert,
   Animated,
   AppState,
+  BackHandler,
   DeviceEventEmitter,
   FlatList,
   Image,
@@ -27,7 +28,7 @@ import {
 // 3rd Party & Icons
 import { Ionicons } from "@expo/vector-icons";
 import * as ImagePicker from "expo-image-picker";
-import { useLocalSearchParams, useRouter } from "expo-router";
+import { useLocalSearchParams, useRouter, Stack } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useAuth } from "../context/AuthContext";
 import { ModalShield } from "@/components/DismissKeyboard";
@@ -377,6 +378,7 @@ export default function ChatScreen() {
 
   const canShowDepartAction =
     amIPayer && !isArrivalConfirmed && users.length > 1;
+  const isChatLocked = isArrivalConfirmed;
 
   // 모달 가시성
   const [isMenuOpen, setIsMenuOpen] = useState(false);
@@ -867,9 +869,34 @@ export default function ChatScreen() {
     }
   }, [incomingTime]);
 
+  useEffect(() => {
+    if (!isChatLocked) return;
+
+    const subscription = BackHandler.addEventListener("hardwareBackPress", () => {
+      showCustomAlert(
+        "알림",
+        "출발 후에는 정산이 완료될 때까지\n채팅방을 나갈 수 없습니다.",
+      );
+      return true;
+    });
+
+    return () => subscription.remove();
+  }, [isChatLocked]);
+
   // ------------------------------------------------
   // [Handlers] 이벤트 핸들러
   // ------------------------------------------------
+
+  const handleHeaderBackPress = () => {
+    if (isChatLocked) {
+      showCustomAlert(
+        "알림",
+        "출발 후에는 정산이 완료될 때까지\n채팅방을 나갈 수 없습니다.",
+      );
+      return;
+    }
+    router.back();
+  };
 
   const getEffectivePostId = (): string | number | undefined => {
     const raw = postId ?? ridePostIdRef.current;
@@ -1480,6 +1507,8 @@ export default function ChatScreen() {
         } as const)
       : null;
   return (
+    <>
+      <Stack.Screen options={{ gestureEnabled: !isChatLocked }} />
     <View style={styles.container}>
       <StatusBar
         barStyle="light-content"
@@ -1498,10 +1527,15 @@ export default function ChatScreen() {
         ]}
       >
         <TouchableOpacity
-          onPress={() => router.back()}
+          onPress={handleHeaderBackPress}
           style={styles.iconButton}
+          disabled={isChatLocked}
         >
-          <Ionicons name="arrow-back" size={24} color="white" />
+          <Ionicons
+            name="arrow-back"
+            size={24}
+            color={isChatLocked ? "transparent" : "white"}
+          />
         </TouchableOpacity>
 
         <View
@@ -2366,6 +2400,7 @@ export default function ChatScreen() {
         </View>
       )}
     </View>
+    </>
   );
 }
 

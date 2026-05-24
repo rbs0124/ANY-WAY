@@ -177,6 +177,45 @@ class ChatRoomViewSet(viewsets.ModelViewSet):
         broadcast_chat_participants_updated(chat_room)
         return Response(status=status.HTTP_204_NO_CONTENT)
 
+    @action(detail=False, methods=["get"], url_path="active-departure")
+    def active_departure(self, request):
+        """
+        출발 후 정산이 끝나기 전, 사용자가 묶여 있는 채팅방을 반환합니다.
+        """
+        participant = (
+            ChatParticipant.objects.filter(
+                user=request.user,
+                left_at__isnull=True,
+                chat_room__departed_at__isnull=False,
+            )
+            .exclude(
+                chat_room__room_status__in=[
+                    ChatRoomStatus.SETTLED,
+                    ChatRoomStatus.FORCE_CLOSED,
+                ]
+            )
+            .select_related("chat_room")
+            .order_by("-chat_room__departed_at")
+            .first()
+        )
+
+        if participant is None:
+            return Response({"active": False}, status=status.HTTP_200_OK)
+
+        room = participant.chat_room
+        return Response(
+            {
+                "active": True,
+                "room_id": room.id,
+                "ride_post_id": room.ride_post_id,
+                "departure_time": room.departure_time.isoformat()
+                if room.departure_time
+                else None,
+                "is_host": participant.role == ParticipantRole.OWNER,
+            },
+            status=status.HTTP_200_OK,
+        )
+
     @action(detail=True, methods=["post"], url_path="depart")
     def depart(self, request, pk=None):
         """

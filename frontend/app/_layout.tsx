@@ -1,6 +1,7 @@
 import { Stack, useRouter, useSegments } from "expo-router";
 import "react-native-reanimated";
 import { AuthProvider, useAuth } from "../context/AuthContext";
+import { useRedirectToActiveDepartureRoom } from "@/hooks/useRedirectToActiveDepartureRoom";
 import { View, ActivityIndicator, useColorScheme } from "react-native";
 import { useEffect } from "react";
 import {
@@ -19,6 +20,7 @@ const InitialLayout = () => {
   const segments = useSegments();
   const router = useRouter();
   const colorScheme = useColorScheme();
+  useRedirectToActiveDepartureRoom();
 
   useEffect(() => {
     async function prepare() {

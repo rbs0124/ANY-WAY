@@ -164,10 +164,15 @@ class ChatRoomViewSet(viewsets.ModelViewSet):
             left_at__isnull=True,
         )
         if not participant.can_leave:
-            return Response(
-                {"detail": "현재는 퇴장할 수 없습니다. (정산 진행 중)"},
-                status=status.HTTP_400_BAD_REQUEST,
+            active_count = chat_room.participants.filter(left_at__isnull=True).count()
+            solo_after_depart = (
+                chat_room.departed_at is not None and active_count <= 1
             )
+            if not solo_after_depart:
+                return Response(
+                    {"detail": "현재는 퇴장할 수 없습니다. (정산 진행 중)"},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
         participant.left_at = timezone.now()
         participant.save(update_fields=["left_at"])
         publish_system_message(
@@ -203,6 +208,21 @@ class ChatRoomViewSet(viewsets.ModelViewSet):
             return Response({"active": False}, status=status.HTTP_200_OK)
 
         room = participant.chat_room
+        active_count = ChatParticipant.objects.filter(
+            chat_room=room,
+            left_at__isnull=True,
+        ).count()
+        if active_count <= 1:
+            return Response(
+                {
+                    "active": False,
+                    "solo_stuck": True,
+                    "room_id": room.id,
+                    "ride_post_id": room.ride_post_id,
+                },
+                status=status.HTTP_200_OK,
+            )
+
         return Response(
             {
                 "active": True,

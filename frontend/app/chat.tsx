@@ -378,7 +378,8 @@ export default function ChatScreen() {
 
   const canShowDepartAction =
     amIPayer && !isArrivalConfirmed && users.length > 1;
-  const isChatLocked = isArrivalConfirmed;
+  const isSoloStuckState = isArrivalConfirmed && users.length <= 1;
+  const isChatLocked = isArrivalConfirmed && !isSoloStuckState;
 
   // 모달 가시성
   const [isMenuOpen, setIsMenuOpen] = useState(false);
@@ -895,7 +896,23 @@ export default function ChatScreen() {
       );
       return;
     }
+    if (isSoloStuckState) {
+      handleSoloDepartedEscape();
+      return;
+    }
     router.back();
+  };
+
+  /** 1인만 남은 채팅방에서 잘못 출발 처리된 경우 탈출 */
+  const handleSoloDepartedEscape = () => {
+    showCustomAlert(
+      "채팅방 나가기",
+      "동승자가 없어 정산을 진행할 수 없습니다.\n채팅방을 종료하고 메인으로 이동합니다.",
+      () => {
+        void leavePostAndGoHome();
+      },
+      true,
+    );
   };
 
   const getEffectivePostId = (): string | number | undefined => {
@@ -1557,6 +1574,26 @@ export default function ChatScreen() {
         </TouchableOpacity>
       </View>
 
+      {isSoloStuckState && (
+        <View style={styles.soloStuckBanner}>
+          <Ionicons name="warning-outline" size={18} color="#B91C1C" />
+          <View style={styles.soloStuckContent}>
+            <Text style={styles.soloStuckTitle}>
+              동승자가 없는 상태입니다
+            </Text>
+            <Text style={styles.soloStuckText}>
+              정산을 진행할 수 없습니다. 아래 버튼으로 채팅방을 종료해주세요.
+            </Text>
+            <TouchableOpacity
+              style={styles.soloStuckButton}
+              onPress={handleSoloDepartedEscape}
+            >
+              <Text style={styles.soloStuckButtonText}>채팅방 나가기</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      )}
+
       {canShowDepartAction && showDepartReminder && (
         <View style={styles.departReminderBanner}>
           <Ionicons name="alert-circle" size={18} color="#B45309" />
@@ -1778,7 +1815,15 @@ export default function ChatScreen() {
 
             {/* 나가기 / 삭제: 방장은 출발 전에만 공고 삭제 (이후에는 정산 완료 시 checklist에서 공고 삭제) */}
             {amIPayer
-              ? !isArrivalConfirmed && (
+              ? isSoloStuckState ? (
+                  <TouchableOpacity
+                    style={styles.headerLeaveButton}
+                    onPress={handleSoloDepartedEscape}
+                  >
+                    <Text style={styles.headerLeaveText}>채팅방 나가기</Text>
+                  </TouchableOpacity>
+                ) : (
+                  !isArrivalConfirmed && (
                   <TouchableOpacity
                     style={[
                       styles.headerLeaveButton,
@@ -1803,10 +1848,17 @@ export default function ChatScreen() {
                     </Text>
                   </TouchableOpacity>
                 )
-              : (!isArrivalConfirmed || (myUser?.isPaid && !amIPayer)) && (
+                )
+              : (isSoloStuckState ||
+                  !isArrivalConfirmed ||
+                  (myUser?.isPaid && !amIPayer)) && (
                   <TouchableOpacity
                     style={styles.headerLeaveButton}
                     onPress={() => {
+                      if (isSoloStuckState) {
+                        handleSoloDepartedEscape();
+                        return;
+                      }
                       showCustomAlert(
                         "나가기",
                         "채팅방을 나가시겠습니까?",
@@ -2596,6 +2648,43 @@ const styles = StyleSheet.create({
     fontSize: 13,
     lineHeight: 19,
     fontWeight: "600",
+  },
+  soloStuckBanner: {
+    flexDirection: "row",
+    alignItems: "flex-start",
+    gap: 8,
+    backgroundColor: "#FEE2E2",
+    borderBottomWidth: 1,
+    borderBottomColor: "#FECACA",
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+  },
+  soloStuckContent: {
+    flex: 1,
+  },
+  soloStuckTitle: {
+    color: "#991B1B",
+    fontSize: 14,
+    fontWeight: "700",
+    marginBottom: 4,
+  },
+  soloStuckText: {
+    color: "#B91C1C",
+    fontSize: 12,
+    lineHeight: 18,
+    marginBottom: 10,
+  },
+  soloStuckButton: {
+    alignSelf: "flex-start",
+    backgroundColor: "#DC2626",
+    borderRadius: 8,
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+  },
+  soloStuckButtonText: {
+    color: "white",
+    fontSize: 13,
+    fontWeight: "700",
   },
   disabledButton: {
     width: "100%",

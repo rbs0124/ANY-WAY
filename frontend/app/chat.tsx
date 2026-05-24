@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   Alert,
   Animated,
+  AppState,
   DeviceEventEmitter,
   FlatList,
   Image,
@@ -37,6 +38,9 @@ import CardIcon from "@/components/Credit_card";
 import io from "socket.io-client";
 import { API_BASE_URL, SOCKET_URL } from "@/constants/api";
 import { apiClient } from "@/lib/api";
+import { parseBankAccount } from "@/lib/bank-account";
+import { parseAccountNoticeContent } from "@/lib/account-notice";
+import { copyToClipboard } from "@/lib/copy-to-clipboard";
 
 // ====================================================
 // 0. 전역 설정 (Global Config)
@@ -60,9 +64,7 @@ function decodeJwtPayload(token: string): Record<string, unknown> | null {
   );
   try {
     const decoded =
-      typeof globalThis.atob === "function"
-        ? globalThis.atob(padded)
-        : null;
+      typeof globalThis.atob === "function" ? globalThis.atob(padded) : null;
     if (!decoded) return null;
     return JSON.parse(decoded) as Record<string, unknown>;
   } catch {
@@ -114,10 +116,7 @@ interface Message {
 }
 
 /** GET/POST 메시지 응답을 FlatList용 Message로 변환 */
-function messageFromApiPayload(
-  m: any,
-  meName: string | undefined,
-): Message {
+function messageFromApiPayload(m: any, meName: string | undefined): Message {
   const sent = m?.sent_at != null ? String(m.sent_at) : "";
   return {
     id: String(m.id),
@@ -133,33 +132,47 @@ function messageFromApiPayload(
   };
 }
 
+/** API joined_at → 사이드 메뉴 입장 시각 (HH:mm) */
+function formatJoinedTime(joinedAt: unknown): string {
+  if (joinedAt == null || joinedAt === "") return "--:--";
+  const raw = String(joinedAt);
+  const parsed = new Date(raw);
+  if (!Number.isNaN(parsed.getTime())) {
+    const hours = parsed.getHours().toString().padStart(2, "0");
+    const minutes = parsed.getMinutes().toString().padStart(2, "0");
+    return `${hours}:${minutes}`;
+  }
+  const match = raw.match(/T(\d{2}):(\d{2})/);
+  return match ? `${match[1]}:${match[2]}` : "--:--";
+}
+
 /** GET /chat/rooms/:id/ 응답의 participants·settlement를 User[] 로 매핑 (left_at 있으면 퇴장한 인원 제외) */
 function mapRoomDataToUsers(roomData: any): User[] {
   const raw = roomData.participants ?? [];
   return raw
     .filter((p: any) => p.left_at == null)
     .map((p: any) => {
-    const share = roomData.settlement?.shares?.find(
-      (s: any) =>
-        s.participant_id === p.id ||
-        s.participant_nickname === p.nickname,
-    );
-    return {
-      id: p.id,
-      userId: p.user_id,
-      settlementShareId: share?.id ?? null,
-      name: p.nickname,
-      studentId: p.nickname,
-      role: p.role,
-      settlementStatus: share ? share.transfer_status : "WAITING",
-      isPaid: share ? share.is_confirmed : false,
-      isHost: p.role === "OWNER",
-      status: p.can_leave ? "참여중" : "대기중",
-      time: "00:00",
-      bank: "정보없음",
-      accountNumber: "",
-      paydoneImage: share?.transfer_proof_image ?? null,
-    };
+      const share = roomData.settlement?.shares?.find(
+        (s: any) =>
+          s.participant_id === p.id || s.participant_nickname === p.nickname,
+      );
+      const { bank, accountNumber } = parseBankAccount(p.bank_account);
+      return {
+        id: p.id,
+        userId: p.user_id,
+        settlementShareId: share?.id ?? null,
+        name: p.nickname,
+        studentId: p.nickname,
+        role: p.role,
+        settlementStatus: share ? share.transfer_status : "WAITING",
+        isPaid: share ? share.is_confirmed : false,
+        isHost: p.role === "OWNER",
+        status: p.can_leave ? "참여중" : "대기중",
+        time: formatJoinedTime(p.joined_at),
+        bank: bank || "정보없음",
+        accountNumber,
+        paydoneImage: share?.transfer_proof_image ?? null,
+      };
     });
 }
 
@@ -259,6 +272,60 @@ const calculateTimeDiff = (targetTime: string, now: Date) => {
   return `${String(diffMin).padStart(2, "0")}:${String(diffSec).padStart(2, "0")}`;
 };
 
+const isDepartureTimePassed = (targetTime: string, now: Date) => {
+  if (!targetTime) return false;
+  const [targetHour, targetMinute] = targetTime.split(":").map(Number);
+  const targetDate = new Date();
+  targetDate.setHours(targetHour, targetMinute, 0, 0);
+  return now.getTime() >= targetDate.getTime();
+};
+
+const formatDepartureTimeFromApi = (value: unknown): string | null => {
+  if (value == null || value === "") return null;
+  const parsed = new Date(String(value));
+  if (Number.isNaN(parsed.getTime())) return null;
+  const hh = String(parsed.getHours()).padStart(2, "0");
+  const mm = String(parsed.getMinutes()).padStart(2, "0");
+  return `${hh}:${mm}`;
+};
+
+const applyRoomMetaFromPayload = (
+  roomData: {
+    departed_at?: string | null;
+    room_status?: string;
+    departure_time?: string;
+    settlement?: { total_amount?: number } | null;
+  },
+  handlers: {
+    setDepartedAt: (value: string | null) => void;
+    setIsArrivalConfirmed: (value: boolean) => void;
+    setShowDepartReminder: (value: boolean) => void;
+    setIsPriceSet: (value: boolean) => void;
+    setPrice: (value: string) => void;
+    setDepartureTime: (value: string) => void;
+  },
+) => {
+  const formattedTime = formatDepartureTimeFromApi(roomData.departure_time);
+  if (formattedTime) {
+    handlers.setDepartureTime(formattedTime);
+  }
+
+  if (roomData.departed_at) {
+    handlers.setDepartedAt(String(roomData.departed_at));
+    handlers.setIsArrivalConfirmed(true);
+    handlers.setShowDepartReminder(false);
+  }
+
+  const status = roomData.room_status;
+  if (status === "SETTLEMENT_IN_PROGRESS" || status === "SETTLED") {
+    handlers.setIsArrivalConfirmed(true);
+    handlers.setIsPriceSet(true);
+    if (roomData.settlement?.total_amount != null) {
+      handlers.setPrice(String(roomData.settlement.total_amount));
+    }
+  }
+};
+
 // ====================================================
 // 3. Main Component (ChatScreen)
 // ====================================================
@@ -269,7 +336,10 @@ export default function ChatScreen() {
   const params = useLocalSearchParams(); // 홈 화면에서 넘겨준 데이터 받기
   const { width, height } = useWindowDimensions();
 
-  const roomId = params.roomId || params.id;
+  const roomId = useMemo(() => {
+    const raw = params.roomId || params.id;
+    return Array.isArray(raw) ? raw[0] : raw;
+  }, [params.roomId, params.id]);
   const postId = params.postId;
 
   const myUserId = useMemo(() => getAccessTokenUserId(token), [token]);
@@ -290,6 +360,9 @@ export default function ChatScreen() {
     (params.time || "12:00") as string,
   );
   const [remainingTime, setRemainingTime] = useState("");
+  const [departedAt, setDepartedAt] = useState<string | null>(null);
+  const [showDepartReminder, setShowDepartReminder] = useState(false);
+  const [isDeparting, setIsDeparting] = useState(false);
   const [amIPayer, setAmIPayer] = useState(incomingIsMyPost); // 나중에 데이터 로딩 후 확정
 
   // 유저 편의 변수 (JWT user_id ↔ 참가자 user_id 매칭)
@@ -325,21 +398,23 @@ export default function ChatScreen() {
   const [priceError, setPriceError] = useState("");
   const [uploadError, setUploadError] = useState("");
   const [checklistError, setChecklistError] = useState("");
+  /** 체크리스트에서 입금 확인을 눌렀으나 아직 서버에 반영되지 않은 참가자 id */
+  const [pendingDepositConfirmIds, setPendingDepositConfirmIds] = useState<
+    Set<number>
+  >(() => new Set());
 
   // UI 애니메이션 Refs
   const flatListRef = useRef<FlatList>(null);
   /** params에 없을 때 GET room 응답의 ride_post_id (공고 이탈 API용) */
   const ridePostIdRef = useRef<string | number | null>(null);
-  /** 출발 시각 경과 후 활성 참가자가 본인만 남은 경우 자동 정리 1회 */
-  const soloAfterDepartureAutoExitRef = useRef(false);
-  /** 복수 인원일 때 출발 시각 도착 안내 1회만 */
-  const departureArrivalAlertShownRef = useRef(false);
   const slideAnim = useRef(new Animated.Value(width)).current;
   const rippleScale = useRef(new Animated.Value(1)).current;
   const rippleOpacity = useRef(new Animated.Value(0.8)).current;
   const [keyboardHeight, setKeyboardHeight] = useState(0);
 
   const usersRef = useRef<User[]>([]);
+  const chatSocketRef = useRef<ReturnType<typeof io> | null>(null);
+  const chatLoadSeqRef = useRef(0);
   useEffect(() => {
     usersRef.current = users;
   }, [users]);
@@ -364,12 +439,13 @@ export default function ChatScreen() {
     onConfirm?: () => void,
     showCancel = false,
     onCancel?: () => void,
+    confirmText = "확인",
   ) => {
     setAlertConfig({
       visible: true,
       title,
       content,
-      confirmText: "확인",
+      confirmText,
       showCancel,
       onConfirm: () => {
         if (onConfirm) onConfirm();
@@ -394,15 +470,171 @@ export default function ChatScreen() {
       return;
     }
 
-    let socket: any = null;
+    let cancelled = false;
+    const currentLoadSeq = ++chatLoadSeqRef.current;
+
+    const syncRoomPayload = (roomPayload: {
+      participants?: any[];
+      settlement?: any;
+      departed_at?: string | null;
+      room_status?: string;
+      departure_time?: string;
+    }) => {
+      applyRoomMetaFromPayload(roomPayload, {
+        setDepartedAt,
+        setIsArrivalConfirmed,
+        setShowDepartReminder,
+        setIsPriceSet,
+        setPrice,
+        setDepartureTime,
+      });
+      const mappedUsers = mapRoomDataToUsers({
+        participants: roomPayload.participants ?? [],
+        settlement: roomPayload.settlement ?? null,
+      });
+      setUsers(mappedUsers);
+      const me = mappedUsers.find((u) => u.userId === myUserId);
+      setAmIPayer(me?.isHost || false);
+    };
+
+    const refreshRoomUsers = async () => {
+      if (!roomId || cancelled) return;
+      try {
+        const roomRes = await apiClient.get(`chat/rooms/${roomId}/`, {
+          headers: { Authorization: `Bearer ${token}` },
+        });
+        if (!cancelled) {
+          syncRoomPayload(roomRes.data);
+        }
+      } catch (e) {
+        console.error("[chat] 방 참가자 동기화 실패:", e);
+      }
+    };
+
+    const onChatMessage = (payload: any) => {
+      const rid = payload?.chat_room_id;
+      if (rid == null || String(rid) !== String(roomId)) return;
+      const newMsg = payload?.message;
+      if (newMsg?.id == null) return;
+
+      if (newMsg.is_system_message) {
+        const body = String(newMsg.content ?? "");
+        if (body.includes("출발했습니다")) {
+          setIsArrivalConfirmed(true);
+          setShowDepartReminder(false);
+          void refreshRoomUsers();
+        }
+        if (body.includes("정산") && body.includes("시작")) {
+          const me = usersRef.current.find((u) => u.userId === myUserId);
+          if (me && !me.isHost) {
+            setIsDepositRequestReceived(true);
+          }
+        }
+        if (body.includes("입금 캡처") && body.includes("업로드")) {
+          void refreshRoomUsers();
+        }
+        if (body.includes("입장했습니다") || body.includes("나갔습니다")) {
+          void refreshRoomUsers();
+        }
+      }
+
+      setMessages((prev) => {
+        if (prev.some((x) => x.id === String(newMsg.id))) return prev;
+        const us = usersRef.current;
+        const meName = us.find((u) => u.userId === myUserId)?.name;
+        const formattedMsg = messageFromApiPayload(newMsg, meName);
+        return [...prev, formattedMsg];
+      });
+      requestAnimationFrame(() =>
+        flatListRef.current?.scrollToEnd({ animated: true }),
+      );
+    };
+
+    const onParticipantsUpdated = (payload: any) => {
+      const rid = payload?.chat_room_id;
+      if (rid == null || String(rid) !== String(roomId)) return;
+      syncRoomPayload(payload);
+    };
+
+    const onRoomDeleted = (payload: any) => {
+      const eventRoomId = payload?.chatroom_id ?? payload?.chat_room_id;
+      const eventPostId = payload?.post_id;
+      const authorId = payload?.author_id;
+
+      const matchesRoom =
+        eventRoomId != null && String(eventRoomId) === String(roomId);
+      const matchesPost =
+        eventPostId != null &&
+        ridePostIdRef.current != null &&
+        String(eventPostId) === String(ridePostIdRef.current);
+
+      if (!matchesRoom && !matchesPost) return;
+
+      if (
+        authorId != null &&
+        myUserId != null &&
+        Number(authorId) === Number(myUserId)
+      ) {
+        DeviceEventEmitter.emit("event.refreshPosts");
+        return;
+      }
+
+      showCustomAlert(
+        "채팅방 종료",
+        "방장이 공고를 종료했습니다.\n홈으로 이동합니다.",
+        () => {
+          DeviceEventEmitter.emit("event.refreshPosts");
+          router.replace("/");
+        },
+      );
+    };
+
+    const attachChatSocketListeners = (socket: ReturnType<typeof io>) => {
+      socket.off("chat.message");
+      socket.off("chat.participants.updated");
+      socket.off("room.deleted");
+      socket.on("connect", () => {
+        console.log("[chat] socket connected:", socket.id);
+      });
+      socket.on("connect_error", (error: Error) => {
+        console.error("[chat] socket connect_error:", error?.message ?? error);
+      });
+      socket.on("reconnect", () => {
+        void refreshRoomUsers();
+      });
+      socket.on("chat.message", onChatMessage);
+      socket.on("chat.participants.updated", onParticipantsUpdated);
+      socket.on("room.deleted", onRoomDeleted);
+    };
+
+    const connectChatSocket = () => {
+      if (chatSocketRef.current) {
+        chatSocketRef.current.removeAllListeners();
+        chatSocketRef.current.disconnect();
+      }
+
+      const socket = io(SOCKET_URL, {
+        transports: ["websocket", "polling"],
+        path: "/socket.io",
+        reconnectionAttempts: 10,
+        reconnectionDelay: 1000,
+      });
+
+      chatSocketRef.current = socket;
+      setSocket(socket);
+      attachChatSocketListeners(socket);
+    };
+
+    connectChatSocket();
 
     const fetchDataAndConnect = async () => {
       setIsLoading(true);
       try {
-        // 1. 방 정보 가져오기 (주소 변경 완료)
         const roomRes = await apiClient.get(`chat/rooms/${roomId}/`, {
           headers: { Authorization: `Bearer ${token}` },
         });
+        if (cancelled) return;
+
         const roomData = roomRes.data;
         if (roomData?.ride_post_id != null) {
           ridePostIdRef.current = roomData.ride_post_id;
@@ -410,143 +642,91 @@ export default function ChatScreen() {
         const msgRes = await apiClient.get(`chat/rooms/${roomId}/messages/`, {
           headers: { Authorization: `Bearer ${token}` },
         });
+        if (cancelled) return;
+
         const msgData = Array.isArray(msgRes.data)
           ? msgRes.data
           : msgRes.data.results || [];
 
-        // 3. 백엔드 데이터를 프론트 User 형식으로 변환 (매핑)
-        // (기존 코드 유지)
         const mappedUsers: User[] = mapRoomDataToUsers(roomData);
         setUsers(mappedUsers);
 
-        // 4. 내 역할(방장 여부) 설정
         const me = mappedUsers.find((u) => u.userId === myUserId);
         setAmIPayer(me?.isHost || false);
 
-        // 5. 채팅방 상태 동기화 (이미 정산 중이면 UI 반영)
-        const status = roomData.room_status;
-        if (status === "SETTLEMENT_IN_PROGRESS" || status === "SETTLED") {
-          setIsArrivalConfirmed(true);
-          setIsPriceSet(true); // 이미 금액 입력된 상태로 간주
+        applyRoomMetaFromPayload(roomData, {
+          setDepartedAt,
+          setIsArrivalConfirmed,
+          setShowDepartReminder,
+          setIsPriceSet,
+          setPrice,
+          setDepartureTime,
+        });
 
-          // 총 금액 업데이트
-          if (roomData.settlement) {
-            setPrice(String(roomData.settlement.total_amount));
-          }
-        }
-
-        // 6. 메시지 변환
         const mappedMessages: Message[] = msgData.map((m: any) =>
           messageFromApiPayload(m, me?.name),
         );
         setMessages(mappedMessages);
-
-        // 7. 소켓 연결
-        socket = io(SOCKET_URL, {
-          transports: ["websocket"],
-          path: "/socket.io",
-        });
-
-        setSocket(socket);
-
-        const onChatMessage = (payload: any) => {
-          const rid = payload?.chat_room_id;
-          if (rid == null || String(rid) !== String(roomId)) return;
-          const newMsg = payload?.message;
-          if (newMsg?.id == null) return;
-
-          if (newMsg.is_system_message) {
-            const body = String(newMsg.content ?? "");
-            if (body.includes("정산") && body.includes("시작")) {
-              const me = usersRef.current.find((u) => u.userId === myUserId);
-              if (me && !me.isHost) {
-                setIsDepositRequestReceived(true);
-              }
-            }
-            if (body.includes("입금 캡처") && body.includes("업로드")) {
-              void (async () => {
-                try {
-                  const roomRes = await apiClient.get(`chat/rooms/${roomId}/`, {
-                    headers: { Authorization: `Bearer ${token}` },
-                  });
-                  setUsers(mapRoomDataToUsers(roomRes.data));
-                } catch (e) {
-                  console.error("[chat] 입금 캡처 후 방 동기화 실패:", e);
-                }
-              })();
-            }
-          }
-
-          setMessages((prev) => {
-            if (prev.some((x) => x.id === String(newMsg.id))) return prev;
-            const us = usersRef.current;
-            const meName = us.find((u) => u.userId === myUserId)?.name;
-            const formattedMsg = messageFromApiPayload(newMsg, meName);
-            return [...prev, formattedMsg];
-          });
-          requestAnimationFrame(() =>
-            flatListRef.current?.scrollToEnd({ animated: true }),
-          );
-        };
-
-        const onRoomDeleted = (payload: any) => {
-          const eventRoomId = payload?.chatroom_id ?? payload?.chat_room_id;
-          const eventPostId = payload?.post_id;
-          const authorId = payload?.author_id;
-
-          const matchesRoom =
-            eventRoomId != null && String(eventRoomId) === String(roomId);
-          const matchesPost =
-            eventPostId != null &&
-            ridePostIdRef.current != null &&
-            String(eventPostId) === String(ridePostIdRef.current);
-
-          if (!matchesRoom && !matchesPost) return;
-
-          // 방장(삭제 실행자)은 이미 화면 이탈 중일 수 있음 — 알림 없이 목록만 동기화
-          if (
-            authorId != null &&
-            myUserId != null &&
-            Number(authorId) === Number(myUserId)
-          ) {
-            DeviceEventEmitter.emit("event.refreshPosts");
-            return;
-          }
-
-          showCustomAlert(
-            "채팅방 종료",
-            "방장이 공고를 종료했습니다.\n홈으로 이동합니다.",
-            () => {
-              DeviceEventEmitter.emit("event.refreshPosts");
-              router.replace("/");
-            },
-          );
-        };
-
-        socket.on("chat.message", onChatMessage);
-        socket.on("room.deleted", onRoomDeleted);
       } catch (error) {
         console.error("[chat] 데이터 로딩 실패:", error);
+        if (!cancelled && currentLoadSeq === chatLoadSeqRef.current) {
+          showCustomAlert(
+            "연결 오류",
+            "채팅방 정보를 불러오지 못했습니다.\n백엔드 서버와 네트워크 연결을 확인해주세요.",
+            () => router.back(),
+          );
+        }
       } finally {
-        setIsLoading(false);
+        if (!cancelled && currentLoadSeq === chatLoadSeqRef.current) {
+          setIsLoading(false);
+        }
       }
     };
 
     fetchDataAndConnect();
 
     return () => {
-      if (socket) {
-        socket.off("chat.message");
-        socket.off("room.deleted");
-        socket.disconnect();
+      cancelled = true;
+      chatLoadSeqRef.current += 1;
+      if (chatSocketRef.current) {
+        chatSocketRef.current.removeAllListeners();
+        chatSocketRef.current.disconnect();
+        chatSocketRef.current = null;
       }
     };
   }, [roomId, token, myUserId]);
 
   useEffect(() => {
-    soloAfterDepartureAutoExitRef.current = false;
-    departureArrivalAlertShownRef.current = false;
-  }, [roomId]);
+    if (!roomId || !token) return;
+
+    const subscription = AppState.addEventListener("change", (nextState) => {
+      if (nextState !== "active") return;
+
+      void (async () => {
+        try {
+          const roomRes = await apiClient.get(`chat/rooms/${roomId}/`, {
+            headers: { Authorization: `Bearer ${token}` },
+          });
+          const mappedUsers = mapRoomDataToUsers(roomRes.data);
+          setUsers(mappedUsers);
+          const me = mappedUsers.find((u) => u.userId === myUserId);
+          setAmIPayer(me?.isHost || false);
+          applyRoomMetaFromPayload(roomRes.data, {
+            setDepartedAt,
+            setIsArrivalConfirmed,
+            setShowDepartReminder,
+            setIsPriceSet,
+            setPrice,
+            setDepartureTime,
+          });
+        } catch (e) {
+          console.error("[chat] 포그라운드 참가자 동기화 실패:", e);
+        }
+      })();
+    });
+
+    return () => subscription.remove();
+  }, [roomId, token, myUserId]);
 
   // 초기 안내 팝업 (입장 1회)
   useEffect(() => {
@@ -624,78 +804,52 @@ export default function ChatScreen() {
     };
   }, [insets.bottom]);
 
-  // 4. 남은 시간 실시간 계산 및 2시간 경과 체크
+  // 4. 남은 시간 실시간 계산 및 출발 후 2시간 경과 체크
   useEffect(() => {
     const timer = setInterval(() => {
       const now = new Date();
       const diff = calculateTimeDiff(departureTime, now);
       setRemainingTime(diff);
 
-      // 출발 시간 도달: 활성 참가자가 본인만 있으면 퇴장 안내, 그 외에는 탑승·정산 안내
-      if (diff === "00:00" && !isArrivalConfirmed) {
-        if (
-          users.length === 1 &&
-          !isLoading &&
-          !isForceExitVisible &&
-          !soloAfterDepartureAutoExitRef.current
-        ) {
-          soloAfterDepartureAutoExitRef.current = true;
-          showCustomAlert(
-            "채팅방 종료 안내",
-            "출발 시간이 지났고 채팅방에 남은 참여자가 없습니다.\n확인을 누르면 이 채팅방이 종료되고 홈으로 이동합니다.",
-            async () => {
-              try {
-                await hostDeletePostOrMemberLeave();
-              } catch (e) {
-                console.error("[chat] 출발 후 단독 잔류 자동 정리 실패:", e);
-                soloAfterDepartureAutoExitRef.current = false;
-                Alert.alert(
-                  "오류",
-                  "채팅방을 종료하지 못했습니다.\n잠시 후 다시 시도해주세요.",
-                );
-              }
-            },
-          );
-        } else if (
-          users.length > 1 &&
-          !departureArrivalAlertShownRef.current
-        ) {
-          departureArrivalAlertShownRef.current = true;
-          showCustomAlert(
-            "출발시간 도착",
-            "택시 탑승이 시작되었습니다.\n목적지에 도착하여 결제가 완료되면,\n방장님은 하단의 카드 버튼을 눌러\n최종 결제 금액을 입력해주세요!",
-            () => setIsArrivalConfirmed(true),
-          );
-        }
+      const me = usersRef.current.find((u) => u.userId === myUserId);
+      if (
+        me?.isHost &&
+        !isArrivalConfirmed &&
+        isDepartureTimePassed(departureTime, now)
+      ) {
+        setShowDepartReminder(true);
       }
 
-      // 2시간 경과 시 강제 종료
-      if (departureTime) {
-        const [h, m] = departureTime.split(":").map(Number);
-        const depDate = new Date();
-        depDate.setHours(h, m, 0, 0);
+      if (isArrivalConfirmed) {
+        const anchor = departedAt
+          ? new Date(departedAt)
+          : (() => {
+              const [h, m] = departureTime.split(":").map(Number);
+              const depDate = new Date();
+              depDate.setHours(h, m, 0, 0);
+              return depDate;
+            })();
 
-        // 현재 시간이 출발 시간보다 2시간(ms 단위) 이상 지났다면
         if (
           users.length > 0 &&
-          now.getTime() - depDate.getTime() > 2 * 60 * 60 * 1000
+          !Number.isNaN(anchor.getTime()) &&
+          now.getTime() - anchor.getTime() > 2 * 60 * 60 * 1000
         ) {
-          clearInterval(timer); // 타이머 멈춤
-
-          // 미입금자 색출 로직
+          clearInterval(timer);
           const badUsers = users.filter((u) => !u.isPaid && !u.isHost);
           setUnpaidUsers(badUsers);
           setForceExitVisible(true);
         }
       }
-    }, 1000); // 1초마다 갱신
+    }, 1000);
 
-    return () => clearInterval(timer); // 화면 나가면 타이머 종료
+    return () => clearInterval(timer);
   }, [
     departureTime,
+    departedAt,
     isArrivalConfirmed,
     users,
-    isLoading,
+    myUserId,
     isForceExitVisible,
   ]);
 
@@ -836,7 +990,61 @@ export default function ChatScreen() {
     setUploadModalVisible(true);
   };
 
-  // 3. [방장] 금액 입력 완료 (정산 시작)
+  // 3. [방장] 출발 확정
+  const executeDepart = async () => {
+    if (!roomId || !token || isDeparting) return;
+
+    setIsDeparting(true);
+    try {
+      const res = await apiClient.post(
+        `chat/rooms/${roomId}/depart/`,
+        {},
+        { headers: { Authorization: `Bearer ${token}` } },
+      );
+      applyRoomMetaFromPayload(res.data ?? {}, {
+        setDepartedAt,
+        setIsArrivalConfirmed,
+        setShowDepartReminder,
+        setIsPriceSet,
+        setPrice,
+        setDepartureTime,
+      });
+      setShowDepartReminder(false);
+
+      const roomRes = await apiClient.get(`chat/rooms/${roomId}/`, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      const mappedUsers = mapRoomDataToUsers(roomRes.data);
+      setUsers(mappedUsers);
+    } catch (error) {
+      console.error("[chat] 출발 처리 실패:", error);
+      Alert.alert(
+        "오류",
+        "출발 처리에 실패했습니다.\n잠시 후 다시 시도해주세요.",
+      );
+    } finally {
+      setIsDeparting(false);
+    }
+  };
+
+  const handleDepartPress = () => {
+    showCustomAlert(
+      "출발 확인",
+      "택시가 출발했나요?\n출발 후에는 결제 확인까지\n채팅방에서 퇴장할 수 없습니다.",
+      () => {
+        void executeDepart();
+      },
+      true,
+      undefined,
+      "출발",
+    );
+  };
+
+  const handleCopyAccountNotice = async (accountText: string) => {
+    const copied = await copyToClipboard(accountText);
+  };
+
+  // 4. [방장] 금액 입력 완료 (정산 시작)
   const handlePaymentSubmit = async () => {
     if (!peopleCount || peopleCount !== users.length) {
       setPeopleError(`현재 인원(${users.length}명)과 동일하게 설정해주세요`);
@@ -878,11 +1086,12 @@ export default function ChatScreen() {
     try {
       const uri = uploadedImage;
       const lower = uri.toLowerCase();
-      const mime = lower.endsWith(".png") || lower.includes("image/png")
-        ? "image/png"
-        : lower.endsWith(".webp")
-          ? "image/webp"
-          : "image/jpeg";
+      const mime =
+        lower.endsWith(".png") || lower.includes("image/png")
+          ? "image/png"
+          : lower.endsWith(".webp")
+            ? "image/webp"
+            : "image/jpeg";
       const ext =
         mime === "image/png" ? "png" : mime === "image/webp" ? "webp" : "jpg";
 
@@ -912,9 +1121,7 @@ export default function ChatScreen() {
         };
         console.error("[chat] upload-proof 응답:", response.status, errBody);
         const msg =
-          errBody.image?.[0] ||
-          errBody.detail ||
-          "사진 업로드에 실패했습니다.";
+          errBody.image?.[0] || errBody.detail || "사진 업로드에 실패했습니다.";
         throw new Error(msg);
       }
 
@@ -941,12 +1148,13 @@ export default function ChatScreen() {
     }
   };
 
-  // 5. [방장] 입금 확인 처리
-  const togglePaymentConfirm = async (
-    participantId: number,
-    settlementShareId: number | null | undefined,
-  ) => {
-    if (settlementShareId == null) {
+  // 5. [방장] 입금 확인 — 1단계: 체크 표시만 (서버 반영은 하단 '확인'에서)
+  const requestDepositConfirmMark = (user: User) => {
+    if (user.isPaid || pendingDepositConfirmIds.has(user.id)) {
+      return;
+    }
+
+    if (user.settlementShareId == null) {
       Alert.alert(
         "알림",
         "정산 항목을 찾을 수 없습니다. 채팅방을 나갔다가 다시 들어온 뒤 시도해주세요.",
@@ -955,40 +1163,59 @@ export default function ChatScreen() {
     }
 
     setChecklistError("");
-
-    try {
-      await apiClient.post(
-        `chat/rooms/${roomId}/settlement/confirm/`,
-        {
-          share_id: settlementShareId,
-        },
-        { headers: { Authorization: `Bearer ${token}` } },
-      );
-
-      setUsers((prev) =>
-        prev.map((u) =>
-          u.id === participantId ? { ...u, isPaid: true } : u,
-        ),
-      );
-      setChecklistError("");
-    } catch (error) {
-      console.error("[chat] 입금 확인 실패:", error);
-      Alert.alert("오류", "입금 확인 처리에 실패했습니다.");
-    }
+    showCustomAlert(
+      "입금 확인",
+      `${user.name}님의 입금을 정말 확인하시겠습니까?`,
+      () => {
+        setPendingDepositConfirmIds((prev) => new Set(prev).add(user.id));
+      },
+      true,
+    );
   };
 
-  // 6. [방장] 최종 정산 완료 — 서버에서 이미 SETTLED인 경우 공고·채팅방 DELETE
+  const isDepositCheckMarked = (user: User) =>
+    user.isPaid || pendingDepositConfirmIds.has(user.id);
+
+  // 6. [방장] 최종 정산 완료 — 2단계: 표시된 항목 서버 확인 후 공고 삭제
   const handleCheckListSubmit = async () => {
     const others = users.filter((u) => !u.isHost);
-    const allPaid = others.every((u) => u.isPaid);
+    const allMarked = others.every((u) => isDepositCheckMarked(u));
 
-    if (!allPaid) {
+    if (!allMarked) {
       setChecklistError("모든 인원의 입금을 확인해주세요");
       return;
     }
 
-    setCheckListVisible(false);
+    const toConfirm = others.filter(
+      (u) => !u.isPaid && pendingDepositConfirmIds.has(u.id),
+    );
+
     try {
+      for (const participant of toConfirm) {
+        if (participant.settlementShareId == null) {
+          setChecklistError(
+            "정산 항목을 찾을 수 없습니다. 채팅방을 나갔다가 다시 들어온 뒤 다시 시도해주세요.",
+          );
+          return;
+        }
+
+        await apiClient.post(
+          `chat/rooms/${roomId}/settlement/confirm/`,
+          {
+            share_id: participant.settlementShareId,
+          },
+          { headers: { Authorization: `Bearer ${token}` } },
+        );
+
+        setUsers((prev) =>
+          prev.map((u) =>
+            u.id === participant.id ? { ...u, isPaid: true } : u,
+          ),
+        );
+      }
+
+      setPendingDepositConfirmIds(new Set());
+      setCheckListVisible(false);
       await runDeletePostApi();
       DeviceEventEmitter.emit("event.refreshPosts");
       showCustomAlert(
@@ -1000,7 +1227,8 @@ export default function ChatScreen() {
       console.error("[chat] 정산 후 공고 삭제 실패:", error);
       const errMsg =
         error.response?.data?.message ||
-        "공고를 삭제하지 못했습니다. 입금 확인이 모두 반영된 뒤 다시 시도해주세요.";
+        error.response?.data?.detail ||
+        "입금 확인 또는 공고 삭제에 실패했습니다. 다시 시도해주세요.";
       showCustomAlert("오류", errMsg);
     }
   };
@@ -1110,6 +1338,29 @@ export default function ChatScreen() {
 
     // 1. 안내 문구
     if (msg.type === "system_notice") {
+      const accountNotice = parseAccountNoticeContent(msg.content);
+      if (accountNotice) {
+        return (
+          <View style={styles.noticeBox}>
+            <Text style={styles.noticeText}>
+              {accountNotice.prefix}
+              {"\n"}
+              <Text style={styles.accountNoticeAccountText}>
+                {accountNotice.accountText}
+              </Text>
+              <Text
+                style={styles.copyInlineText}
+                onPress={() =>
+                  void handleCopyAccountNotice(accountNotice.accountText)
+                }
+              >
+                {"  "}복사
+              </Text>
+            </Text>
+          </View>
+        );
+      }
+
       return (
         <View style={styles.noticeBox}>
           <Text style={styles.noticeText}>{msg.content}</Text>
@@ -1169,52 +1420,56 @@ export default function ChatScreen() {
     return null;
   };
 
-    // ====================================================
-    // 5. Return JSX (UI Structure)
-    // ====================================================
-    // JSX 리턴 직전에 로딩 화면 처리
-    if (isLoading) {
-        return (
-            <View style={[styles.container, { justifyContent: 'center', alignItems: 'center' }]}>
-                <ActivityIndicator size="large" color="#2A3F96" />
-                <Text style={{ marginTop: 10, color: '#888' }}>채팅방 정보를 불러오는 중...</Text>
-            </View>
-        );
-    }
+  // ====================================================
+  // 5. Return JSX (UI Structure)
+  // ====================================================
+  // JSX 리턴 직전에 로딩 화면 처리
+  if (isLoading) {
+    return (
+      <View
+        style={[
+          styles.container,
+          { justifyContent: "center", alignItems: "center" },
+        ]}
+      >
+        <ActivityIndicator size="large" color="#2A3F96" />
+        <Text style={{ marginTop: 10, color: "#888" }}>
+          채팅방 정보를 불러오는 중...
+        </Text>
+      </View>
+    );
+  }
 
-    // [반응형 스타일 계산]
-    const commonHorizontalPadding = width * 0.04; // 숫자가 커질수록 안쪽으로 모임
-    const inputHeight = Math.max(48, height * 0.055);
-    const inputScrollMaxHeight = Math.min(height * 0.22, inputHeight * 3);
-    /** 모바일 멀티라인에서는 Enter가 줄바꿈이라 전송 콜백이 안 올라옴 → 웹만 멀티라인 */
-    const isMultilineChatInput = Platform.OS === "web";
+  // [반응형 스타일 계산]
+  const commonHorizontalPadding = width * 0.04; // 숫자가 커질수록 안쪽으로 모임
+  const inputHeight = Math.max(48, height * 0.055);
+  const inputScrollMaxHeight = Math.min(height * 0.22, inputHeight * 3);
+  /** 모바일 멀티라인에서는 Enter가 줄바꿈이라 전송 콜백이 안 올라옴 → 웹만 멀티라인 */
+  const isMultilineChatInput = Platform.OS === "web";
 
-    const chatInputWebProps =
-      Platform.OS === "web"
-        ? ({
-            onKeyDown: (e: {
-              key?: string;
-              shiftKey?: boolean;
-              preventDefault?: () => void;
-              isComposing?: boolean;
-              nativeEvent?: { isComposing?: boolean };
-            }) => {
-              const composing =
-                Boolean(e.isComposing) ||
-                Boolean(e.nativeEvent && e.nativeEvent.isComposing);
-              if (composing) return;
+  const chatInputWebProps =
+    Platform.OS === "web"
+      ? ({
+          onKeyDown: (e: {
+            key?: string;
+            shiftKey?: boolean;
+            preventDefault?: () => void;
+            isComposing?: boolean;
+            nativeEvent?: { isComposing?: boolean };
+          }) => {
+            const composing =
+              Boolean(e.isComposing) ||
+              Boolean(e.nativeEvent && e.nativeEvent.isComposing);
+            if (composing) return;
 
-              const key = e.key ?? "";
-              if (
-                (key === "Enter" || key === "NumpadEnter") &&
-                !e.shiftKey
-              ) {
-                e.preventDefault?.();
-                void handleSendMessage();
-              }
-            },
-          } as const)
-        : null;
+            const key = e.key ?? "";
+            if ((key === "Enter" || key === "NumpadEnter") && !e.shiftKey) {
+              e.preventDefault?.();
+              void handleSendMessage();
+            }
+          },
+        } as const)
+      : null;
   return (
     <View style={styles.container}>
       <StatusBar
@@ -1259,6 +1514,16 @@ export default function ChatScreen() {
         </TouchableOpacity>
       </View>
 
+      {amIPayer && !isArrivalConfirmed && showDepartReminder && (
+        <View style={styles.departReminderBanner}>
+          <Ionicons name="alert-circle" size={18} color="#B45309" />
+          <Text style={styles.departReminderText}>
+            예정 출발 시간이 지났습니다.{"\n"}
+            탑승 후 아래 「출발」 버튼을 눌러주세요.
+          </Text>
+        </View>
+      )}
+
       {/* --- Body (Chat List) --- */}
       <FlatList
         ref={flatListRef}
@@ -1285,6 +1550,26 @@ export default function ChatScreen() {
         }}
       >
         <View style={[styles.inputWrapper, { paddingBottom: 0 }]}>
+          {amIPayer && !isArrivalConfirmed && (
+            <TouchableOpacity
+              style={[
+                styles.departButton,
+                isDeparting && styles.departButtonDisabled,
+              ]}
+              onPress={handleDepartPress}
+              disabled={isDeparting}
+            >
+              {isDeparting ? (
+                <ActivityIndicator color="white" size="small" />
+              ) : (
+                <>
+                  <Ionicons name="car-outline" size={18} color="white" />
+                  <Text style={styles.departButtonText}>출발</Text>
+                </>
+              )}
+            </TouchableOpacity>
+          )}
+
           {/* 도착 후 상황별 액션 버튼 */}
           {isArrivalConfirmed && amIPayer && isPriceSet && (
             <View style={{ marginBottom: 10 }}>
@@ -1449,52 +1734,49 @@ export default function ChatScreen() {
             </View>
 
             {/* 나가기 / 삭제: 방장은 출발 전에만 공고 삭제 (이후에는 정산 완료 시 checklist에서 공고 삭제) */}
-            {amIPayer ? (
-              !isArrivalConfirmed && (
-                <TouchableOpacity
-                  style={[
-                    styles.headerLeaveButton,
-                    { backgroundColor: "#FFEDED" },
-                  ]}
-                  onPress={() => {
-                    showCustomAlert(
-                      "공고 삭제",
-                      "정말로 이 공고를 삭제하시겠습니까?\n삭제 시 참여자 모두가 퇴장됩니다.",
-                      handleDeletePost,
-                      true,
-                    );
-                  }}
-                >
-                  <Text
+            {amIPayer
+              ? !isArrivalConfirmed && (
+                  <TouchableOpacity
                     style={[
-                      styles.headerLeaveText,
-                      { color: "#FF2121", fontWeight: "600" },
+                      styles.headerLeaveButton,
+                      { backgroundColor: "#FFEDED" },
                     ]}
+                    onPress={() => {
+                      showCustomAlert(
+                        "공고 삭제",
+                        "정말로 이 공고를 삭제하시겠습니까?\n삭제 시 참여자 모두가 퇴장됩니다.",
+                        handleDeletePost,
+                        true,
+                      );
+                    }}
                   >
-                    공고 삭제
-                  </Text>
-                </TouchableOpacity>
-              )
-            ) : (
-              (!isArrivalConfirmed ||
-                (myUser?.isPaid && !amIPayer)) && (
-                <TouchableOpacity
-                  style={styles.headerLeaveButton}
-                  onPress={() => {
-                    showCustomAlert(
-                      "나가기",
-                      "채팅방을 나가시겠습니까?",
-                      () => {
-                        void leavePostAndGoHome();
-                      },
-                      true,
-                    );
-                  }}
-                >
-                  <Text style={styles.headerLeaveText}>채팅방 나가기</Text>
-                </TouchableOpacity>
-              )
-            )}
+                    <Text
+                      style={[
+                        styles.headerLeaveText,
+                        { color: "#FF2121", fontWeight: "600" },
+                      ]}
+                    >
+                      공고 삭제
+                    </Text>
+                  </TouchableOpacity>
+                )
+              : (!isArrivalConfirmed || (myUser?.isPaid && !amIPayer)) && (
+                  <TouchableOpacity
+                    style={styles.headerLeaveButton}
+                    onPress={() => {
+                      showCustomAlert(
+                        "나가기",
+                        "채팅방을 나가시겠습니까?",
+                        () => {
+                          void leavePostAndGoHome();
+                        },
+                        true,
+                      );
+                    }}
+                  >
+                    <Text style={styles.headerLeaveText}>채팅방 나가기</Text>
+                  </TouchableOpacity>
+                )}
           </View>
           <Text style={styles.drawerSubtitle}>
             현재 {users.length}명이 참여 중입니다
@@ -1644,8 +1926,9 @@ export default function ChatScreen() {
             <View style={styles.yellowBox}>
               <Text style={styles.yellowTitle}>입금 받을 계좌</Text>
               <Text style={styles.yellowText}>
-                {hostUser?.bank || "은행"}{" "}
-                {hostUser?.accountNumber || "계좌번호 로딩중"}
+                {hostUser?.bank && hostUser?.accountNumber
+                  ? `${hostUser.bank} ${hostUser.accountNumber}`
+                  : "등록된 계좌가 없습니다. 설정에서 계좌를 등록해주세요."}
               </Text>
               <Text style={styles.yellowText}>
                 {hostUser?.name || "예금주"}
@@ -1665,70 +1948,81 @@ export default function ChatScreen() {
       {/* 4. [방장] 체크리스트 */}
       <AnimatedModal
         visible={isCheckListVisible && !selectedImage}
-        onClose={() => setCheckListVisible(false)}
+        onClose={() => {
+          setCheckListVisible(false);
+          setPendingDepositConfirmIds(new Set());
+          setChecklistError("");
+        }}
       >
         <View style={styles.modalContainer}>
           <Text style={styles.modalTitle}>최종 결제 금액 입금 확인</Text>
           <Text style={styles.modalSubtitle}>
-            입금 내역 확인 후 체크리스트를 표시해 주세요.
+            이미지를 통해 각 동승자의 입금 확인 후, 하단 '확인'을 눌러 정산을
+            완료해 주세요.
           </Text>
           <ScrollView
             style={{ width: "100%", maxHeight: 200, marginBottom: 20 }}
           >
-            {users.slice(1, peopleCount || 4).map((u) => (
-              <View key={u.id} style={styles.checkListItem}>
-                <View
-                  style={{
-                    flexDirection: "row",
-                    alignItems: "center",
-                    flex: 1,
-                  }}
-                >
-                  <Text style={styles.checkName}>{u.name}</Text>
-                  <Text style={styles.checkId}>{u.studentId}</Text>
-                  <TouchableOpacity
-                    style={{ padding: 4, marginLeft: 6 }}
-                    onPress={() => {
-                      if (u.paydoneImage) setSelectedImage(u.paydoneImage);
-                      else
-                        showCustomAlert(
-                          "알림",
-                          "아직 업로드된 입금 내역이 없습니다.",
-                        );
+            {users
+              .filter((u) => !u.isHost)
+              .map((u) => (
+                <View key={u.id} style={styles.checkListItem}>
+                  <View
+                    style={{
+                      flexDirection: "row",
+                      alignItems: "center",
+                      flex: 1,
                     }}
                   >
-                    <Image
-                      source={require("../assets/images/gallery_icon.png")}
-                      style={{
-                        width: 20,
-                        height: 20,
-                        marginRight: 10,
-                        tintColor: u.paydoneImage ? "#2A3F96" : "#9f9b9bff",
+                    <Text style={styles.checkName}>{u.name}</Text>
+                    <Text style={styles.checkId}>{u.studentId}</Text>
+                    <TouchableOpacity
+                      style={{ padding: 4, marginLeft: 6 }}
+                      onPress={() => {
+                        if (u.paydoneImage) setSelectedImage(u.paydoneImage);
+                        else
+                          showCustomAlert(
+                            "알림",
+                            "아직 업로드된 입금 내역이 없습니다.",
+                          );
                       }}
-                      resizeMode="contain"
-                    />
+                    >
+                      <Image
+                        source={require("../assets/images/gallery_icon.png")}
+                        style={{
+                          width: 20,
+                          height: 20,
+                          marginRight: 10,
+                          tintColor: u.paydoneImage ? "#2A3F96" : "#9f9b9bff",
+                        }}
+                        resizeMode="contain"
+                      />
+                    </TouchableOpacity>
+                  </View>
+                  <TouchableOpacity
+                    style={[
+                      styles.checkButton,
+                      isDepositCheckMarked(u)
+                        ? styles.checkBtnActive
+                        : styles.checkBtnInactive,
+                      u.isPaid && { opacity: 0.7 },
+                    ]}
+                    onPress={() => requestDepositConfirmMark(u)}
+                    disabled={u.isPaid}
+                  >
+                    <Text
+                      style={[
+                        styles.checkBtnText,
+                        isDepositCheckMarked(u)
+                          ? { color: "white" }
+                          : { color: "#0A0A0A" },
+                      ]}
+                    >
+                      입금 확인
+                    </Text>
                   </TouchableOpacity>
                 </View>
-                <TouchableOpacity
-                  style={[
-                    styles.checkButton,
-                    u.isPaid ? styles.checkBtnActive : styles.checkBtnInactive,
-                  ]}
-                  onPress={() =>
-                    togglePaymentConfirm(u.id, u.settlementShareId)
-                  }
-                >
-                  <Text
-                    style={[
-                      styles.checkBtnText,
-                      u.isPaid ? { color: "white" } : { color: "#0A0A0A" },
-                    ]}
-                  >
-                    입금 확인
-                  </Text>
-                </TouchableOpacity>
-              </View>
-            ))}
+              ))}
           </ScrollView>
           {checklistError ? (
             <Text
@@ -2052,10 +2346,7 @@ export default function ChatScreen() {
             source={{ uri: String(selectedImage) }}
             style={{
               width: width - 24,
-              height: Math.max(
-                120,
-                height - insets.top - insets.bottom - 72,
-              ),
+              height: Math.max(120, height - insets.top - insets.bottom - 72),
               borderRadius: 8,
             }}
             resizeMode="contain"
@@ -2105,6 +2396,19 @@ const styles = StyleSheet.create({
     marginBottom: 16,
     alignSelf: "center",
     maxWidth: "90%",
+  },
+  accountNoticeAccountText: {
+    color: "#1E2941",
+    fontSize: 13,
+    lineHeight: 18,
+    fontWeight: "700",
+  },
+  copyInlineText: {
+    color: "#2A3F96",
+    fontSize: 12,
+    lineHeight: 18,
+    fontWeight: "600",
+    textDecorationLine: "underline",
   },
   noticeText: {
     color: "#1E2941",
@@ -2213,6 +2517,42 @@ const styles = StyleSheet.create({
     alignItems: "center",
   },
   actionButtonText: { color: "white", fontSize: 14, fontWeight: "600" },
+  departButton: {
+    width: "100%",
+    height: 44,
+    backgroundColor: "#2A3F96",
+    borderRadius: 10,
+    flexDirection: "row",
+    justifyContent: "center",
+    alignItems: "center",
+    gap: 8,
+    marginBottom: 10,
+  },
+  departButtonDisabled: {
+    opacity: 0.7,
+  },
+  departButtonText: {
+    color: "white",
+    fontSize: 15,
+    fontWeight: "700",
+  },
+  departReminderBanner: {
+    flexDirection: "row",
+    alignItems: "flex-start",
+    gap: 8,
+    backgroundColor: "#FEF3C7",
+    borderBottomWidth: 1,
+    borderBottomColor: "#FCD34D",
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+  },
+  departReminderText: {
+    flex: 1,
+    color: "#92400E",
+    fontSize: 13,
+    lineHeight: 19,
+    fontWeight: "600",
+  },
   disabledButton: {
     width: "100%",
     height: 40,

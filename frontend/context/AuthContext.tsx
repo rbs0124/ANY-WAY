@@ -22,14 +22,24 @@ import {
 } from "@/lib/home-socket";
 
 /**
- * 로그인 fetch가 응답 없이 걸리면 스피너가 멈추지 않음 → Abort + 타임아웃.
- * `true`면 AbortController·타임아웃을 쓰지 않음(백엔드까지 요청이 도달하는지 디버깅용).
- * 확인 후 반드시 `false`로 되돌리세요.
+ * 로그인 API 타임아웃(ms). Expo Go·Tailscale 등 느린 경로에서도 무한 대기 방지.
  */
-const LOGIN_FETCH_DISABLE_ABORT = true;
+const LOGIN_FETCH_TIMEOUT_MS = 30_000;
+const AUTH_BOOT_FETCH_TIMEOUT_MS = 12_000;
 
-/** 헤더 수신 후 본문 읽기 전에 타임아웃을 해제하므로, 본문이 커도 Abort가 덜 걸림 */
-const LOGIN_FETCH_TIMEOUT_MS = 60_000;
+async function fetchWithTimeout(
+  input: RequestInfo | URL,
+  init?: RequestInit,
+  timeoutMs = AUTH_BOOT_FETCH_TIMEOUT_MS,
+): Promise<Response> {
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    return await fetch(input, { ...init, signal: controller.signal });
+  } finally {
+    clearTimeout(timeoutId);
+  }
+}
 
 function isAbortError(e: unknown): boolean {
   return (
@@ -169,11 +179,14 @@ async function requestAccessFromRefresh(
   refreshToken: string,
 ): Promise<string | null> {
   try {
-    const res = await fetch(`${API_BASE_URL}/users/token/refresh/`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ refresh: refreshToken }),
-    });
+    const res = await fetchWithTimeout(
+      `${API_BASE_URL}/users/token/refresh/`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ refresh: refreshToken }),
+      },
+    );
     const raw = await res.text();
     let data: Record<string, unknown> = {};
     if (raw.trim()) {
@@ -296,6 +309,8 @@ export function AuthProvider({ children }: PropsWithChildren) {
   const refreshTokenRef = useRef<string | null>(null);
 
   useEffect(() => {
+    let cancelled = false;
+
     const loadToken = async () => {
       try {
         let storedToken = await secureLoadJwt();
@@ -308,7 +323,7 @@ export function AuthProvider({ children }: PropsWithChildren) {
         }
 
         if (storedToken && !isAccessTokenExpired(storedToken)) {
-          setToken(storedToken);
+          if (!cancelled) setToken(storedToken);
           return;
         }
 
@@ -316,18 +331,18 @@ export function AuthProvider({ children }: PropsWithChildren) {
           const newAccess = await requestAccessFromRefresh(storedRefresh);
           if (newAccess) {
             await secureStoreJwt(newAccess);
-            setToken(newAccess);
+            if (!cancelled) setToken(newAccess);
             return;
           }
           await secureDeleteJwt();
           await secureDeleteRefresh();
-          setToken(null);
+          if (!cancelled) setToken(null);
           return;
         }
 
         if (storedToken && isAccessTokenExpired(storedToken)) {
           await secureDeleteJwt();
-          setToken(null);
+          if (!cancelled) setToken(null);
           return;
         }
 
@@ -335,19 +350,37 @@ export function AuthProvider({ children }: PropsWithChildren) {
           const newAccess = await requestAccessFromRefresh(storedRefresh);
           if (newAccess) {
             await secureStoreJwt(newAccess);
-            setToken(newAccess);
+            if (!cancelled) setToken(newAccess);
           } else {
             await secureDeleteRefresh();
-            setToken(null);
+            if (!cancelled) setToken(null);
           }
         }
       } catch (e) {
         console.error("Failed to load token:", e);
+        if (!cancelled) setToken(null);
       } finally {
-        setIsLoading(false);
+        if (!cancelled) setIsLoading(false);
       }
     };
-    loadToken();
+
+    const bootTimeoutId = setTimeout(() => {
+      if (cancelled) return;
+      console.warn(
+        "[Auth] 세션 로드 타임아웃 — 백엔드 연결을 확인하고 로그인 화면으로 진행합니다.",
+      );
+      setToken(null);
+      setIsLoading(false);
+    }, AUTH_BOOT_FETCH_TIMEOUT_MS + 2_000);
+
+    void loadToken().finally(() => {
+      clearTimeout(bootTimeoutId);
+    });
+
+    return () => {
+      cancelled = true;
+      clearTimeout(bootTimeoutId);
+    };
   }, []);
 
   useEffect(() => {
@@ -379,27 +412,7 @@ export function AuthProvider({ children }: PropsWithChildren) {
     ): Promise<LoginResult> => {
       setIsProcessing(true);
       const loginUrl = getLoginRequestUrl();
-      console.log("[login] 최종 요청 엔드포인트 URL:", loginUrl);
-      console.log("[login] 대상 호스트 확인", {
-        loginUrl,
-        API_ORIGIN,
-        API_BASE_URL,
-        abortDisabled: LOGIN_FETCH_DISABLE_ABORT,
-      });
-
-      const controller = LOGIN_FETCH_DISABLE_ABORT
-        ? null
-        : new AbortController();
-      const timeoutId =
-        controller === null
-          ? null
-          : setTimeout(() => {
-              controller.abort();
-            }, LOGIN_FETCH_TIMEOUT_MS);
-
-      const clearLoginAbortTimer = () => {
-        if (timeoutId !== null) clearTimeout(timeoutId);
-      };
+      const startedAt = Date.now();
 
       let sessionToken: string | null = null;
 
@@ -410,31 +423,28 @@ export function AuthProvider({ children }: PropsWithChildren) {
             loginUrl,
             apiBase: API_BASE_URL,
             platform: Platform.OS,
-            phase: "before_fetch",
-            abortDisabled: LOGIN_FETCH_DISABLE_ABORT,
           });
-          response = await fetch(loginUrl, {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ email: email.trim(), password }),
-            ...(controller ? { signal: controller.signal } : {}),
-          });
-          /** 헤더까지 도달했으면 타임아웃 해제 — 그대로 두면 response.text() 읽는 동안 abort되어 AbortError 발생 가능 */
-          clearLoginAbortTimer();
+          response = await fetchWithTimeout(
+            loginUrl,
+            {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ email: email.trim(), password }),
+            },
+            LOGIN_FETCH_TIMEOUT_MS,
+          );
 
           console.log("[login] HTTP response", {
             status: response.status,
             ok: response.ok,
-            url: loginUrl,
-            phase: "after_fetch_headers",
+            elapsedMs: Date.now() - startedAt,
           });
         } catch (networkErr) {
-          clearLoginAbortTimer();
-          console.error(
-            "[login] fetch 실패 (네트워크·CORS·주소 오류 등)",
-            networkErr,
-            { loginUrl, platform: Platform.OS, phase: "fetch_catch" },
-          );
+          console.error("[login] fetch 실패", networkErr, {
+            loginUrl,
+            platform: Platform.OS,
+            elapsedMs: Date.now() - startedAt,
+          });
           return {
             success: false,
             error: formatLoginCatchError(networkErr),
@@ -455,9 +465,8 @@ export function AuthProvider({ children }: PropsWithChildren) {
           const msg = parseLoginError(data, response.status);
           console.error("[login] HTTP 오류 응답", {
             status: response.status,
-            loginUrl,
             message: msg,
-            body: data,
+            elapsedMs: Date.now() - startedAt,
           });
           return { success: false, error: msg };
         }
@@ -490,19 +499,15 @@ export function AuthProvider({ children }: PropsWithChildren) {
         sessionToken = token;
         setToken(sessionToken);
       } catch (error) {
-        clearLoginAbortTimer();
-        console.error("[login] 처리 중 예외", error, { loginUrl });
+        console.error("[login] 처리 중 예외", error, {
+          loginUrl,
+          elapsedMs: Date.now() - startedAt,
+        });
         return {
           success: false,
           error: formatLoginCatchError(error),
         };
       } finally {
-        clearLoginAbortTimer();
-        console.log("[login] finished HTTP branch", {
-          loginUrl,
-          phase: "finally_before_persist",
-        });
-        /** SecureStore 대기와 무관하게 버튼 로딩 종료 (웹에서 저장 지연 시 무한 로딩 방지) */
         setIsProcessing(false);
       }
 
@@ -513,30 +518,27 @@ export function AuthProvider({ children }: PropsWithChildren) {
         };
       }
 
-      let persistFailed = false;
-      if (autoLogin) {
+      // SecureStore는 화면 전환을 막지 않도록 백그라운드 저장
+      void (async () => {
         try {
-          await secureStoreJwt(sessionToken);
-          if (refreshTokenRef.current) {
-            await secureStoreRefresh(refreshTokenRef.current);
+          if (autoLogin) {
+            await secureStoreJwt(sessionToken!);
+            if (refreshTokenRef.current) {
+              await secureStoreRefresh(refreshTokenRef.current);
+            } else {
+              await secureDeleteRefresh();
+            }
           } else {
+            await secureDeleteJwt();
             await secureDeleteRefresh();
           }
         } catch (e) {
-          console.error("SecureStore setItem failed (auto login):", e);
-          persistFailed = true;
+          console.error("[login] SecureStore persist failed:", e);
         }
-      } else {
-        try {
-          await secureDeleteJwt();
-          await secureDeleteRefresh();
-        } catch {
-          /* no stored session */
-        }
-      }
-      return persistFailed
-        ? { success: true, persistFailed: true }
-        : { success: true };
+      })();
+
+      console.log("[login] success", { elapsedMs: Date.now() - startedAt });
+      return { success: true };
     },
     [],
   );

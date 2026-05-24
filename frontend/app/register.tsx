@@ -6,22 +6,20 @@ import {
   TextInput as RNTextInput,
   TouchableOpacity,
   Alert,
-  Dimensions,
   KeyboardAvoidingView,
   Keyboard,
-  ActivityIndicator,
   Pressable,
   ScrollView,
+  Platform,
 } from "react-native";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { DismissKeyboard, ModalShield } from "@/components/DismissKeyboard";
+import { BottomNextButton } from "@/components/BottomNextButton";
 import { useKeyboardFooterOffset } from "@/hooks/useKeyboardFooterOffset";
+import { useAuth } from "../context/AuthContext";
 import { router, Stack } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import { API_BASE_URL } from "@/constants/api";
-
-const { width } = Dimensions.get("window");
-const NEXT_BUTTON_HEIGHT = 86;
 
 const InfoText: React.FC<{
   message: string | null;
@@ -37,6 +35,7 @@ const InfoText: React.FC<{
 
 export default function RegisterScreen() {
   const insets = useSafeAreaInsets();
+  const { login } = useAuth();
   const keyboardFooterOffset = useKeyboardFooterOffset(insets.bottom);
   const emailRef = useRef<RNTextInput>(null);
   const authCodeRef = useRef<RNTextInput>(null);
@@ -250,7 +249,19 @@ export default function RegisterScreen() {
 
         const data = await response.json();
         if (response.ok) {
-          router.replace("/registerSuccess");
+          const loginResult = await login(email.trim(), password, true);
+          if (loginResult.success) {
+            router.replace({
+              pathname: "/account",
+              params: { fromSignup: "1" },
+            });
+          } else {
+            Alert.alert(
+              "회원가입 완료",
+              "계좌 등록을 위해 다시 로그인해주세요.",
+              [{ text: "확인", onPress: () => router.replace("/login") }],
+            );
+          }
         } else {
           // 필드별 에러 처리 강화
           if (data.nickname) setStudentIdError(`※ ${data.nickname[0]}`);
@@ -312,7 +323,11 @@ export default function RegisterScreen() {
       <Stack.Screen options={{ headerShown: false }} />
       <SafeAreaView style={styles.safeArea} edges={["top", "left", "right"]}>
         <DismissKeyboard>
-          <KeyboardAvoidingView style={styles.contentContainer}>
+          <KeyboardAvoidingView
+            style={styles.contentContainer}
+            behavior={Platform.OS === "ios" ? "padding" : undefined}
+            enabled={Platform.OS !== "web"}
+          >
             <ModalShield dismissKeyboard>
               <View style={styles.innerContainer}>
                 <ScrollView
@@ -463,36 +478,13 @@ export default function RegisterScreen() {
                   )}
                 </View>
                 </ScrollView>
-                <View
-                  style={[
-                    styles.nextButtonFooter,
-                    {
-                      paddingBottom:
-                        keyboardFooterOffset > 0
-                          ? 0
-                          : Math.max(insets.bottom, 0),
-                      marginBottom: keyboardFooterOffset,
-                    },
-                  ]}
-                >
-                  <TouchableOpacity
-                    style={[
-                      styles.nextButton,
-                      isLoading && styles.disabledButton,
-                    ]}
-                    onPress={step === 1 ? handleSendAuthCode : handleNextPress}
-                    activeOpacity={0.8}
-                    disabled={isLoading}
-                  >
-                    {isLoading ? (
-                      <ActivityIndicator color="#FFFFFF" />
-                    ) : (
-                      <Text style={styles.nextButtonText}>
-                        {step === 3 ? "완료" : "다음"}
-                      </Text>
-                    )}
-                  </TouchableOpacity>
-                </View>
+                <BottomNextButton
+                  label={step === 3 ? "완료" : "다음"}
+                  onPress={step === 1 ? handleSendAuthCode : handleNextPress}
+                  bottomInset={insets.bottom}
+                  keyboardOffset={keyboardFooterOffset}
+                  loading={isLoading}
+                />
               </View>
             </ModalShield>
           </KeyboardAvoidingView>
@@ -508,10 +500,6 @@ const styles = StyleSheet.create({
   innerContainer: { flex: 1, flexDirection: "column" },
   scrollFlex: { flex: 1, minHeight: 0 },
   scrollContent: { flexGrow: 1, paddingBottom: 24 },
-  nextButtonFooter: {
-    backgroundColor: "#2A3F96",
-  },
-  disabledButton: { backgroundColor: "#A9A9A9" },
   title: {
     fontSize: 24,
     fontWeight: "bold",
@@ -569,14 +557,6 @@ const styles = StyleSheet.create({
   linkTextLabel: { color: "#969696", fontSize: 13 },
   linkTextBold: { color: "#090A0A", fontSize: 13, fontWeight: "bold" },
   linkTextDisabled: { color: "#A9A9A9" },
-  nextButton: {
-    width: width,
-    height: NEXT_BUTTON_HEIGHT,
-    backgroundColor: "#2A3F96",
-    justifyContent: "center",
-    alignItems: "center",
-  },
-  nextButtonText: { color: "white", fontSize: 20, fontWeight: "500" },
   errorText: {
     width: "85%",
     marginTop: 4,

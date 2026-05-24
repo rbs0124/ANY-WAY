@@ -22,6 +22,7 @@ class ChatParticipantSerializer(serializers.ModelSerializer):
     """
 
     user_id = serializers.IntegerField(source="user.id", read_only=True)
+    bank_account = serializers.CharField(source="user.bank_account", read_only=True)
 
     class Meta:
         # 직렬화할 모델 클래스를 나타내는 변수입니다.
@@ -34,7 +35,9 @@ class ChatParticipantSerializer(serializers.ModelSerializer):
             "role",
             "can_leave",
             "settlement_status",
+            "joined_at",
             "left_at",
+            "bank_account",
         ]
 
 
@@ -184,6 +187,7 @@ class ChatRoomSerializer(serializers.ModelSerializer):
             "created_by",
             "room_status",
             "departure_time",
+            "departed_at",
             "created_at",
             "updated_at",
             "participants",

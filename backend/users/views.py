@@ -431,13 +431,28 @@ class UpdateAccountView(APIView):
     permission_classes = [IsAuthenticated]
 
     def patch(self, request):
-        new_account = request.data.get("account_number")
-        if not new_account:
-            return Response({"error": "새 계좌번호를 입력해주세요."}, status=400)
-        request.user.bank_account = new_account
+        bank_name = str(request.data.get("bank_name", "")).strip()
+        account_number = str(
+            request.data.get("account_number")
+            or request.data.get("bank_account")
+            or ""
+        ).strip()
+
+        if not account_number:
+            return Response({"error": "계좌번호를 입력해주세요."}, status=400)
+        if len(account_number) < 10:
+            return Response({"error": "계좌번호를 다시 확인해주세요."}, status=400)
+
+        if bank_name:
+            request.user.bank_account = f"{bank_name} {account_number}"
+        else:
+            request.user.bank_account = account_number
         request.user.save()
         return Response(
-            {"message": "계좌번호가 변경되었습니다.", "account_number": new_account},
+            {
+                "message": "계좌 정보가 저장되었습니다.",
+                "bank_account": request.user.bank_account,
+            },
             status=200,
         )
 

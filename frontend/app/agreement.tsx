@@ -12,12 +12,12 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { router, Stack } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import Markdown from "react-native-markdown-display";
+import { BottomNextButton } from "@/components/BottomNextButton";
 
 // 약관 데이터 가져오기
 import { TERMS_DATA, TermsType } from "@/constants/TermsData";
 
 const { width } = Dimensions.get("window");
-const NEXT_BUTTON_HEIGHT = 86;
 
 const TERMS_LIST: { key: TermsType; title: string; required: boolean }[] = [
   { key: "service", title: "서비스 이용 약관", required: true },
@@ -114,20 +114,11 @@ export default function AgreementScreen() {
           </Markdown>
         </ScrollView>
 
-        <View
-          style={[
-            styles.nextButtonFooter,
-            { paddingBottom: Math.max(insets.bottom, 0) },
-          ]}
-        >
-          <TouchableOpacity
-            style={[styles.nextButton]}
-            onPress={() => setViewingTerm(null)}
-            activeOpacity={0.8}
-          >
-            <Text style={styles.nextButtonText}>다음</Text>
-          </TouchableOpacity>
-        </View>
+        <BottomNextButton
+          label="다음"
+          onPress={() => setViewingTerm(null)}
+          bottomInset={insets.bottom}
+        />
       </View>
     );
   }
@@ -208,20 +199,11 @@ export default function AgreementScreen() {
           </ScrollView>
         </View>
 
-        <View
-          style={[
-            styles.nextButtonFooter,
-            { paddingBottom: Math.max(insets.bottom, 0) },
-          ]}
-        >
-          <TouchableOpacity
-            style={[styles.nextButton]}
-            onPress={handleMainNext}
-            activeOpacity={0.8}
-          >
-            <Text style={styles.nextButtonText}>다음</Text>
-          </TouchableOpacity>
-        </View>
+        <BottomNextButton
+          label="다음"
+          onPress={handleMainNext}
+          bottomInset={insets.bottom}
+        />
       </View>
     </>
   );
@@ -321,23 +303,6 @@ const styles = StyleSheet.create({
   },
   markdownContent: {
     paddingBottom: 24,
-  },
-
-  nextButtonFooter: {
-    backgroundColor: "#2A3F96",
-  },
-  nextButton: {
-    width: width,
-    height: NEXT_BUTTON_HEIGHT,
-    backgroundColor: "#2A3F96",
-    justifyContent: "center",
-    alignItems: "center",
-  },
-  nextButtonText: {
-    color: "white",
-    fontSize: 20,
-    fontFamily: "Inter",
-    fontWeight: "500",
   },
 });
 

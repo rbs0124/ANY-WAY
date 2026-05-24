@@ -31,7 +31,11 @@ from users.models import UserNotificationSettings
 User = get_user_model()
 
 from chatsettlement.models import ChatRoom, ChatParticipant, ChatRoomStatus, ParticipantRole
-from chatsettlement.services import publish_system_message
+from chatsettlement.services import (
+    publish_system_message,
+    broadcast_chat_participants_updated,
+    is_chat_settlement_ready_for_post_delete,
+)
 
 # =========================================================
 # 1. 공고 CRUD (기반: feature/post)
@@ -206,13 +210,9 @@ class PostDetailUpdateDeleteView(generics.RetrieveUpdateDestroyAPIView):
         now = timezone.now()
         settlement_ended = False
         if instance.chatroom_id:
-            settlement_ended = ChatRoom.objects.filter(
-                pk=instance.chatroom_id,
-                room_status__in=[
-                    ChatRoomStatus.SETTLED,
-                    ChatRoomStatus.FORCE_CLOSED,
-                ],
-            ).exists()
+            chat_room = ChatRoom.objects.filter(pk=instance.chatroom_id).first()
+            if chat_room is not None:
+                settlement_ended = is_chat_settlement_ready_for_post_delete(chat_room)
 
         # 탑승 시간이 지난 공고는 기본 삭제 불가. 예외: 채팅 정산이 끝난 상태면 공고·채팅방 정리 허용
         if instance.boarding_time < now and not settlement_ended:
@@ -285,6 +285,7 @@ class PostJoinView(generics.CreateAPIView):
                         post.chatroom,
                         f"{nickname} 님이 채팅방에 입장했습니다.",
                     )
+                    broadcast_chat_participants_updated(post.chatroom)
 
                 print(
                     f"DEBUG: Existing post participant {user.id} synced to chat room {post.chatroom.id}, created={created}"
@@ -331,6 +332,7 @@ class PostJoinView(generics.CreateAPIView):
                     post.chatroom,
                     f"{nickname} 님이 채팅방에 입장했습니다.",
                 )
+                broadcast_chat_participants_updated(post.chatroom)
             print(f"DEBUG: User {user.id} joined chat room {post.chatroom.id}, created={created}")
         else:
             print(f"DEBUG: Post {post.id} has no chatroom")
@@ -388,6 +390,11 @@ class PostLeaveView(generics.CreateAPIView):
                 # 정산 중 나갈 수 없는 로직은 프론트엔드에서 1차 차단하거나 여기서 예외 처리
                 chat_participant.left_at = timezone.now()
                 chat_participant.save(update_fields=['left_at'])
+                publish_system_message(
+                    post.chatroom,
+                    f"{chat_participant.nickname} 님이 채팅방을 나갔습니다.",
+                )
+                broadcast_chat_participants_updated(post.chatroom)
             except ChatParticipant.DoesNotExist:
                 pass
 

@@ -9,7 +9,6 @@ import {
   Dimensions,
   KeyboardAvoidingView,
   Keyboard,
-  ActivityIndicator,
   Modal,
   Pressable,
   ScrollView,
@@ -17,12 +16,15 @@ import {
 } from "react-native";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { DismissKeyboard, ModalShield } from "@/components/DismissKeyboard";
+import { BottomNextButton } from "@/components/BottomNextButton";
 import { useKeyboardFooterOffset } from "@/hooks/useKeyboardFooterOffset";
-import { router, Stack } from "expo-router";
+import { router, Stack, useLocalSearchParams } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
+import { useAuth } from "../context/AuthContext";
+import { apiClient } from "@/lib/api";
+import { matchBankId, parseBankAccount } from "@/lib/bank-account";
 
-const { width, height } = Dimensions.get("window");
-const NEXT_BUTTON_HEIGHT = 86;
+const { height } = Dimensions.get("window");
 
 // --- 데이터: 은행 목록 ---
 // 실제 로고 이미지가 없으므로 브랜드 컬러와 텍스트로 대체합니다.
@@ -68,6 +70,9 @@ const InfoText: React.FC<{
 
 export default function AccountScreen() {
   const insets = useSafeAreaInsets();
+  const { token } = useAuth();
+  const params = useLocalSearchParams();
+  const fromSignup = String(params.fromSignup ?? "") === "1";
   const keyboardFooterOffset = useKeyboardFooterOffset(insets.bottom);
   // Refs
   const accountNumberRef = useRef<RNTextInput>(null);
@@ -82,9 +87,46 @@ export default function AccountScreen() {
   // UI States
   const [isBankModalVisible, setBankModalVisible] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
+  const [isLoadingProfile, setIsLoadingProfile] = useState(!fromSignup);
 
   // Errors
   const [accountError, setAccountError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!token || fromSignup) return;
+
+    let cancelled = false;
+    (async () => {
+      try {
+        const res = await apiClient.get("users/profile/", {
+          headers: { Authorization: `Bearer ${token}` },
+        });
+        if (cancelled) return;
+
+        const { bank, accountNumber: savedAccount } = parseBankAccount(
+          res.data.bank_account,
+        );
+        if (savedAccount) setAccountNumber(savedAccount);
+        if (bank) {
+          const bankId = matchBankId(bank, BANK_LIST);
+          if (bankId) {
+            const matched = BANK_LIST.find((b) => b.id === bankId);
+            if (matched) setSelectedBank(matched);
+          } else {
+            setSelectedBank({ id: "custom", name: bank });
+          }
+        }
+      } catch (error) {
+        console.warn("[account] 기존 계좌 정보 로드 실패:", error);
+      } finally {
+        if (!cancelled) setIsLoadingProfile(false);
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [token, fromSignup]);
 
   // Focus Effect
   useEffect(() => {
@@ -146,32 +188,44 @@ export default function AccountScreen() {
 
     if (hasError) return;
 
-    // [API Simulation] 계좌 실명 조회 테스트
-    setIsLoading(true);
-    console.log(`[TEST] 계좌조회 요청: ${selectedBank?.name} ${accountNumber}`);
-
-    // 가짜 지연 시간 (1초)
-    setTimeout(() => {
-      setIsLoading(false);
-
-      // 성공 시나리오
+    if (!token) {
       Alert.alert(
-        "계좌 확인 완료",
-        `${selectedBank?.name} ${accountNumber}\n\n홍길동님의 계좌가 맞습니까?`,
-        [
-          { text: "취소", style: "cancel" },
-          {
-            text: "확인",
-            onPress: () => {
-              // 다음 단계로 이동 (예: 정산 내역 화면 등)
-              // router.push("/settlement_details");
-              // 여기서는 뒤로가기로 시뮬레이션
-              if (router.canGoBack()) router.back();
-            },
-          },
-        ]
+        "알림",
+        fromSignup
+          ? "로그인 정보가 없습니다. 다시 로그인해주세요."
+          : "로그인이 필요합니다.",
+        [{ text: "확인", onPress: () => router.replace("/login") }],
       );
-    }, 1000);
+      return;
+    }
+
+    setIsLoading(true);
+    try {
+      await apiClient.patch(
+        "users/settings/account/",
+        {
+          bank_name: selectedBank!.name,
+          account_number: accountNumber,
+        },
+        { headers: { Authorization: `Bearer ${token}` } },
+      );
+
+      if (fromSignup) {
+        router.replace("/registerSuccess");
+      } else if (router.canGoBack()) {
+        router.back();
+      } else {
+        router.replace("/(tabs)/settings");
+      }
+    } catch (error: any) {
+      const errMsg =
+        error.response?.data?.error ||
+        error.response?.data?.detail ||
+        "계좌 정보 저장에 실패했습니다.";
+      setAccountError(`※ ${errMsg}`);
+    } finally {
+      setIsLoading(false);
+    }
   };
 
   // --- Render Helpers ---
@@ -228,7 +282,14 @@ export default function AccountScreen() {
                   showsVerticalScrollIndicator={false}
                   keyboardShouldPersistTaps="handled"
                 >
-                <Text style={styles.title}>계좌 정보 입력</Text>
+                <Text style={styles.title}>
+                  {fromSignup ? "계좌 정보 등록" : "계좌 정보 입력"}
+                </Text>
+                {fromSignup ? (
+                  <Text style={styles.subtitle}>
+                    정산을 위해 계좌 정보를 등록해주세요.
+                  </Text>
+                ) : null}
 
                 <View style={styles.formContainer}>
                   {/* 1. 계좌번호 입력 */}
@@ -269,34 +330,13 @@ export default function AccountScreen() {
                 </View>
                 </ScrollView>
 
-                <View
-                  style={[
-                    styles.nextButtonFooter,
-                    {
-                      paddingBottom:
-                        keyboardFooterOffset > 0
-                          ? 0
-                          : Math.max(insets.bottom, 0),
-                      marginBottom: keyboardFooterOffset,
-                    },
-                  ]}
-                >
-                  <TouchableOpacity
-                    style={[
-                      styles.nextButton,
-                      isLoading && styles.disabledButton,
-                    ]}
-                    onPress={handleNextPress}
-                    activeOpacity={0.8}
-                    disabled={isLoading}
-                  >
-                    {isLoading ? (
-                      <ActivityIndicator color="#FFFFFF" />
-                    ) : (
-                      <Text style={styles.nextButtonText}>다음</Text>
-                    )}
-                  </TouchableOpacity>
-                </View>
+                <BottomNextButton
+                  label={fromSignup ? "등록 완료" : "다음"}
+                  onPress={handleNextPress}
+                  bottomInset={insets.bottom}
+                  keyboardOffset={keyboardFooterOffset}
+                  loading={isLoading}
+                />
               </View>
             </ModalShield>
           </KeyboardAvoidingView>
@@ -388,6 +428,13 @@ const styles = StyleSheet.create({
     marginTop: 30,
     marginBottom: 40,
   },
+  subtitle: {
+    fontSize: 14,
+    color: "#969696",
+    marginLeft: 30,
+    marginTop: -28,
+    marginBottom: 28,
+  },
   formContainer: {
     alignItems: "center",
   },
@@ -447,26 +494,6 @@ const styles = StyleSheet.create({
     color: "black",
     fontSize: 9,
     fontFamily: "Inter",
-  },
-  // 하단 버튼
-  nextButtonFooter: {
-    backgroundColor: "#2A3F96",
-  },
-  nextButton: {
-    width: width,
-    height: NEXT_BUTTON_HEIGHT,
-    backgroundColor: "#2A3F96",
-    justifyContent: "center",
-    alignItems: "center",
-  },
-  disabledButton: {
-    backgroundColor: "#A9A9A9",
-  },
-  nextButtonText: {
-    color: "white",
-    fontSize: 20,
-    fontFamily: "Inter",
-    fontWeight: "500",
   },
 
   // --- Modal Styles (Bottom Sheet) ---

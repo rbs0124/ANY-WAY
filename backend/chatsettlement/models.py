@@ -85,6 +85,8 @@ class ChatRoom(models.Model):
     )
     # departure_time은 택시 출발 시간을 나타내는 날짜/시간 필드입니다.
     departure_time = models.DateTimeField()
+    # departed_at은 방장이 출발 버튼을 눌러 실제 출발 처리한 시각입니다.
+    departed_at = models.DateTimeField(null=True, blank=True)
     # created_at은 채팅방이 생성된 시각을 나타내는 날짜/시간 필드입니다.
     created_at = models.DateTimeField(auto_now_add=True)
     # updated_at은 채팅방 정보가 마지막으로 수정된 시각을 나타내는 날짜/시간 필드입니다.

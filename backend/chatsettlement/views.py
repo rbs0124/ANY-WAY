@@ -5,6 +5,7 @@ chatsettlement/views.py
 """
 
 from django.shortcuts import get_object_or_404
+from django.core.exceptions import ValidationError
 from django.utils import timezone
 from rest_framework import status, viewsets
 from rest_framework.decorators import action
@@ -38,6 +39,8 @@ from .services import (
     auto_close_settlement_service,
     confirm_share_service,
     broadcast_chat_message_payload,
+    broadcast_chat_participants_updated,
+    depart_chat_room_service,
     publish_system_message,
     start_settlement_service,
     upload_transfer_proof_service,
@@ -79,6 +82,7 @@ class ChatRoomViewSet(viewsets.ModelViewSet):
             "retrieve",
             "messages",
             "leave",
+            "depart",
             "start_settlement",
             "upload_proof",
             "confirm_share",
@@ -121,6 +125,11 @@ class ChatRoomViewSet(viewsets.ModelViewSet):
                 {"detail": "출발 시간이 지난 후에는 새로 입장할 수 없습니다."},
                 status=status.HTTP_400_BAD_REQUEST,
             )
+        if chat_room.departed_at is not None:
+            return Response(
+                {"detail": "이미 출발한 채팅방에는 입장할 수 없습니다."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
         if chat_room.participants.filter(user=request.user, left_at__isnull=True).exists():
             return Response({"detail": "이미 채팅방에 참여 중입니다."}, status=status.HTTP_200_OK)
 
@@ -138,6 +147,7 @@ class ChatRoomViewSet(viewsets.ModelViewSet):
             chat_room,
             f"{participant.nickname} 님이 채팅방에 입장했습니다.",
         )
+        broadcast_chat_participants_updated(chat_room)
         return Response(ChatRoomSerializer(chat_room, context={"request": request}).data, status=status.HTTP_201_CREATED)
 
     @action(detail=True, methods=["post"], url_path="leave")
@@ -164,7 +174,40 @@ class ChatRoomViewSet(viewsets.ModelViewSet):
             chat_room,
             f"{participant.nickname} 님이 채팅방을 나갔습니다.",
         )
+        broadcast_chat_participants_updated(chat_room)
         return Response(status=status.HTTP_204_NO_CONTENT)
+
+    @action(detail=True, methods=["post"], url_path="depart")
+    def depart(self, request, pk=None):
+        """
+        방장이 출발 버튼을 눌러 택시 출발을 확정합니다.
+        """
+        chat_room = self.get_object()
+        owner_participant = get_object_or_404(
+            ChatParticipant,
+            chat_room=chat_room,
+            user=request.user,
+            left_at__isnull=True,
+            role=ParticipantRole.OWNER,
+        )
+
+        try:
+            depart_chat_room_service(chat_room, owner_participant)
+        except ValidationError as exc:
+            return Response({"detail": str(exc)}, status=status.HTTP_400_BAD_REQUEST)
+
+        owner_name = owner_participant.nickname
+        publish_system_message(
+            chat_room,
+            f"택시가 출발했습니다. ({owner_name})\n"
+            "출발 이후에는 결제 확인까지 채팅방에서 퇴장할 수 없습니다.",
+        )
+        broadcast_chat_participants_updated(chat_room)
+        chat_room.refresh_from_db()
+        return Response(
+            ChatRoomSerializer(chat_room, context={"request": request}).data,
+            status=status.HTTP_200_OK,
+        )
 
     @action(detail=True, methods=["get", "post"], url_path="messages")
     def messages(self, request, pk=None):
@@ -248,6 +291,13 @@ class ChatRoomViewSet(viewsets.ModelViewSet):
             f"정산이 시작되었습니다. 총 {total}원(1인당 {per_user}원). "
             f"{payer_name}님께 입금 후 채팅에서 입금 캡처를 업로드해주세요.",
         )
+
+        payer_account = (request.user.bank_account or "").strip()
+        if payer_account:
+            publish_system_message(
+                chat_room,
+                f"[입금 계좌 안내] {payer_account}",
+            )
 
         for cp in chat_room.participants.filter(left_at__isnull=True).exclude(
             user=request.user

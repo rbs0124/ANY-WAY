@@ -6,24 +6,20 @@ import {
   TextInput as RNTextInput,
   TouchableOpacity,
   Alert,
-  Dimensions,
   KeyboardAvoidingView,
   Keyboard,
-  ActivityIndicator,
   Pressable,
   ScrollView,
   BackHandler,
+  Platform,
 } from "react-native";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { DismissKeyboard, ModalShield } from "@/components/DismissKeyboard";
+import { BottomNextButton } from "@/components/BottomNextButton";
 import { useKeyboardFooterOffset } from "@/hooks/useKeyboardFooterOffset";
 import { router, Stack, useLocalSearchParams } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import { API_BASE_URL } from "@/constants/api";
-
-const { width } = Dimensions.get("window");
-/** 하단 고정 푸터(탭 영역) — 스크롤 `paddingBottom`과 동기화 */
-const NEXT_BUTTON_HEIGHT = 86;
 
 /** DRF 등 API JSON의 `detail` / `error` / 필드 오류에서 메시지 추출 */
 function extractApiErrorMessage(data: unknown): string | null {
@@ -440,7 +436,11 @@ export default function PasswordScreen() {
       <Stack.Screen options={{ headerShown: false }} />
       <SafeAreaView style={styles.safeArea} edges={["top", "left", "right"]}>
         <DismissKeyboard>
-          <KeyboardAvoidingView style={styles.contentContainer}>
+          <KeyboardAvoidingView
+            style={styles.contentContainer}
+            behavior={Platform.OS === "ios" ? "padding" : undefined}
+            enabled={Platform.OS !== "web"}
+          >
             <ModalShield dismissKeyboard>
               <View style={styles.innerContainer}>
                 <ScrollView
@@ -650,36 +650,13 @@ export default function PasswordScreen() {
                   </View>
                 </ScrollView>
 
-                <View
-                  style={[
-                    styles.nextButtonFooter,
-                    {
-                      paddingBottom:
-                        keyboardFooterOffset > 0
-                          ? 0
-                          : Math.max(insets.bottom, 0),
-                      marginBottom: keyboardFooterOffset,
-                    },
-                  ]}
-                >
-                  <TouchableOpacity
-                    style={[
-                      styles.nextButton,
-                      isLoading && styles.disabledButton,
-                    ]}
-                    onPress={step === 1 ? handleSendAuthCode : handleNextPress}
-                    activeOpacity={0.8}
-                    disabled={isLoading}
-                  >
-                    {isLoading ? (
-                      <ActivityIndicator color="#FFFFFF" />
-                    ) : (
-                      <Text style={styles.nextButtonText}>
-                        {step === 3 ? "완료" : "다음"}
-                      </Text>
-                    )}
-                  </TouchableOpacity>
-                </View>
+                <BottomNextButton
+                  label={step === 3 ? "완료" : "다음"}
+                  onPress={step === 1 ? handleSendAuthCode : handleNextPress}
+                  bottomInset={insets.bottom}
+                  keyboardOffset={keyboardFooterOffset}
+                  loading={isLoading}
+                />
               </View>
             </ModalShield>
           </KeyboardAvoidingView>
@@ -708,9 +685,6 @@ const styles = StyleSheet.create({
   scrollContent: {
     flexGrow: 1,
     paddingBottom: 24,
-  },
-  disabledButton: {
-    backgroundColor: "#A9A9A9",
   },
   title: {
     fontSize: 24,
@@ -803,22 +777,6 @@ const styles = StyleSheet.create({
   },
   linkTextDisabled: {
     color: "#A9A9A9",
-  },
-  nextButtonFooter: {
-    backgroundColor: "#2A3F96",
-  },
-  nextButton: {
-    width: width,
-    height: NEXT_BUTTON_HEIGHT,
-    backgroundColor: "#2A3F96",
-    justifyContent: "center",
-    alignItems: "center",
-  },
-  nextButtonText: {
-    color: "white",
-    fontSize: 20,
-    fontFamily: "Inter",
-    fontWeight: "500",
   },
   errorText: {
     width: "85%",

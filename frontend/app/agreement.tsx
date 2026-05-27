@@ -7,6 +7,7 @@ import {
   ScrollView,
   Dimensions,
   BackHandler,
+  Platform,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { router, Stack } from "expo-router";
@@ -18,6 +19,7 @@ import { BottomNextButton } from "@/components/BottomNextButton";
 import { TERMS_DATA, TermsType } from "@/constants/TermsData";
 
 const { width } = Dimensions.get("window");
+const labelFont = Platform.OS === "ios" ? "Inter" : undefined;
 
 const TERMS_LIST: { key: TermsType; title: string; required: boolean }[] = [
   { key: "service", title: "서비스 이용 약관", required: true },
@@ -228,8 +230,8 @@ const styles = StyleSheet.create({
     marginRight: 10, // 아이콘과 텍스트 사이 간격
   },
   headerTitle: {
-    fontSize: 24, // 타이틀 크기
-    fontFamily: "Inter",
+    fontSize: 24,
+    fontFamily: labelFont,
     fontWeight: "bold",
     color: "black",
   },
@@ -257,7 +259,7 @@ const styles = StyleSheet.create({
   },
   allAgreeText: {
     fontSize: 16,
-    fontFamily: "Inter",
+    fontFamily: labelFont,
     fontWeight: "500",
     color: "black",
     marginLeft: 8,
@@ -285,7 +287,7 @@ const styles = StyleSheet.create({
   },
   termText: {
     fontSize: 15,
-    fontFamily: "Inter",
+    fontFamily: labelFont,
     fontWeight: "400",
     color: "black",
     marginLeft: 8,
@@ -294,7 +296,7 @@ const styles = StyleSheet.create({
     marginTop: 10,
     color: "#FF1919",
     fontSize: 9,
-    fontFamily: "Inter",
+    fontFamily: labelFont,
     fontWeight: "400",
   },
   markdownScroll: {

@@ -38,7 +38,7 @@ import CardIcon from "@/components/Credit_card";
 
 import io from "socket.io-client";
 import { API_BASE_URL, SOCKET_URL } from "@/constants/api";
-import { apiClient } from "@/lib/api";
+import { apiClient, getApiAccessToken } from "@/lib/api";
 import { parseBankAccount } from "@/lib/bank-account";
 import { parseAccountNoticeContent } from "@/lib/account-notice";
 import { copyToClipboard } from "@/lib/copy-to-clipboard";
@@ -495,7 +495,7 @@ export default function ChatScreen() {
     if (!roomId || roomId === "undefined") {
       setIsLoading(false);
       showCustomAlert("오류", "방 정보를 불러올 수 없습니다.", () => {
-        router.back();
+        router.replace("/(tabs)");
       });
       return;
     }
@@ -530,9 +530,7 @@ export default function ChatScreen() {
     const refreshRoomUsers = async () => {
       if (!roomId || cancelled) return;
       try {
-        const roomRes = await apiClient.get(`chat/rooms/${roomId}/`, {
-          headers: { Authorization: `Bearer ${token}` },
-        });
+        const roomRes = await apiClient.get(`chat/rooms/${roomId}/`);
         if (!cancelled) {
           syncRoomPayload(roomRes.data);
         }
@@ -614,7 +612,7 @@ export default function ChatScreen() {
         "방장이 공고를 종료했습니다.\n홈으로 이동합니다.",
         () => {
           DeviceEventEmitter.emit("event.refreshPosts");
-          router.replace("/");
+          router.replace("/(tabs)");
         },
       );
     };
@@ -660,18 +658,14 @@ export default function ChatScreen() {
     const fetchDataAndConnect = async () => {
       setIsLoading(true);
       try {
-        const roomRes = await apiClient.get(`chat/rooms/${roomId}/`, {
-          headers: { Authorization: `Bearer ${token}` },
-        });
+        const roomRes = await apiClient.get(`chat/rooms/${roomId}/`);
         if (cancelled) return;
 
         const roomData = roomRes.data;
         if (roomData?.ride_post_id != null) {
           ridePostIdRef.current = roomData.ride_post_id;
         }
-        const msgRes = await apiClient.get(`chat/rooms/${roomId}/messages/`, {
-          headers: { Authorization: `Bearer ${token}` },
-        });
+        const msgRes = await apiClient.get(`chat/rooms/${roomId}/messages/`);
         if (cancelled) return;
 
         const msgData = Array.isArray(msgRes.data)
@@ -703,7 +697,7 @@ export default function ChatScreen() {
           showCustomAlert(
             "연결 오류",
             "채팅방 정보를 불러오지 못했습니다.\n백엔드 서버와 네트워크 연결을 확인해주세요.",
-            () => router.back(),
+            () => router.replace("/(tabs)"),
           );
         }
       } finally {
@@ -724,19 +718,17 @@ export default function ChatScreen() {
         chatSocketRef.current = null;
       }
     };
-  }, [roomId, token, myUserId]);
+  }, [roomId, myUserId]);
 
   useEffect(() => {
-    if (!roomId || !token) return;
+    if (!roomId) return;
 
     const subscription = AppState.addEventListener("change", (nextState) => {
       if (nextState !== "active") return;
 
       void (async () => {
         try {
-          const roomRes = await apiClient.get(`chat/rooms/${roomId}/`, {
-            headers: { Authorization: `Bearer ${token}` },
-          });
+          const roomRes = await apiClient.get(`chat/rooms/${roomId}/`);
           const mappedUsers = mapRoomDataToUsers(roomRes.data);
           setUsers(mappedUsers);
           const me = mappedUsers.find((u) => u.userId === myUserId);
@@ -756,7 +748,7 @@ export default function ChatScreen() {
     });
 
     return () => subscription.remove();
-  }, [roomId, token, myUserId]);
+  }, [roomId, myUserId]);
 
   // 초기 안내 팝업 (입장 1회)
   useEffect(() => {
@@ -927,7 +919,7 @@ export default function ChatScreen() {
       handleSoloDepartedEscape();
       return;
     }
-    router.back();
+    router.replace("/(tabs)");
   };
 
   /** 1인만 남은 채팅방에서 잘못 출발 처리된 경우 탈출 */
@@ -959,14 +951,13 @@ export default function ChatScreen() {
         await apiClient.post(
           `posts/${effectivePostId}/leave/`,
           {},
-          { headers: { Authorization: `Bearer ${token}` } },
         );
       } catch (e) {
         console.error("[chat] 공고 이탈 실패:", e);
       }
     }
     DeviceEventEmitter.emit("event.refreshPosts");
-    router.replace("/");
+    router.replace("/(tabs)");
   };
 
   /** 방장용: 공고 DELETE (탑승 시간 경과 + 정산 종료 시 백엔드에서 허용) */
@@ -977,11 +968,9 @@ export default function ChatScreen() {
       String(effectivePostId) === "" ||
       String(effectivePostId) === "undefined"
     ) {
-      return;
+      throw new Error("POST_ID_MISSING");
     }
-    await apiClient.delete(`posts/${effectivePostId}/`, {
-      headers: { Authorization: `Bearer ${token}` },
-    });
+    await apiClient.delete(`posts/${effectivePostId}/`);
   };
 
   const deletePostAndGoHome = async () => {
@@ -992,7 +981,7 @@ export default function ChatScreen() {
       throw e;
     }
     DeviceEventEmitter.emit("event.refreshPosts");
-    router.replace("/");
+    router.replace("/(tabs)");
   };
 
   /** 방장은 공고·채팅방 삭제, 참가자는 이탈 */
@@ -1021,7 +1010,6 @@ export default function ChatScreen() {
         await apiClient.post(
           `chat/rooms/${roomId}/settlement/force-close/`,
           {},
-          { headers: { Authorization: `Bearer ${token}` } },
         );
       } catch (e) {
         console.error("[chat] 정산 강제 종료 API 실패:", e);
@@ -1040,7 +1028,6 @@ export default function ChatScreen() {
       const res = await apiClient.post(
         `chat/rooms/${roomId}/messages/`,
         { content: text },
-        { headers: { Authorization: `Bearer ${token}` } },
       );
       const data = res.data;
       const us = usersRef.current;
@@ -1077,7 +1064,6 @@ export default function ChatScreen() {
       const res = await apiClient.post(
         `chat/rooms/${roomId}/depart/`,
         {},
-        { headers: { Authorization: `Bearer ${token}` } },
       );
       applyRoomMetaFromPayload(res.data ?? {}, {
         setDepartedAt,
@@ -1089,9 +1075,7 @@ export default function ChatScreen() {
       });
       setShowDepartReminder(false);
 
-      const roomRes = await apiClient.get(`chat/rooms/${roomId}/`, {
-        headers: { Authorization: `Bearer ${token}` },
-      });
+      const roomRes = await apiClient.get(`chat/rooms/${roomId}/`);
       const mappedUsers = mapRoomDataToUsers(roomRes.data);
       setUsers(mappedUsers);
     } catch (error) {
@@ -1143,7 +1127,6 @@ export default function ChatScreen() {
           total_amount: Number(price),
           participant_ids: users.map((u) => u.id),
         },
-        { headers: { Authorization: `Bearer ${token}` } },
       );
 
       setPaymentInputVisible(false);
@@ -1184,11 +1167,15 @@ export default function ChatScreen() {
 
       const rid = Array.isArray(roomId) ? roomId[0] : roomId;
       const uploadUrl = `${API_BASE_URL}/chat/rooms/${rid}/settlement/upload-proof/`;
+      const access = await getApiAccessToken();
+      if (!access) {
+        throw new Error("로그인이 만료되었습니다. 다시 로그인해주세요.");
+      }
 
       const response = await fetch(uploadUrl, {
         method: "POST",
         headers: {
-          Authorization: `Bearer ${token}`,
+          Authorization: `Bearer ${access}`,
           Accept: "application/json",
         },
         body: formData,
@@ -1284,7 +1271,6 @@ export default function ChatScreen() {
           {
             share_id: participant.settlementShareId,
           },
-          { headers: { Authorization: `Bearer ${token}` } },
         );
 
         setUsers((prev) =>
@@ -1301,7 +1287,7 @@ export default function ChatScreen() {
       showCustomAlert(
         "정산 완료",
         "정산이 완료되어 공고와 채팅방이 삭제되었습니다.",
-        () => router.replace("/"),
+        () => router.replace("/(tabs)"),
       );
     } catch (error: any) {
       console.error("[chat] 정산 후 공고 삭제 실패:", error);
@@ -1347,10 +1333,17 @@ export default function ChatScreen() {
         "공고 및 채팅방이 성공적으로 삭제되었습니다.",
         () => {
           DeviceEventEmitter.emit("event.refreshPosts");
-          router.replace("/"); // 삭제 후 홈으로 이동
+          router.replace("/(tabs)");
         },
       );
     } catch (error: any) {
+      if (error instanceof Error && error.message === "POST_ID_MISSING") {
+        showCustomAlert(
+          "삭제 불가",
+          "공고 정보를 찾을 수 없습니다. 잠시 후 다시 시도해주세요.",
+        );
+        return;
+      }
       console.error("[chat] 공고 삭제 실패:", error);
       const errMsg =
         error.response?.data?.message || "마감되었거나 이미 삭제된 공고입니다.";
@@ -1503,22 +1496,6 @@ export default function ChatScreen() {
   // ====================================================
   // 5. Return JSX (UI Structure)
   // ====================================================
-  // JSX 리턴 직전에 로딩 화면 처리
-  if (isLoading) {
-    return (
-      <View
-        style={[
-          styles.container,
-          { justifyContent: "center", alignItems: "center" },
-        ]}
-      >
-        <ActivityIndicator size="large" color="#2A3F96" />
-        <Text style={{ marginTop: 10, color: "#888" }}>
-          채팅방 정보를 불러오는 중...
-        </Text>
-      </View>
-    );
-  }
 
   // [반응형 스타일 계산]
   const commonHorizontalPadding = width * 0.04;
@@ -1915,7 +1892,7 @@ export default function ChatScreen() {
               )}
             </View>
             <Text style={styles.drawerSubtitle}>
-              현재 {users.length}명이 참여 중입니다
+              현재 {Math.max(users.length, 1)}명이 참여 중입니다
             </Text>
           </View>
 
@@ -2595,6 +2572,8 @@ const styles = StyleSheet.create({
     paddingVertical: 9,
     paddingHorizontal: 14,
     marginRight: 3,
+    maxWidth: "75%",
+    alignSelf: "flex-start",
   },
   leftMessageText: { fontSize: 14, color: "rgba(0,0,0,0.9)", lineHeight: 20 },
 
@@ -2617,8 +2596,15 @@ const styles = StyleSheet.create({
     paddingVertical: 9,
     paddingHorizontal: 14,
     marginLeft: 3,
+    maxWidth: "75%",
+    alignSelf: "flex-end",
   },
-  messageText: { fontSize: 14, color: "#1E2941", lineHeight: 20 },
+  messageText: {
+    fontSize: 14,
+    color: "#1E2941",
+    lineHeight: 20,
+    flexShrink: 1,
+  },
   rightMessageText: { color: "rgba(0,0,0,0.9)", fontSize: 14, lineHeight: 20 },
   timeText: { color: "#828282", marginBottom: 0, fontSize: 11 },
 

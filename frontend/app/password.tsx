@@ -20,6 +20,7 @@ import { useKeyboardFooterOffset } from "@/hooks/useKeyboardFooterOffset";
 import { router, Stack, useLocalSearchParams } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import { API_BASE_URL } from "@/constants/api";
+import { useAuth } from "@/context/AuthContext";
 
 /** DRF 등 API JSON의 `detail` / `error` / 필드 오류에서 메시지 추출 */
 function extractApiErrorMessage(data: unknown): string | null {
@@ -81,6 +82,7 @@ const InfoText: React.FC<{
 export default function PasswordScreen() {
   const params = useLocalSearchParams();
   const mode = (params.mode as string) || "find"; // 'find' | 'change'
+  const { ensureAccessToken } = useAuth();
   const insets = useSafeAreaInsets();
   const keyboardFooterOffset = useKeyboardFooterOffset(insets.bottom);
 
@@ -183,6 +185,11 @@ export default function PasswordScreen() {
       setCurrentPasswordError("※ 비밀번호를 입력해주세요.");
       return;
     }
+    setCurrentPasswordError(null);
+    if (mode === "change") {
+      setStep(3);
+      return;
+    }
     setIsLoading(true);
 
     try {
@@ -263,7 +270,9 @@ export default function PasswordScreen() {
 
     // [Step 0]
     if (step === 0) {
+      setIsLoading(true);
       await verifyCurrentPasswordApi();
+      setIsLoading(false);
       return;
     }
 
@@ -333,46 +342,69 @@ export default function PasswordScreen() {
           mode === "change"
             ? `${API_BASE_URL}/users/password/change/`
             : `${API_BASE_URL}/users/password/confirm/`;
-        const payload = {
-          email: email.trim(),
-          code: authCode.trim(),
-          new_password: newPassword,
-          new_password_confirm: newPasswordConfirm,
-        };
+        const payload =
+          mode === "change"
+            ? {
+                current_password: currentPassword,
+                new_password: newPassword,
+                new_password_confirm: newPasswordConfirm,
+              }
+            : {
+                email: email.trim(),
+                new_password: newPassword,
+              };
 
         setIsLoading(true);
 
         try {
+          const access =
+            mode === "change" ? await ensureAccessToken() : null;
+          const headers: Record<string, string> = {
+            "Content-Type": "application/json",
+          };
+          if (access) {
+            headers.Authorization = `Bearer ${access}`;
+          }
+
           const response = await fetch(endpoint, {
             method: "POST",
-            headers: { "Content-Type": "application/json" },
+            headers,
             body: JSON.stringify(payload),
           });
 
-          const data = await response.json().catch(() => ({}));
+          const data = await parseResponseJson(response);
 
           if (response.ok) {
-            // 2. 성공 처리
-            Alert.alert("성공", "비밀번호가 안전하게 변경되었습니다.", [
+            const successMessage = "비밀번호가 성공적으로 변경되었습니다.";
+            const afterSuccess =
+              mode === "change"
+                ? () => router.replace("/(tabs)/settings")
+                : () => router.replace("/login");
+            Alert.alert("성공", successMessage, [
               {
                 text: "확인",
-                onPress: () => router.replace("/login"), // 로그인 화면으로 리다이렉트
+                onPress: afterSuccess,
               },
             ]);
           } else {
-            // 3. 서버 에러 메시지 처리
             const errorMsg =
-              data.detail || data.error || "비밀번호 변경에 실패했습니다.";
-            Alert.alert("오류", errorMsg);
+              extractApiErrorMessage(data) ||
+              "비밀번호 조건을 확인해주세요.";
+            if (mode === "change" && response.status === 400) {
+              setCurrentPasswordError(withFieldErrorPrefix(errorMsg));
+              setStep(0);
+            } else {
+              Alert.alert("오류", errorMsg);
+            }
           }
         } catch (error) {
           console.error("Password Reset Confirm Error:", error);
-          Alert.alert("오류", "서버와 통신 중 문제가 발생했습니다.");
+          Alert.alert("오류", "잠시 후 다시 시도해주세요.");
         } finally {
           setIsLoading(false);
         }
       } catch (error) {
-        Alert.alert("오류", "서버와 통신할 수 없습니다.");
+        Alert.alert("오류", "잠시 후 다시 시도해주세요.");
       } finally {
         setIsLoading(false);
       }

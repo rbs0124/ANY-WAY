@@ -20,6 +20,7 @@ import {
   disconnectHomeSocket,
   scheduleHomeSocketConnect,
 } from "@/lib/home-socket";
+import { registerApiTokenProvider } from "@/lib/api";
 
 /**
  * 로그인 API 타임아웃(ms). Expo Go·Tailscale 등 느린 경로에서도 무한 대기 방지.
@@ -218,28 +219,30 @@ function extractDetail(data: unknown): string | null {
 }
 
 function parseLoginError(data: unknown, status?: number): string {
-  // JWT/DRF: 잘못된 자격증명은 보통 401 (간헐적으로 400)
   if (status === 401 || status === 403) {
-    return "이메일 또는 비밀번호가 일치하지 않습니다.";
+    return "아이디/비밀번호가 올바르지 않습니다.";
   }
 
   if (status === 400) {
     const detail = extractDetail(data);
-    return (
-      detail ??
-      "요청을 처리할 수 없습니다. 이메일·비밀번호 형식을 확인해주세요."
-    );
+    if (
+      detail &&
+      (detail.includes("@gs.anyang.ac.kr") || detail.includes("학교 이메일"))
+    ) {
+      return "학교 이메일(@gs.anyang.ac.kr)을 입력해주세요.";
+    }
+    return detail ?? "학교 이메일(@gs.anyang.ac.kr)을 입력해주세요.";
   }
 
   if (status && status >= 500) {
-    return "서버 오류가 발생했습니다. 잠시 후 다시 시도해주세요.";
+    return "잠시 후 다시 시도해주세요.";
   }
 
   const detail = extractDetail(data);
   if (detail) return detail;
 
   if (!data || typeof data !== "object") {
-    return "로그인 정보를 확인해주세요.";
+    return "아이디/비밀번호가 올바르지 않습니다.";
   }
 
   const d = data as Record<string, unknown>;
@@ -255,20 +258,20 @@ function parseLoginError(data: unknown, status?: number): string {
     return String(fieldErrors[0][0]);
   }
 
-  return "로그인 중 알 수 없는 오류가 발생했습니다.";
+  return "아이디/비밀번호가 올바르지 않습니다.";
 }
 
 function formatLoginCatchError(error: unknown): string {
   if (isAbortError(error)) {
-    return `요청 시간이 초과되었거나 서버에 연결할 수 없습니다. 백엔드가 ${API_ORIGIN} 에서 실행 중인지 확인해주세요.`;
+    return "잠시 후 다시 시도해주세요.";
   }
   if (error instanceof TypeError) {
-    return `네트워크 오류입니다. 서버 주소(${API_ORIGIN})와 방화벽·CORS 설정을 확인해주세요.`;
+    return "잠시 후 다시 시도해주세요.";
   }
   if (error instanceof Error && error.message) {
     return error.message;
   }
-  return "로그인 중 오류가 발생했습니다.";
+  return "잠시 후 다시 시도해주세요.";
 }
 
 export interface LoginResult {
@@ -596,6 +599,10 @@ export function AuthProvider({ children }: PropsWithChildren) {
     await secureStoreJwt(newAccess);
     return newAccess;
   }, [token]);
+
+  useEffect(() => {
+    registerApiTokenProvider(ensureAccessToken);
+  }, [ensureAccessToken]);
 
   const value = useMemo(
     () => ({

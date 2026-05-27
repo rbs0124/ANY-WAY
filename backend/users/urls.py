@@ -41,6 +41,11 @@ urlpatterns = [
         views.ConfirmPasswordView.as_view(),
         name="password_confirm",
     ),
+    path(
+        "password/change/",
+        views.ChangePasswordView.as_view(),
+        name="password_change",
+    ),
     path("register/", views.RegisterView.as_view(), name="user_register"),
     path("account/delete/", views.AccountDeleteView.as_view(), name="account_delete"),
     path("withdraw/", views.WithdrawView.as_view(), name="withdraw"),

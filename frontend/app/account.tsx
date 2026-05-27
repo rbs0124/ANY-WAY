@@ -227,10 +227,10 @@ export default function AccountScreen() {
     }
 
     if (!accountNumber) {
-      setAccountError("※ 계좌번호를 입력해주세요.");
+      setAccountError("계좌번호를 입력해주세요.");
       hasError = true;
     } else if (accountNumber.length < 10) {
-      setAccountError("※ 계좌번호를 다시 확인해주세요.");
+      setAccountError("계좌번호를 다시 확인해주세요.");
       hasError = true;
     }
 
@@ -289,14 +289,10 @@ export default function AccountScreen() {
         return;
       }
 
-      await apiClient.patch(
-        "users/settings/account/",
-        {
-          bank_name: selectedBank!.name,
-          account_number: accountNumber,
-        },
-        { headers: { Authorization: `Bearer ${token}` } },
-      );
+      await apiClient.patch("users/settings/account/", {
+        bank_name: selectedBank!.name,
+        account_number: accountNumber,
+      });
 
       if (router.canGoBack()) {
         router.back();
@@ -308,7 +304,13 @@ export default function AccountScreen() {
         error.response?.data?.error ||
         error.response?.data?.detail ||
         "계좌 정보 저장에 실패했습니다.";
-      setAccountError(`※ ${errMsg}`);
+      if (String(errMsg).includes("계좌번호를 입력")) {
+        setAccountError("계좌번호를 입력해주세요.");
+      } else if (String(errMsg).includes("다시 확인")) {
+        setAccountError("계좌번호를 다시 확인해주세요.");
+      } else {
+        setAccountError(String(errMsg));
+      }
     } finally {
       setIsLoading(false);
     }
@@ -382,7 +384,7 @@ export default function AccountScreen() {
                   keyboardShouldPersistTaps="handled"
                 >
                 <Text style={styles.title}>
-                  {isSignupFlow ? "계좌 정보 등록" : "계좌 정보 입력"}
+                  {isSignupFlow ? "계좌 정보 등록" : "계좌 정보 입력 및 변경"}
                 </Text>
                 {isSignupFlow ? (
                   <Text style={styles.subtitle}>

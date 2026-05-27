@@ -109,7 +109,7 @@ export default function RegisterScreen() {
   const sendCodeApi = async () => {
     if (isLoading) return false;
     if (!email || !email.endsWith("@gs.anyang.ac.kr")) {
-      setEmailError("※ 학교 이메일(@gs.anyang.ac.kr)을 입력해주세요.");
+      setEmailError("학교 이메일(@gs.anyang.ac.kr)을 입력해주세요.");
       return false;
     }
     setEmailError(null);
@@ -125,17 +125,29 @@ export default function RegisterScreen() {
 
       if (response.ok) {
         return true;
-      } else {
-        const errorMsg =
-          data.error ||
-          data.detail ||
-          (data.email && data.email[0]) ||
-          "※ 오류가 발생했습니다.";
-        setEmailError(`※ ${errorMsg}`);
+      }
+
+      if (response.status === 429) {
+        setEmailError("잠시 후 다시 시도해주세요.");
         return false;
       }
+
+      const errorMsg = String(
+        data.error || data.detail || (data.email && data.email[0]) || "",
+      );
+      if (errorMsg.includes("이미 가입")) {
+        setEmailError("이미 가입된 이메일입니다.");
+      } else if (
+        errorMsg.includes("@gs.anyang.ac.kr") ||
+        errorMsg.includes("학교 이메일")
+      ) {
+        setEmailError("학교 이메일(@gs.anyang.ac.kr)을 입력해주세요.");
+      } else {
+        setEmailError(errorMsg || "잠시 후 다시 시도해주세요.");
+      }
+      return false;
     } catch (error) {
-      Alert.alert("오류", "서버와 통신할 수 없습니다.");
+      Alert.alert("오류", "잠시 후 다시 시도해주세요.");
       return false;
     } finally {
       setIsLoading(false);
@@ -193,12 +205,10 @@ export default function RegisterScreen() {
           setAuthCode("");
           setStep(3);
         } else {
-          setAuthCodeError(
-            data.error || data.detail || "※ 인증코드가 올바르지 않습니다.",
-          );
+          setAuthCodeError("인증코드가 올바르지 않거나 만료되었습니다.");
         }
       } catch (error) {
-        Alert.alert("오류", "서버 통신 실패");
+        Alert.alert("오류", "잠시 후 다시 시도해주세요.");
       } finally {
         setIsLoading(false);
       }
@@ -212,7 +222,6 @@ export default function RegisterScreen() {
 
       let hasError = false;
 
-      // 정규식 기반 비밀번호 체크
       if (!passwordRegex.test(password)) {
         setPasswordHelperType("error");
         hasError = true;
@@ -273,10 +282,14 @@ export default function RegisterScreen() {
       <View style={styles.inputInnerContainer}>
         <RNTextInput
           ref={ref}
-          style={[styles.textInput, !editable && { color: "#969696" }]}
+          style={[
+            styles.textInput,
+            !editable && styles.textInputReadOnly,
+            Platform.OS === "web" ? ({ outlineStyle: "none" } as object) : null,
+          ]}
           value={value}
           onChangeText={onChangeText}
-          placeholder={editable ? placeholder : ""}
+          placeholder={placeholder}
           placeholderTextColor="#C4C4C4"
           keyboardType={keyboardType}
           editable={editable}
@@ -433,7 +446,11 @@ export default function RegisterScreen() {
                         () => passwordConfirmRef.current?.focus(),
                       )}
                       <InfoText
-                        message="※ 영문, 숫자를 포함한 4~12자로 입력해 주세요"
+                        message={
+                          passwordHelperType === "error"
+                            ? "비밀번호 조건을 확인해주세요."
+                            : "※ 영문, 숫자를 포함한 4~12자로 입력해 주세요"
+                        }
                         type={passwordHelperType}
                       />
 
@@ -509,7 +526,16 @@ const styles = StyleSheet.create({
     color: "#969696",
     fontSize: 12,
   },
-  textInput: { flex: 1, fontSize: 16, color: "#090A0A", height: 55 },
+  textInput: {
+    flex: 1,
+    fontSize: 16,
+    color: "#090A0A",
+    paddingVertical: 0,
+    height: 24,
+  },
+  textInputReadOnly: {
+    color: "#090A0A",
+  },
   inputGap: { height: 12 },
   inlineButton: {
     backgroundColor: "#2A3F96",

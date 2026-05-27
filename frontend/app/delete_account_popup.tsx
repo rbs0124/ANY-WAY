@@ -21,6 +21,7 @@ type DeleteAccountPopupProps = {
   password: string;
   onChangePassword: (text: string) => void;
   isDeleting: boolean;
+  confirmLabel?: string;
 };
 
 export default function DeleteAccountPopup({
@@ -30,6 +31,7 @@ export default function DeleteAccountPopup({
   password,
   onChangePassword,
   isDeleting,
+  confirmLabel = "다음",
 }: DeleteAccountPopupProps) {
   const { width: windowWidth, height: windowHeight } = useWindowDimensions();
   const popupWidth = Math.min(windowWidth * 0.75, 300);
@@ -48,7 +50,7 @@ export default function DeleteAccountPopup({
         useNativeDriver: true,
       }).start();
     }
-  }, [visible]);
+  }, [visible, animValue]);
 
   const runClose = () => {
     if (isDeleting) return;
@@ -74,11 +76,13 @@ export default function DeleteAccountPopup({
         style={styles.keyboardRoot}
         behavior={Platform.OS === "ios" ? "padding" : undefined}
       >
-        <Pressable
-          style={styles.modalOverlay}
-          onPress={() => runClose()}
-          disabled={isDeleting}
-        >
+        <View style={styles.modalOverlay}>
+          <Pressable
+            style={StyleSheet.absoluteFillObject}
+            onPress={() => runClose()}
+            disabled={isDeleting}
+            accessibilityLabel="닫기"
+          />
           <ModalShield dismissKeyboard fill={false}>
             <Animated.View
               style={[
@@ -102,11 +106,16 @@ export default function DeleteAccountPopup({
               <View style={styles.popupInner}>
                 <Text style={styles.popupTitle}>비밀번호 확인</Text>
                 <Text style={styles.popupDescription}>
-                  탈퇴를 완료하려면 현재 비밀번호를 입력해주세요.
+                  탈퇴를 진행하려면 현재 비밀번호를 입력해주세요.
                 </Text>
 
                 <TextInput
-                  style={styles.passwordInput}
+                  style={[
+                    styles.passwordInput,
+                    Platform.OS === "web"
+                      ? ({ outlineStyle: "none" } as object)
+                      : null,
+                  ]}
                   placeholder="비밀번호"
                   placeholderTextColor="#8E8E93"
                   secureTextEntry
@@ -134,14 +143,14 @@ export default function DeleteAccountPopup({
                     {isDeleting ? (
                       <ActivityIndicator color="white" />
                     ) : (
-                      <Text style={styles.buttonText}>탈퇴하기</Text>
+                      <Text style={styles.buttonText}>{confirmLabel}</Text>
                     )}
                   </Pressable>
                 </View>
               </View>
             </Animated.View>
           </ModalShield>
-        </Pressable>
+        </View>
       </KeyboardAvoidingView>
     </Modal>
   );
@@ -166,6 +175,7 @@ const styles = StyleSheet.create({
     shadowOpacity: 0.25,
     shadowRadius: 4,
     elevation: 5,
+    zIndex: 2,
   },
   popupInner: {
     alignSelf: "stretch",

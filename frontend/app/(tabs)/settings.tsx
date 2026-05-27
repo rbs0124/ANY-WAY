@@ -76,8 +76,7 @@ export default function SettlementScreen() {
   const [isDeleting, setIsDeleting] = useState(false);
   const [deletePassword, setDeletePassword] = useState("");
   const [isDeleteModalVisible, setIsDeleteModalVisible] = useState(false);
-  const [deleteConfirm1Visible, setDeleteConfirm1Visible] = useState(false);
-  const [deleteConfirm2Visible, setDeleteConfirm2Visible] = useState(false);
+  const [deleteConfirmVisible, setDeleteConfirmVisible] = useState(false);
 
   // 1. 로그아웃 확정 로직
   const handleLogoutConfirm = async () => {
@@ -121,10 +120,11 @@ export default function SettlementScreen() {
 
       if (response.ok) {
         setIsDeleteModalVisible(false);
+        setDeleteConfirmVisible(false);
         setDeletePassword("");
         Alert.alert("계정 탈퇴 완료", "이용해 주셔서 감사합니다.");
         await logout();
-        router.replace("/");
+        router.replace("/login");
       } else {
         let message = "비밀번호가 올바르지 않습니다.";
         try {
@@ -142,9 +142,18 @@ export default function SettlementScreen() {
     }
   };
 
-  // 3. 회원탈퇴: 커스텀 확인 모달 2단계 → 비밀번호 입력 모달
   const handleDeleteAccount = () => {
-    setDeleteConfirm1Visible(true);
+    setDeletePassword("");
+    setIsDeleteModalVisible(true);
+  };
+
+  const handleDeletePasswordNext = () => {
+    if (!deletePassword.trim()) {
+      Alert.alert("알림", "비밀번호를 입력해주세요.");
+      return;
+    }
+    setIsDeleteModalVisible(false);
+    setDeleteConfirmVisible(true);
   };
 
   return (
@@ -164,7 +173,7 @@ export default function SettlementScreen() {
             onPress={() => router.push("/password?mode=change")}
           />
           <SettingItem
-            title="계좌 정보 변경"
+            title="계좌 정보 입력 및 변경"
             onPress={() => router.push("/account")}
           />
 
@@ -194,7 +203,7 @@ export default function SettlementScreen() {
 
           {/* 회원탈퇴 아이템 */}
           <SettingItem
-            title="회원탈퇴"
+            title="계정 삭제(탈퇴)"
             textColor="#B71313"
             onPress={handleDeleteAccount}
             isProcessing={isDeleting}
@@ -203,30 +212,18 @@ export default function SettlementScreen() {
       </View>
 
       <ConfirmModal
-        visible={deleteConfirm1Visible}
-        title="계정 탈퇴 확인"
-        message="모든 정보가 영구적으로 삭제되며 이 작업은 되돌릴 수 없습니다."
-        cancelText="취소"
-        confirmText="다음"
-        confirmVariant="primary"
-        onClose={() => setDeleteConfirm1Visible(false)}
-        onConfirm={() => {
-          setDeleteConfirm1Visible(false);
-          setDeleteConfirm2Visible(true);
-        }}
-      />
-
-      <ConfirmModal
-        visible={deleteConfirm2Visible}
+        visible={deleteConfirmVisible}
         title="최종 확인"
-        message="정말 탈퇴하시겠습니까?"
+        message="정말 탈퇴하시겠습니까? 모든 정보가 영구적으로 삭제되며 되돌릴 수 없습니다."
         cancelText="취소"
         confirmText="탈퇴하기"
         confirmVariant="danger"
-        onClose={() => setDeleteConfirm2Visible(false)}
+        onClose={() => {
+          setDeleteConfirmVisible(false);
+          setDeletePassword("");
+        }}
         onConfirm={() => {
-          setDeleteConfirm2Visible(false);
-          setIsDeleteModalVisible(true);
+          void processDeleteAccount();
         }}
       />
 
@@ -238,10 +235,11 @@ export default function SettlementScreen() {
             setDeletePassword("");
           }
         }}
-        onConfirm={processDeleteAccount}
+        onConfirm={handleDeletePasswordNext}
         password={deletePassword}
         onChangePassword={setDeletePassword}
         isDeleting={isDeleting}
+        confirmLabel="다음"
       />
     </SafeAreaView>
   );

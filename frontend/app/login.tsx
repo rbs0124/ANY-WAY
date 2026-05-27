@@ -42,6 +42,15 @@ export default function LoginScreen() {
       return;
     }
 
+    if (!email.trim().endsWith("@gs.anyang.ac.kr")) {
+      setLoginErrorText("학교 이메일(@gs.anyang.ac.kr)을 입력해주세요.");
+      Alert.alert(
+        "로그인 실패",
+        "학교 이메일(@gs.anyang.ac.kr)을 입력해주세요.",
+      );
+      return;
+    }
+
     setLoginErrorText(null);
     setSubmitting(true);
     const finalLoginUrl = getLoginRequestUrl();
@@ -68,7 +77,7 @@ export default function LoginScreen() {
       const message =
         error instanceof Error
           ? error.message
-          : `서버와 연결할 수 없습니다. 네트워크와 ${API_ORIGIN} 백엔드 실행 여부를 확인해주세요.`;
+          : "잠시 후 다시 시도해주세요.";
       setLoginErrorText(message);
       Alert.alert("통신 오류", message);
     } finally {

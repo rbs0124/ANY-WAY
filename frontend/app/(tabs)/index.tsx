@@ -350,6 +350,48 @@ const PartySection = ({
 };
 
 const DESTINATIONS = ["안양역 → 운동장", "안양역 → 수리관"];
+const AM_PM_OPTIONS = ["오전", "오후"] as const;
+type AmPmOption = (typeof AM_PM_OPTIONS)[number];
+
+function dateTo12HourParts(date: Date): {
+  amPm: AmPmOption;
+  hour12: string;
+  minute: string;
+} {
+  const h24 = date.getHours();
+  const m = date.getMinutes();
+  const amPm: AmPmOption = h24 < 12 ? "오전" : "오후";
+  let hour12 = h24 % 12;
+  if (hour12 === 0) hour12 = 12;
+  return {
+    amPm,
+    hour12: String(hour12),
+    minute: String(m).padStart(2, "0"),
+  };
+}
+
+function to24HourParts(
+  amPm: AmPmOption,
+  hour12: string,
+  minute: string,
+): { hour24: number; minute24: number } {
+  let h = parseInt(hour12, 10);
+  if (!Number.isFinite(h) || h < 1) h = 12;
+  if (h > 12) h = 12;
+
+  let minute24 = parseInt(minute, 10);
+  if (!Number.isFinite(minute24) || minute24 < 0) minute24 = 0;
+  if (minute24 > 59) minute24 = 59;
+
+  let hour24: number;
+  if (amPm === "오전") {
+    hour24 = h === 12 ? 0 : h;
+  } else {
+    hour24 = h === 12 ? 12 : h + 12;
+  }
+
+  return { hour24, minute24 };
+}
 
 const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
 
@@ -376,13 +418,11 @@ export default function TabIndexScreen() {
 
   const [modalVisible, setModalVisible] = useState(false);
 
-  const getCurrentHour = () =>
-    new Date().getHours().toString().padStart(2, "0");
-  const getCurrentMinute = () =>
-    new Date().getMinutes().toString().padStart(2, "0");
-
-  const [hour, setHour] = useState(getCurrentHour());
-  const [minute, setMinute] = useState(getCurrentMinute());
+  const initialTime = dateTo12HourParts(new Date());
+  const [amPm, setAmPm] = useState<AmPmOption>(initialTime.amPm);
+  const [isAmPmOpen, setIsAmPmOpen] = useState(false);
+  const [hour, setHour] = useState(initialTime.hour12);
+  const [minute, setMinute] = useState(initialTime.minute);
   const [recruitCount, setRecruitCount] = useState(4);
   const [description, setDescription] = useState("");
 
@@ -390,6 +430,7 @@ export default function TabIndexScreen() {
   const [posts, setPosts] = useState<any[]>([]);
   const [isLoadingPosts, setIsLoadingPosts] = useState(false);
   const [refreshingPosts, setRefreshingPosts] = useState(false);
+  const [welcomeName, setWelcomeName] = useState<string | null>(null);
 
   const animationValue = useRef(new Animated.Value(0)).current;
   const fabOpacity = useRef(new Animated.Value(1)).current;
@@ -420,6 +461,38 @@ export default function TabIndexScreen() {
     } finally {
       setIsLoadingPosts(false);
     }
+  }, [token]);
+
+  useEffect(() => {
+    if (!token) {
+      setWelcomeName(null);
+      return;
+    }
+
+    let cancelled = false;
+    void (async () => {
+      try {
+        const response = await fetch(`${API_BASE_URL}/users/profile/`, {
+          headers: { Authorization: `Bearer ${token}` },
+        });
+        if (!response.ok || cancelled) return;
+        const data = (await response.json()) as {
+          nickname?: string;
+          email?: string;
+        };
+        const name =
+          data.nickname?.trim() ||
+          data.email?.split("@")[0]?.trim() ||
+          null;
+        if (!cancelled) setWelcomeName(name);
+      } catch {
+        if (!cancelled) setWelcomeName(null);
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
   }, [token]);
 
   const onRefresh = async () => {
@@ -496,6 +569,8 @@ export default function TabIndexScreen() {
     }).start(() => {
       setModalVisible(false);
       setDescription("");
+      setIsDestinationOpen(false);
+      setIsAmPmOpen(false);
     });
   };
 
@@ -503,31 +578,53 @@ export default function TabIndexScreen() {
     const numericText = text.replace(/[^0-9]/g, "");
 
     if (type === "hour") {
-      if (parseInt(numericText) > 23) return;
+      if (numericText === "") {
+        setHour("");
+        return;
+      }
+      const n = parseInt(numericText, 10);
+      if (n > 12) return;
       setHour(numericText);
     } else {
-      if (parseInt(numericText) > 59) return;
+      if (numericText === "") {
+        setMinute("");
+        return;
+      }
+      const n = parseInt(numericText, 10);
+      if (n > 59) return;
       setMinute(numericText);
     }
   };
 
   const onBlurTime = (type: "hour" | "minute") => {
     if (type === "hour") {
-      if (!hour) setHour("12");
-      else setHour(hour.padStart(2, "0"));
+      if (!hour) {
+        setHour("12");
+        return;
+      }
+      let n = parseInt(hour, 10);
+      if (!Number.isFinite(n) || n < 1) n = 1;
+      if (n > 12) n = 12;
+      setHour(String(n));
     } else {
-      if (!minute) setMinute("00");
-      else setMinute(minute.padStart(2, "0"));
+      if (!minute) {
+        setMinute("00");
+        return;
+      }
+      let n = parseInt(minute, 10);
+      if (!Number.isFinite(n) || n < 0) n = 0;
+      if (n > 59) n = 59;
+      setMinute(String(n).padStart(2, "0"));
     }
   };
 
   const openModalWithCurrentTime = () => {
-    const now = new Date();
-    const h = now.getHours().toString().padStart(2, "0");
-    const m = now.getMinutes().toString().padStart(2, "0");
-
-    setHour(h);
-    setMinute(m);
+    const parts = dateTo12HourParts(new Date());
+    setAmPm(parts.amPm);
+    setHour(parts.hour12);
+    setMinute(parts.minute);
+    setIsAmPmOpen(false);
+    setIsDestinationOpen(false);
     setDescription("");
     setModalVisible(true);
   };
@@ -573,14 +670,18 @@ export default function TabIndexScreen() {
     console.log("=== 파티 참여: ", selectedParty);
 
     try {
-      await fetch(`${API_BASE_URL}/posts/${selectedParty.id}/join/`, {
+      const response = await fetch(`${API_BASE_URL}/posts/${selectedParty.id}/join/`, {
         method: "POST",
         headers: {
-          Authorization: `Bearer ${token}`, // 토큰 필수
+          Authorization: `Bearer ${token}`,
         },
       });
 
-      // 참여 성공 시 모달 닫고 채팅방으로 이동
+      if (!response.ok) {
+        Alert.alert("참여 실패", "방이 꽉 찼거나 이미 참여한 공고입니다.");
+        return;
+      }
+
       closeJoinModalAnimated();
       router.push({
         pathname: "/chat",
@@ -653,7 +754,8 @@ export default function TabIndexScreen() {
 
     // 목적지에서 출발지와 목적지 분리
     const [departure, dest] = destination.split(" → ");
-    const formattedTime = `${hour}:${minute}`;
+    const { hour24, minute24 } = to24HourParts(amPm, hour, minute);
+    const formattedTime = `${String(hour24).padStart(2, "0")}:${String(minute24).padStart(2, "0")}`;
 
     // 현재 시간 기준으로 full datetime 생성
     const now = new Date();
@@ -661,8 +763,8 @@ export default function TabIndexScreen() {
       now.getFullYear(),
       now.getMonth(),
       now.getDate(),
-      parseInt(hour),
-      parseInt(minute),
+      hour24,
+      minute24,
       0,
       0,
     );
@@ -781,6 +883,11 @@ export default function TabIndexScreen() {
                 />
               }
             >
+              {welcomeName ? (
+                <Text style={styles.welcomeText}>
+                  {welcomeName}님, 환영합니다!
+                </Text>
+              ) : null}
               <PartySection
                 title="안양역"
                 destination="운동장"
@@ -946,7 +1053,10 @@ export default function TabIndexScreen() {
                   <View style={{ flex: 1, position: "relative" }}>
                     <Pressable
                       style={styles.inputValueBox}
-                      onPress={() => setIsDestinationOpen(!isDestinationOpen)}
+                      onPress={() => {
+                        setIsAmPmOpen(false);
+                        setIsDestinationOpen(!isDestinationOpen);
+                      }}
                     >
                       <Text
                         style={[
@@ -1010,31 +1120,88 @@ export default function TabIndexScreen() {
                   </View>
                 </View>
 
-                <View style={[styles.inputRow, { zIndex: 10 }]}>
+                <View style={[styles.inputRow, { zIndex: 15 }]}>
                   <Text style={styles.inputLabel}>출발 시간</Text>
-                  <View style={styles.timePickerRow}>
-                    <TextInput
-                      style={styles.timeInput}
-                      value={hour}
-                      onChangeText={(t) => handleTimeChange(t, "hour")}
-                      onBlur={() => onBlurTime("hour")}
-                      keyboardType="number-pad"
-                      maxLength={2}
-                      placeholder="00"
-                      placeholderTextColor="#999"
-                      selectTextOnFocus
-                    />
-                    <TextInput
-                      style={styles.timeInput}
-                      value={minute}
-                      onChangeText={(t) => handleTimeChange(t, "minute")}
-                      onBlur={() => onBlurTime("minute")}
-                      keyboardType="number-pad"
-                      maxLength={2}
-                      placeholder="00"
-                      placeholderTextColor="#999"
-                      selectTextOnFocus
-                    />
+                  <View style={styles.timePickerWrap}>
+                    <View style={styles.timePickerRow}>
+                      <Pressable
+                        style={styles.amPmSelector}
+                        onPress={() => {
+                          setIsDestinationOpen(false);
+                          setIsAmPmOpen((prev) => !prev);
+                        }}
+                      >
+                        <Text style={styles.amPmSelectorText}>{amPm}</Text>
+                        <Ionicons
+                          name={isAmPmOpen ? "chevron-up" : "chevron-down"}
+                          size={normalize(14)}
+                          color="#8E8E93"
+                        />
+                      </Pressable>
+                      <TextInput
+                        style={styles.timeInput}
+                        value={hour}
+                        onChangeText={(t) => handleTimeChange(t, "hour")}
+                        onBlur={() => onBlurTime("hour")}
+                        keyboardType="number-pad"
+                        maxLength={2}
+                        placeholder="12"
+                        placeholderTextColor="#999"
+                        selectTextOnFocus
+                      />
+                      <Text style={styles.timeColon}>:</Text>
+                      <TextInput
+                        style={styles.timeInput}
+                        value={minute}
+                        onChangeText={(t) => handleTimeChange(t, "minute")}
+                        onBlur={() => onBlurTime("minute")}
+                        keyboardType="number-pad"
+                        maxLength={2}
+                        placeholder="00"
+                        placeholderTextColor="#999"
+                        selectTextOnFocus
+                      />
+                    </View>
+
+                    {isAmPmOpen && (
+                      <View style={styles.amPmDropdown}>
+                        {AM_PM_OPTIONS.map((item, index) => (
+                          <Pressable
+                            key={item}
+                            style={[
+                              styles.destinationOption,
+                              amPm === item && styles.destinationOptionSelected,
+                              index === AM_PM_OPTIONS.length - 1 && {
+                                borderBottomWidth: 0,
+                              },
+                            ]}
+                            onPress={() => {
+                              setAmPm(item);
+                              setIsAmPmOpen(false);
+                            }}
+                          >
+                            <Text
+                              style={[
+                                styles.destinationOptionText,
+                                amPm === item && {
+                                  color: "#152980",
+                                  fontWeight: "700",
+                                },
+                              ]}
+                            >
+                              {item}
+                            </Text>
+                            {amPm === item && (
+                              <Ionicons
+                                name="checkmark"
+                                size={normalize(14)}
+                                color="#152980"
+                              />
+                            )}
+                          </Pressable>
+                        ))}
+                      </View>
+                    )}
                   </View>
                 </View>
 
@@ -1066,19 +1233,15 @@ export default function TabIndexScreen() {
 
                 <View style={[styles.inputRow, { zIndex: 10 }]}>
                   <Text style={styles.inputLabel}>설명</Text>
-                  <View style={styles.inputValueBox}>
+                  <View style={[styles.inputValueBox, styles.descriptionInputBox]}>
                     <TextInput
-                      style={{
-                        flex: 1,
-                        fontSize: normalize(11),
-                        color: "black",
-                        padding: 0,
-                      }}
+                      style={styles.descriptionInput}
                       placeholder="예) 아무나 두 분 구해요!"
                       placeholderTextColor="#999"
                       value={description}
                       onChangeText={setDescription}
-                      maxLength={30} // 카드에 너무 길게 들어가지 않도록 제한
+                      maxLength={30}
+                      multiline={false}
                     />
                   </View>
                 </View>
@@ -1633,22 +1796,84 @@ const styles = StyleSheet.create({
     fontSize: normalize(12),
     color: "#333",
   },
-  timePickerRow: {
+  timePickerWrap: {
     flex: 1,
+    position: "relative",
+  },
+  timePickerRow: {
     flexDirection: "row",
     backgroundColor: "#E9E9E9",
     borderRadius: normalize(10),
     height: normalize(32),
-    justifyContent: "flex-end",
+    justifyContent: "flex-start",
     alignItems: "center",
+    paddingHorizontal: normalize(8),
+    gap: normalize(2),
+  },
+  amPmSelector: {
+    flexDirection: "row",
+    alignItems: "center",
+    paddingHorizontal: normalize(6),
+    gap: normalize(2),
+    minWidth: normalize(52),
+  },
+  amPmSelectorText: {
+    fontSize: normalize(12),
+    fontWeight: "600",
+    color: "rgba(0, 0, 0, 0.75)",
+  },
+  timeColon: {
+    fontSize: normalize(14),
+    fontWeight: "600",
+    color: "black",
+    marginHorizontal: normalize(1),
   },
   timeInput: {
     fontSize: normalize(14),
     fontWeight: "500",
     color: "black",
-    textAlign: "left",
-    width: "25%",
+    textAlign: "center",
+    width: normalize(28),
     padding: 0,
+  },
+  amPmDropdown: {
+    position: "absolute",
+    top: normalize(35),
+    left: 0,
+    minWidth: normalize(100),
+    backgroundColor: "white",
+    borderRadius: normalize(8),
+    borderWidth: 1,
+    borderColor: "#E9E9E9",
+    elevation: 5,
+    shadowColor: "#000",
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.15,
+    shadowRadius: 3,
+    zIndex: 1000,
+  },
+  descriptionInputBox: {
+    flex: 1,
+    overflow: "hidden",
+    maxHeight: normalize(32),
+    justifyContent: "center",
+    alignItems: "stretch",
+  },
+  descriptionInput: {
+    flex: 1,
+    fontSize: normalize(11),
+    color: "black",
+    padding: 0,
+    textAlign: "left",
+    width: "100%",
+  },
+  welcomeText: {
+    fontSize: normalize(16),
+    fontWeight: "700",
+    color: "#152980",
+    marginHorizontal: normalize(24),
+    marginBottom: normalize(12),
+    marginTop: normalize(4),
   },
   timeValue: {
     fontSize: normalize(14),

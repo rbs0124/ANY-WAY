@@ -134,26 +134,24 @@ const styles = StyleSheet.create({
   },
   scrollContent: {
     paddingHorizontal: normalize(22),
-    paddingTop: normalize(42),
-    paddingBottom: normalize(100), // 하단 탭바 공간
+    paddingTop: normalize(40),
+    paddingBottom: normalize(100),
   },
   itemContainer: {
     width: "100%",
-    height: normalize(76),
+    height: normalize(50),
     backgroundColor: "white",
     borderRadius: normalize(20),
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    paddingHorizontal: normalize(15),
+    paddingHorizontal: normalize(17),
     marginBottom: normalize(16),
-    // 그림자 (iOS)
     shadowColor: "#000",
     shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.15,
+    shadowOpacity: 0.1,
     shadowRadius: 2,
-    // 그림자 (Android)
-    elevation: 4,
+    elevation: 3,
     borderWidth: 0.5,
     borderColor: "rgba(0, 0, 0, 0.1)",
   },
@@ -174,7 +172,7 @@ const styles = StyleSheet.create({
     height: normalize(30),
   },
   itemText: {
-    fontSize: normalize(16),
+    fontSize: normalize(14),
     fontWeight: "700",
     color: "black",
   },

@@ -20,6 +20,7 @@ from .emails import send_password_reset_code_email, send_signup_verification_ema
 from .models import PasswordResetCode, UserNotificationSettings, EmailVerification
 from .serializers import (
     AccountDeleteSerializer,
+    ChangePasswordSerializer,
     ConfirmPasswordSerializer,
     EmailSerializer,
     UserDetailSerializer,
@@ -371,6 +372,37 @@ class ResendCodeView(APIView):
         send_password_reset_code_email(to_email=email, code=code, expiry_minutes=CODE_EXPIRY_MINUTES, resend=True)
         print(f"🔄 [{email}] 코드 재발송 성공: {code}")
         return Response({"detail": "인증코드를 재발송했습니다."}, status=200)
+
+
+class ChangePasswordView(APIView):
+    """로그인 상태에서 현재 비밀번호 확인 후 변경."""
+
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request):
+        serializer = ChangePasswordSerializer(data=request.data)
+        if not serializer.is_valid():
+            detail = serializer.errors.get("detail")
+            if isinstance(detail, list) and detail:
+                message = str(detail[0])
+            elif isinstance(detail, str):
+                message = detail
+            else:
+                message = "비밀번호 조건을 확인해주세요."
+            return Response({"detail": message}, status=status.HTTP_400_BAD_REQUEST)
+
+        current_password = serializer.validated_data["current_password"]
+        new_password = serializer.validated_data["new_password"]
+
+        if not request.user.check_password(current_password):
+            return Response(
+                {"detail": "비밀번호가 올바르지 않습니다."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        request.user.set_password(new_password)
+        request.user.save()
+        return Response({"detail": "비밀번호가 변경되었습니다."}, status=200)
 
 
 class ConfirmPasswordView(APIView):

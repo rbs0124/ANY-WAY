@@ -23,7 +23,7 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
-import { useAuth } from "../../context/AuthContext";
+import { useAuth } from "@/context/AuthContext";
 import { ModalShield } from "@/components/DismissKeyboard";
 import { API_BASE_URL } from "@/constants/api";
 
@@ -430,7 +430,6 @@ export default function TabIndexScreen() {
   const [posts, setPosts] = useState<any[]>([]);
   const [isLoadingPosts, setIsLoadingPosts] = useState(false);
   const [refreshingPosts, setRefreshingPosts] = useState(false);
-  const [welcomeName, setWelcomeName] = useState<string | null>(null);
 
   const animationValue = useRef(new Animated.Value(0)).current;
   const fabOpacity = useRef(new Animated.Value(1)).current;
@@ -461,38 +460,6 @@ export default function TabIndexScreen() {
     } finally {
       setIsLoadingPosts(false);
     }
-  }, [token]);
-
-  useEffect(() => {
-    if (!token) {
-      setWelcomeName(null);
-      return;
-    }
-
-    let cancelled = false;
-    void (async () => {
-      try {
-        const response = await fetch(`${API_BASE_URL}/users/profile/`, {
-          headers: { Authorization: `Bearer ${token}` },
-        });
-        if (!response.ok || cancelled) return;
-        const data = (await response.json()) as {
-          nickname?: string;
-          email?: string;
-        };
-        const name =
-          data.nickname?.trim() ||
-          data.email?.split("@")[0]?.trim() ||
-          null;
-        if (!cancelled) setWelcomeName(name);
-      } catch {
-        if (!cancelled) setWelcomeName(null);
-      }
-    })();
-
-    return () => {
-      cancelled = true;
-    };
   }, [token]);
 
   const onRefresh = async () => {
@@ -670,12 +637,15 @@ export default function TabIndexScreen() {
     console.log("=== 파티 참여: ", selectedParty);
 
     try {
-      const response = await fetch(`${API_BASE_URL}/posts/${selectedParty.id}/join/`, {
-        method: "POST",
-        headers: {
-          Authorization: `Bearer ${token}`,
+      const response = await fetch(
+        `${API_BASE_URL}/posts/${selectedParty.id}/join/`,
+        {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${token}`,
+          },
         },
-      });
+      );
 
       if (!response.ok) {
         Alert.alert("참여 실패", "방이 꽉 찼거나 이미 참여한 공고입니다.");
@@ -883,11 +853,6 @@ export default function TabIndexScreen() {
                 />
               }
             >
-              {welcomeName ? (
-                <Text style={styles.welcomeText}>
-                  {welcomeName}님, 환영합니다!
-                </Text>
-              ) : null}
               <PartySection
                 title="안양역"
                 destination="운동장"
@@ -1233,7 +1198,9 @@ export default function TabIndexScreen() {
 
                 <View style={[styles.inputRow, { zIndex: 10 }]}>
                   <Text style={styles.inputLabel}>설명</Text>
-                  <View style={[styles.inputValueBox, styles.descriptionInputBox]}>
+                  <View
+                    style={[styles.inputValueBox, styles.descriptionInputBox]}
+                  >
                     <TextInput
                       style={styles.descriptionInput}
                       placeholder="예) 아무나 두 분 구해요!"
@@ -1866,14 +1833,6 @@ const styles = StyleSheet.create({
     padding: 0,
     textAlign: "left",
     width: "100%",
-  },
-  welcomeText: {
-    fontSize: normalize(16),
-    fontWeight: "700",
-    color: "#152980",
-    marginHorizontal: normalize(24),
-    marginBottom: normalize(12),
-    marginTop: normalize(4),
   },
   timeValue: {
     fontSize: normalize(14),

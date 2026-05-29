@@ -9,8 +9,8 @@ module.exports = (() => {
 
   // SVG 설정을 추가합니다.
   config.transformer = {
-  ...transformer,
-  babelTransformerPath: require.resolve("react-native-svg-transformer"),
+    ...transformer,
+    babelTransformerPath: require.resolve("react-native-svg-transformer"),
   };
 
   config.resolver = {

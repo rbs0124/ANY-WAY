@@ -20,6 +20,8 @@ export type ConfirmModalProps = {
   onConfirm: () => void;
   /** 로그아웃 확인과 동일 #152980, 탈퇴 등 경고는 danger(#B71313) */
   confirmVariant?: "primary" | "danger";
+  /** true면 취소 버튼 없이 확인 버튼만 노출 (성공 알림 등 단일 동작용) */
+  singleAction?: boolean;
 };
 
 export default function ConfirmModal({
@@ -31,6 +33,7 @@ export default function ConfirmModal({
   onClose,
   onConfirm,
   confirmVariant = "primary",
+  singleAction = false,
 }: ConfirmModalProps) {
   const { width: windowWidth, height: windowHeight } = useWindowDimensions();
   const popupWidth = Math.min(windowWidth * 0.75, 300);
@@ -67,11 +70,11 @@ export default function ConfirmModal({
       transparent
       visible={visible}
       animationType="none"
-      onRequestClose={() => runAfterHide(onClose)}
+      onRequestClose={() => runAfterHide(singleAction ? onConfirm : onClose)}
     >
       <Pressable
         style={styles.modalOverlay}
-        onPress={() => runAfterHide(onClose)}
+        onPress={() => runAfterHide(singleAction ? onConfirm : onClose)}
       >
         <ModalShield fill={false}>
           <Animated.View
@@ -97,12 +100,14 @@ export default function ConfirmModal({
             <Text style={styles.popupDescription}>{message}</Text>
 
             <View style={styles.buttonRow}>
-              <Pressable
-                style={styles.cancelButton}
-                onPress={() => runAfterHide(onClose)}
-              >
-                <Text style={styles.buttonText}>{cancelText}</Text>
-              </Pressable>
+              {!singleAction && (
+                <Pressable
+                  style={styles.cancelButton}
+                  onPress={() => runAfterHide(onClose)}
+                >
+                  <Text style={styles.buttonText}>{cancelText}</Text>
+                </Pressable>
+              )}
 
               <Pressable
                 style={confirmBtnStyle}

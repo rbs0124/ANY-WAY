@@ -16,6 +16,7 @@ import {
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { DismissKeyboard, ModalShield } from "@/components/DismissKeyboard";
 import { BottomNextButton } from "@/components/BottomNextButton";
+import ConfirmModal from "./confirm_modal";
 import { useKeyboardFooterOffset } from "@/hooks/useKeyboardFooterOffset";
 import { router, Stack, useLocalSearchParams } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
@@ -120,6 +121,9 @@ export default function PasswordScreen() {
   const [passwordConfirmError, setPasswordConfirmError] = useState<
     string | null
   >(null);
+
+  // 성공 알림 모달 (Alert가 웹에서 표시되지 않는 문제 회피)
+  const [successModalVisible, setSuccessModalVisible] = useState(false);
 
   // Timer
   const [timer, setTimer] = useState(300);
@@ -270,7 +274,6 @@ export default function PasswordScreen() {
 
     // [Step 0]
     if (step === 0) {
-      setIsLoading(true);
       await verifyCurrentPasswordApi();
       setIsLoading(false);
       return;
@@ -354,56 +357,36 @@ export default function PasswordScreen() {
                 new_password: newPassword,
               };
 
-        setIsLoading(true);
+        const access = mode === "change" ? await ensureAccessToken() : null;
+        const headers: Record<string, string> = {
+          "Content-Type": "application/json",
+        };
+        if (access) {
+          headers.Authorization = `Bearer ${access}`;
+        }
 
-        try {
-          const access =
-            mode === "change" ? await ensureAccessToken() : null;
-          const headers: Record<string, string> = {
-            "Content-Type": "application/json",
-          };
-          if (access) {
-            headers.Authorization = `Bearer ${access}`;
-          }
+        const response = await fetch(endpoint, {
+          method: "POST",
+          headers,
+          body: JSON.stringify(payload),
+        });
 
-          const response = await fetch(endpoint, {
-            method: "POST",
-            headers,
-            body: JSON.stringify(payload),
-          });
+        const data = await parseResponseJson(response);
 
-          const data = await parseResponseJson(response);
-
-          if (response.ok) {
-            const successMessage = "비밀번호가 성공적으로 변경되었습니다.";
-            const afterSuccess =
-              mode === "change"
-                ? () => router.replace("/(tabs)/settings")
-                : () => router.replace("/login");
-            Alert.alert("성공", successMessage, [
-              {
-                text: "확인",
-                onPress: afterSuccess,
-              },
-            ]);
+        if (response.ok) {
+          setSuccessModalVisible(true);
+        } else {
+          const errorMsg =
+            extractApiErrorMessage(data) || "비밀번호 조건을 확인해주세요.";
+          if (mode === "change" && response.status === 400) {
+            setCurrentPasswordError(withFieldErrorPrefix(errorMsg));
+            setStep(0);
           } else {
-            const errorMsg =
-              extractApiErrorMessage(data) ||
-              "비밀번호 조건을 확인해주세요.";
-            if (mode === "change" && response.status === 400) {
-              setCurrentPasswordError(withFieldErrorPrefix(errorMsg));
-              setStep(0);
-            } else {
-              Alert.alert("오류", errorMsg);
-            }
+            Alert.alert("오류", errorMsg);
           }
-        } catch (error) {
-          console.error("Password Reset Confirm Error:", error);
-          Alert.alert("오류", "잠시 후 다시 시도해주세요.");
-        } finally {
-          setIsLoading(false);
         }
       } catch (error) {
+        console.error("Password change error:", error);
         Alert.alert("오류", "잠시 후 다시 시도해주세요.");
       } finally {
         setIsLoading(false);
@@ -694,6 +677,20 @@ export default function PasswordScreen() {
           </KeyboardAvoidingView>
         </DismissKeyboard>
       </SafeAreaView>
+
+      <ConfirmModal
+        visible={successModalVisible}
+        title="성공"
+        message="비밀번호 변경이 완료되었습니다."
+        cancelText=""
+        confirmText="확인"
+        singleAction
+        onClose={() => setSuccessModalVisible(false)}
+        onConfirm={() => {
+          setSuccessModalVisible(false);
+          router.replace(mode === "change" ? "/(tabs)/settings" : "/login");
+        }}
+      />
     </>
   );
 }

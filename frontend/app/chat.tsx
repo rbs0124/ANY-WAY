@@ -420,6 +420,9 @@ export default function ChatScreen() {
   const [peopleCount, setPeopleCount] = useState<number | null>(null);
   const [price, setPrice] = useState("");
   const [inputText, setInputText] = useState("");
+  // 입력창 자동 높이(웹): 1줄 기준에서 내용에 맞춰 늘어남
+  const [measuredInputHeight, setMeasuredInputHeight] = useState(0);
+  const chatInputRef = useRef<TextInput>(null);
   const [uploadedImage, setUploadedImage] = useState<string | null>(null);
   const [selectedImage, setSelectedImage] = useState<any>(null);
 
@@ -1038,6 +1041,13 @@ export default function ChatScreen() {
         return [...prev, formatted];
       });
       setInputText("");
+      // 전송 후 입력창 높이를 1줄로 완전히 복귀 (DOM 직접 리셋 + 상태 동기화)
+      const node = chatInputRef.current as unknown as HTMLTextAreaElement | null;
+      if (node) {
+        node.style.height = "auto";
+        node.style.overflowY = "hidden";
+      }
+      setMeasuredInputHeight(0);
       requestAnimationFrame(() =>
         flatListRef.current?.scrollToEnd({ animated: true }),
       );
@@ -1511,29 +1521,57 @@ export default function ChatScreen() {
   /** 모바일 멀티라인에서는 Enter가 줄바꿈이라 전송 콜백이 안 올라옴 → 웹만 멀티라인 */
   const isMultilineChatInput = Platform.OS === "web";
 
-  const chatInputWebProps =
-    Platform.OS === "web"
-      ? ({
-          onKeyDown: (e: {
-            key?: string;
-            shiftKey?: boolean;
-            preventDefault?: () => void;
-            isComposing?: boolean;
-            nativeEvent?: { isComposing?: boolean };
-          }) => {
-            const composing =
-              Boolean(e.isComposing) ||
-              Boolean(e.nativeEvent && e.nativeEvent.isComposing);
-            if (composing) return;
+  // 1줄 기본 높이(lineHeight 22 기준), 내용 증가 시 scrollHeight만큼 자동 확장
+  const baseInputHeight = 24;
+  const autoInputHeight = Math.min(
+    Math.max(baseInputHeight, measuredInputHeight),
+    inputScrollMaxHeight,
+  );
+  // 최대 높이를 넘어설 때만 내부 스크롤 허용
+  const isChatInputScrollable = measuredInputHeight > inputScrollMaxHeight;
 
-            const key = e.key ?? "";
-            if ((key === "Enter" || key === "NumpadEnter") && !e.shiftKey) {
-              e.preventDefault?.();
-              void handleSendMessage();
-            }
-          },
-        } as const)
-      : null;
+  // 입력 변경 시 높이를 'auto'로 리셋 후 scrollHeight를 측정해 자동 확장/축소
+  const handleChatInputChange = (text: string) => {
+    setInputText(text);
+    if (!isMultilineChatInput) return;
+    const node = chatInputRef.current as unknown as HTMLTextAreaElement | null;
+    if (!node) return;
+    // 'auto'로 초기화해 실제 콘텐츠 높이를 측정
+    node.style.height = "auto";
+    const measured = node.scrollHeight;
+    // 측정 직후 px 높이를 직접 고정 (React 스타일 diff가 건너뛰어도 줄어들지 않게)
+    const next = Math.min(
+      Math.max(measured, baseInputHeight),
+      inputScrollMaxHeight,
+    );
+    node.style.height = `${next}px`;
+    // 최대 높이 초과 시에만 내부 스크롤
+    node.style.overflowY = measured > inputScrollMaxHeight ? "auto" : "hidden";
+    setMeasuredInputHeight(measured);
+  };
+
+  // 웹: Enter=전송 / Shift+Enter=줄바꿈
+  // RNW는 내부에서 onKeyDown을 덮어쓰므로 onKeyPress로 제어해야 함
+  // (preventDefault 시 RNW가 isDefaultPrevented()로 기본 동작/제출을 건너뜀)
+  const handleChatInputKeyPress = (e: {
+    key?: string;
+    shiftKey?: boolean;
+    preventDefault?: () => void;
+    isComposing?: boolean;
+    nativeEvent?: { isComposing?: boolean; key?: string };
+  }) => {
+    if (!isMultilineChatInput) return;
+
+    const composing =
+      Boolean(e.isComposing) || Boolean(e.nativeEvent?.isComposing);
+    if (composing) return;
+
+    const key = e.key ?? e.nativeEvent?.key ?? "";
+    if ((key === "Enter" || key === "NumpadEnter") && !e.shiftKey) {
+      e.preventDefault?.();
+      void handleSendMessage();
+    }
+  };
   return (
     <>
       <Stack.Screen options={{ gestureEnabled: !isChatLocked }} />
@@ -1674,13 +1712,7 @@ export default function ChatScreen() {
 
             {/* 입력창 & 카드 아이콘 */}
             <View
-              style={[
-                styles.inputContainer,
-                {
-                  minHeight: inputBarMinHeight,
-                  alignItems: isMultilineChatInput ? "flex-end" : "center",
-                },
-              ]}
+              style={[styles.inputContainer, { minHeight: inputBarMinHeight }]}
             >
               <TouchableOpacity
                 style={styles.cardIconBox}
@@ -1745,22 +1777,22 @@ export default function ChatScreen() {
               </TouchableOpacity>
 
               <TextInput
+                ref={chatInputRef}
                 style={[
                   styles.input,
-                  isMultilineChatInput && {
-                    minHeight: inputBarMinHeight - 20,
-                    maxHeight: inputScrollMaxHeight,
-                  },
+                  isMultilineChatInput && { height: autoInputHeight },
                 ]}
                 placeholder="메시지 입력"
                 placeholderTextColor="#828282"
                 value={inputText}
-                onChangeText={setInputText}
+                onChangeText={handleChatInputChange}
                 multiline={isMultilineChatInput}
+                numberOfLines={1}
                 blurOnSubmit={false}
-                scrollEnabled={isMultilineChatInput}
+                scrollEnabled={isMultilineChatInput && isChatInputScrollable}
                 textAlignVertical={isMultilineChatInput ? "top" : "center"}
                 returnKeyType={isMultilineChatInput ? "default" : "send"}
+                onKeyPress={handleChatInputKeyPress as any}
                 onSubmitEditing={
                   isMultilineChatInput
                     ? undefined
@@ -1768,7 +1800,6 @@ export default function ChatScreen() {
                         void handleSendMessage();
                       }
                 }
-                {...(chatInputWebProps ?? {})}
               />
               <TouchableOpacity
                 onPress={handleSendMessage}
@@ -2555,8 +2586,9 @@ const styles = StyleSheet.create({
 
   leftMessageWrapper: {
     marginBottom: 16,
-    alignSelf: "flex-start",
-    maxWidth: "75%",
+    alignSelf: "stretch",
+    width: "100%",
+    alignItems: "flex-start",
   },
   senderId: {
     color: "#1E2941",
@@ -2565,7 +2597,7 @@ const styles = StyleSheet.create({
     marginLeft: 4,
     fontWeight: "600",
   },
-  messageRow: { flexDirection: "row", alignItems: "flex-end" },
+  messageRow: { flexDirection: "row", alignItems: "flex-end", width: "100%" },
   leftBubble: {
     backgroundColor: "#F0F0F0",
     borderRadius: 12,
@@ -2579,8 +2611,8 @@ const styles = StyleSheet.create({
 
   rightMessageWrapper: {
     marginBottom: 16,
-    alignSelf: "flex-end",
-    maxWidth: "75%",
+    alignSelf: "stretch",
+    width: "100%",
     alignItems: "flex-end",
   },
   senderIdRight: {
@@ -2589,7 +2621,12 @@ const styles = StyleSheet.create({
     marginBottom: 4,
     marginRight: 4,
   },
-  messageRowRight: { flexDirection: "row", alignItems: "flex-end" },
+  messageRowRight: {
+    flexDirection: "row",
+    alignItems: "flex-end",
+    justifyContent: "flex-end",
+    width: "100%",
+  },
   rightBubble: {
     backgroundColor: "#ffeda3",
     borderRadius: 12,
@@ -2604,6 +2641,10 @@ const styles = StyleSheet.create({
     color: "#1E2941",
     lineHeight: 20,
     flexShrink: 1,
+    // 웹에서 긴 단어가 말풍선을 넘지 않도록 양쪽 말풍선 동일하게 줄바꿈
+    ...(Platform.OS === "web"
+      ? ({ overflowWrap: "break-word", wordBreak: "break-word" } as object)
+      : null),
   },
   rightMessageText: { color: "rgba(0,0,0,0.9)", fontSize: 14, lineHeight: 20 },
   timeText: { color: "#828282", marginBottom: 0, fontSize: 11 },
@@ -2637,6 +2678,10 @@ const styles = StyleSheet.create({
     paddingVertical: 0,
     includeFontPadding: false,
     textAlignVertical: "center",
+    // 웹: 수동 리사이즈 핸들 숨김 + 포커스 외곽선 제거
+    ...(Platform.OS === "web"
+      ? ({ resize: "none", outlineStyle: "none" } as object)
+      : null),
   },
   cardIconBox: {
     marginRight: 8,

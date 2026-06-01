@@ -225,13 +225,7 @@ function parseLoginError(data: unknown, status?: number): string {
 
   if (status === 400) {
     const detail = extractDetail(data);
-    if (
-      detail &&
-      (detail.includes("@gs.anyang.ac.kr") || detail.includes("학교 이메일"))
-    ) {
-      return "학교 이메일(@gs.anyang.ac.kr)을 입력해주세요.";
-    }
-    return detail ?? "학교 이메일(@gs.anyang.ac.kr)을 입력해주세요.";
+    return detail ?? "아이디/비밀번호가 올바르지 않습니다.";
   }
 
   if (status && status >= 500) {

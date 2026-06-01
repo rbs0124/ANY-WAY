@@ -42,15 +42,6 @@ export default function LoginScreen() {
       return;
     }
 
-    if (!email.trim().endsWith("@gs.anyang.ac.kr")) {
-      setLoginErrorText("학교 이메일(@gs.anyang.ac.kr)을 입력해주세요.");
-      Alert.alert(
-        "로그인 실패",
-        "학교 이메일(@gs.anyang.ac.kr)을 입력해주세요.",
-      );
-      return;
-    }
-
     setLoginErrorText(null);
     setSubmitting(true);
     const finalLoginUrl = getLoginRequestUrl();

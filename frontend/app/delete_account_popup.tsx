@@ -13,6 +13,10 @@ import {
   ActivityIndicator,
 } from "react-native";
 import { ModalShield } from "@/components/DismissKeyboard";
+import {
+  APP_FONT_FAMILY,
+  TEXT_INPUT_OUTLINE_RESET,
+} from "@/constants/typography";
 
 type DeleteAccountPopupProps = {
   visible: boolean;
@@ -187,6 +191,7 @@ const styles = StyleSheet.create({
     color: "black",
     marginTop: 10,
     textAlign: "center",
+    fontFamily: APP_FONT_FAMILY,
   },
   popupDescription: {
     fontSize: 11,
@@ -196,6 +201,7 @@ const styles = StyleSheet.create({
     marginBottom: 14,
     textAlign: "center",
     lineHeight: 16,
+    fontFamily: APP_FONT_FAMILY,
   },
   passwordInput: {
     width: "100%",
@@ -208,6 +214,8 @@ const styles = StyleSheet.create({
     backgroundColor: "white",
     marginBottom: 22,
     color: "black",
+    fontFamily: APP_FONT_FAMILY,
+    ...TEXT_INPUT_OUTLINE_RESET,
   },
   buttonRow: {
     flexDirection: "row",
@@ -234,5 +242,6 @@ const styles = StyleSheet.create({
     color: "white",
     fontSize: 14,
     fontWeight: "600",
+    fontFamily: APP_FONT_FAMILY,
   },
 });

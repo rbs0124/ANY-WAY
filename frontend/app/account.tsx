@@ -14,6 +14,7 @@ import {
   ScrollView,
   ActivityIndicator,
   BackHandler,
+  Platform,
 } from "react-native";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { DismissKeyboard, ModalShield } from "@/components/DismissKeyboard";
@@ -29,8 +30,17 @@ import {
   loadSignupDraft,
 } from "@/lib/signup-draft";
 import { API_BASE_URL } from "@/constants/api";
+import {
+  APP_FONT_FAMILY,
+  TEXT_INPUT_OUTLINE_RESET,
+} from "@/constants/typography";
 
 const { height } = Dimensions.get("window");
+
+const BANK_MODAL_SHEET_MAX_HEIGHT =
+  Platform.OS === "web" ? ("80vh" as const) : height * 0.7;
+const BANK_GRID_SCROLL_MAX_HEIGHT =
+  Platform.OS === "web" ? ("50vh" as const) : height * 0.55;
 
 // --- 데이터: 은행 목록 ---
 // 실제 로고 이미지가 없으므로 브랜드 컬러와 텍스트로 대체합니다.
@@ -60,6 +70,12 @@ const BANK_LIST = [
   { id: "post", name: "우체국", color: "#EB3D2F", short: "우체국" },
   { id: "etc", name: "기타 시중은행", color: "#9E9E9E", short: "..." },
 ];
+
+type AccountFeedbackAlert = {
+  title: string;
+  message: string;
+  onConfirm?: () => void;
+};
 
 // --- 컴포넌트: 안내 메시지 ---
 const InfoText: React.FC<{
@@ -97,6 +113,9 @@ export default function AccountScreen() {
 
   // UI States
   const [isBankModalVisible, setBankModalVisible] = useState(false);
+  const [feedbackAlert, setFeedbackAlert] = useState<AccountFeedbackAlert | null>(
+    null,
+  );
   const [isLoading, setIsLoading] = useState(false);
   const [isLoadingProfile, setIsLoadingProfile] = useState(!fromSignupParam);
   const [isSignupDraftReady, setIsSignupDraftReady] = useState(!fromSignupParam);
@@ -206,6 +225,24 @@ export default function AccountScreen() {
 
   // --- Actions ---
 
+  const showAccountAlert = (
+    title: string,
+    message: string,
+    onConfirm?: () => void,
+  ) => {
+    if (Platform.OS === "web") {
+      setFeedbackAlert({ title, message, onConfirm });
+      return;
+    }
+    Alert.alert(title, message, [{ text: "확인", onPress: onConfirm }]);
+  };
+
+  const dismissFeedbackAlert = () => {
+    const onConfirm = feedbackAlert?.onConfirm;
+    setFeedbackAlert(null);
+    onConfirm?.();
+  };
+
   const handleBankSelect = (bank: (typeof BANK_LIST)[0]) => {
     setSelectedBank({ id: bank.id, name: bank.name });
     setBankModalVisible(false);
@@ -234,17 +271,22 @@ export default function AccountScreen() {
       hasError = true;
     }
 
-    if (hasError) return;
+    if (hasError) {
+      if (!isSignupFlow) {
+        showAccountAlert("알림", "계좌 정보가 올바르지 않습니다.");
+      }
+      return;
+    }
 
     setIsLoading(true);
     try {
       if (isSignupFlow && !token) {
         const draft = await loadSignupDraft();
         if (!draft) {
-          Alert.alert(
+          showAccountAlert(
             "알림",
             "회원가입 정보가 없습니다. 처음부터 다시 진행해주세요.",
-            [{ text: "확인", onPress: () => router.replace("/register") }],
+            () => router.replace("/register"),
           );
           return;
         }
@@ -281,10 +323,8 @@ export default function AccountScreen() {
       }
 
       if (!token) {
-        Alert.alert(
-          "알림",
-          "로그인이 필요합니다.",
-          [{ text: "확인", onPress: () => router.replace("/login") }],
+        showAccountAlert("알림", "로그인이 필요합니다.", () =>
+          router.replace("/login"),
         );
         return;
       }
@@ -294,22 +334,29 @@ export default function AccountScreen() {
         account_number: accountNumber,
       });
 
-      if (router.canGoBack()) {
-        router.back();
-      } else {
-        router.replace("/(tabs)/settings");
-      }
+      showAccountAlert(
+        "성공",
+        "계좌 정보가 성공적으로 변경되었습니다.",
+        () => router.back(),
+      );
     } catch (error: any) {
-      const errMsg =
-        error.response?.data?.error ||
-        error.response?.data?.detail ||
-        "계좌 정보 저장에 실패했습니다.";
-      if (String(errMsg).includes("계좌번호를 입력")) {
-        setAccountError("계좌번호를 입력해주세요.");
-      } else if (String(errMsg).includes("다시 확인")) {
-        setAccountError("계좌번호를 다시 확인해주세요.");
+      if (isSignupFlow) {
+        const errMsg =
+          error.response?.data?.error ||
+          error.response?.data?.detail ||
+          "계좌 정보 저장에 실패했습니다.";
+        if (String(errMsg).includes("계좌번호를 입력")) {
+          setAccountError("계좌번호를 입력해주세요.");
+        } else if (String(errMsg).includes("다시 확인")) {
+          setAccountError("계좌번호를 다시 확인해주세요.");
+        } else {
+          setAccountError(String(errMsg));
+        }
       } else {
-        setAccountError(String(errMsg));
+        showAccountAlert(
+          "오류",
+          "계좌 정보 변경에 실패했습니다. 다시 시도해주세요.",
+        );
       }
     } finally {
       setIsLoading(false);
@@ -384,7 +431,7 @@ export default function AccountScreen() {
                   keyboardShouldPersistTaps="handled"
                 >
                 <Text style={styles.title}>
-                  {isSignupFlow ? "계좌 정보 등록" : "계좌 정보 입력 및 변경"}
+                  {isSignupFlow ? "계좌 정보 등록" : "계좌 정보 변경"}
                 </Text>
                 {isSignupFlow ? (
                   <Text style={styles.subtitle}>
@@ -432,7 +479,7 @@ export default function AccountScreen() {
                 </ScrollView>
 
                 <BottomNextButton
-                  label={isSignupFlow ? "등록 완료" : "다음"}
+                  label={isSignupFlow ? "등록 완료" : "저장"}
                   onPress={handleNextPress}
                   bottomInset={insets.bottom}
                   keyboardOffset={keyboardFooterOffset}
@@ -450,50 +497,77 @@ export default function AccountScreen() {
           animationType="fade" // 배경은 fade, 내용은 slide(직접구현) or layout animation
           onRequestClose={() => setBankModalVisible(false)}
         >
-          {/* 배경을 누르면 닫힘 */}
-          <Pressable
-            style={styles.modalOverlay}
-            onPress={() => setBankModalVisible(false)}
-          >
-            {/* 내부 콘텐츠 (터치 이벤트 전파 방지) */}
+          <View style={styles.modalOverlay}>
             <Pressable
-              style={[styles.modalContent]}
-              onPress={(e) => e.stopPropagation()}
-            >
+              style={styles.modalBackdrop}
+              onPress={() => setBankModalVisible(false)}
+            />
+            <View style={styles.modalContent}>
               <View style={styles.modalHeader}>
                 <Text style={styles.modalTitle}>은행을 선택해주세요</Text>
-                {/* 닫기 바 (디자인 요소) */}
                 <View style={styles.dragIndicator} />
               </View>
 
-              <View style={styles.bankGrid}>
-                {BANK_LIST.map((bank) => (
-                  <TouchableOpacity
-                    key={bank.id}
-                    style={styles.bankItem}
-                    onPress={() => handleBankSelect(bank)}
-                    activeOpacity={0.7}
-                  >
-                    {/* 은행 아이콘 대용 (원형 배경 + 텍스트) */}
-                    <View
-                      style={[styles.bankIcon, { backgroundColor: bank.color }]}
+              <View style={styles.bankGridScrollContainer}>
+                <ScrollView
+                  style={styles.bankGridScroll}
+                  contentContainerStyle={styles.bankGridContent}
+                  showsVerticalScrollIndicator={true}
+                  keyboardShouldPersistTaps="handled"
+                  nestedScrollEnabled={true}
+                  scrollEnabled={true}
+                  bounces={true}
+                >
+                  {BANK_LIST.map((bank) => (
+                    <TouchableOpacity
+                      key={bank.id}
+                      style={styles.bankItem}
+                      onPress={() => handleBankSelect(bank)}
+                      activeOpacity={0.7}
                     >
-                      {/* 로고 대신 텍스트로 표현 */}
-                      <Text
+                      <View
                         style={[
-                          styles.bankIconText,
-                          { color: bank.textColor || "white" },
+                          styles.bankIcon,
+                          { backgroundColor: bank.color },
                         ]}
                       >
-                        {bank.short}
-                      </Text>
-                    </View>
-                    <Text style={styles.bankName}>{bank.name}</Text>
-                  </TouchableOpacity>
-                ))}
+                        <Text
+                          style={[
+                            styles.bankIconText,
+                            { color: bank.textColor || "white" },
+                          ]}
+                        >
+                          {bank.short}
+                        </Text>
+                      </View>
+                      <Text style={styles.bankName}>{bank.name}</Text>
+                    </TouchableOpacity>
+                  ))}
+                </ScrollView>
               </View>
-            </Pressable>
-          </Pressable>
+            </View>
+          </View>
+        </Modal>
+
+        <Modal
+          visible={feedbackAlert !== null}
+          transparent={true}
+          animationType="fade"
+          onRequestClose={dismissFeedbackAlert}
+        >
+          <View style={styles.feedbackOverlay}>
+            <View style={styles.feedbackBox}>
+              <Text style={styles.feedbackTitle}>{feedbackAlert?.title}</Text>
+              <Text style={styles.feedbackMessage}>{feedbackAlert?.message}</Text>
+              <TouchableOpacity
+                style={styles.feedbackButton}
+                onPress={dismissFeedbackAlert}
+                activeOpacity={0.8}
+              >
+                <Text style={styles.feedbackButtonText}>확인</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
         </Modal>
       </SafeAreaView>
     </>
@@ -527,7 +601,7 @@ const styles = StyleSheet.create({
   },
   title: {
     fontSize: 24,
-    fontFamily: "Inter",
+    fontFamily: APP_FONT_FAMILY,
     fontWeight: "bold",
     color: "#090A0A",
     marginLeft: 30,
@@ -536,6 +610,7 @@ const styles = StyleSheet.create({
   },
   subtitle: {
     fontSize: 14,
+    fontFamily: APP_FONT_FAMILY,
     color: "#969696",
     marginLeft: 30,
     marginTop: -28,
@@ -570,7 +645,7 @@ const styles = StyleSheet.create({
     left: 15,
     color: "#969696",
     fontSize: 12,
-    fontFamily: "Inter",
+    fontFamily: APP_FONT_FAMILY,
   },
   textInput: {
     flex: 1,
@@ -578,6 +653,8 @@ const styles = StyleSheet.create({
     color: "#090A0A",
     paddingVertical: 0,
     height: 24,
+    fontFamily: APP_FONT_FAMILY,
+    ...TEXT_INPUT_OUTLINE_RESET,
   },
   inputGap: {
     height: 12,
@@ -589,7 +666,7 @@ const styles = StyleSheet.create({
     paddingLeft: 5,
     color: "#FF1919",
     fontSize: 9,
-    fontFamily: "Inter",
+    fontFamily: APP_FONT_FAMILY,
     fontWeight: "400",
   },
   helperText: {
@@ -599,14 +676,17 @@ const styles = StyleSheet.create({
     paddingLeft: 5,
     color: "black",
     fontSize: 9,
-    fontFamily: "Inter",
+    fontFamily: APP_FONT_FAMILY,
   },
 
   // --- Modal Styles (Bottom Sheet) ---
   modalOverlay: {
     flex: 1,
-    backgroundColor: "rgba(0,0,0,0.5)", // 반투명 검정 배경
-    justifyContent: "flex-end", // 바닥 정렬
+    justifyContent: "flex-end",
+  },
+  modalBackdrop: {
+    ...StyleSheet.absoluteFillObject,
+    backgroundColor: "rgba(0,0,0,0.5)",
   },
   modalContent: {
     width: "100%",
@@ -615,7 +695,12 @@ const styles = StyleSheet.create({
     borderTopRightRadius: 20,
     paddingHorizontal: 20,
     paddingTop: 20,
-    maxHeight: height * 0.7, // 화면 높이의 70%까지만 차지
+    paddingBottom: 24,
+    maxHeight: BANK_MODAL_SHEET_MAX_HEIGHT,
+    overflow: "hidden",
+    flexDirection: "column",
+    flexShrink: 1,
+    zIndex: 1,
   },
   modalHeader: {
     alignItems: "flex-start",
@@ -628,6 +713,7 @@ const styles = StyleSheet.create({
     fontWeight: "bold",
     color: "#090A0A",
     marginLeft: 10,
+    fontFamily: APP_FONT_FAMILY,
   },
   dragIndicator: {
     // 디자인 시안에는 없지만 UX상 있으면 좋은 핸들 바 (선택사항)
@@ -639,11 +725,29 @@ const styles = StyleSheet.create({
     borderRadius: 2,
     backgroundColor: "#E0E0E0",
   },
-  // 은행 그리드 스타일
-  bankGrid: {
+  bankGridScrollContainer: {
+    flex: 1,
+    maxHeight: BANK_GRID_SCROLL_MAX_HEIGHT,
+    overflow: "hidden",
+    minHeight: 0,
+    width: "100%",
+  },
+  bankGridScroll: {
+    flex: 1,
+    width: "100%",
+    ...(Platform.OS === "web"
+      ? ({
+          overflowY: "auto",
+          WebkitOverflowScrolling: "touch",
+        } as object)
+      : {}),
+  },
+  bankGridContent: {
+    flexGrow: 1,
     flexDirection: "row",
     flexWrap: "wrap",
-    justifyContent: "space-between", // 아이템 간 균등 배치
+    justifyContent: "space-between",
+    paddingBottom: 20,
   },
   bankItem: {
     width: "31%", // 3열 배치 (여백 포함)
@@ -665,10 +769,59 @@ const styles = StyleSheet.create({
   bankIconText: {
     fontSize: 10,
     fontWeight: "bold",
+    fontFamily: APP_FONT_FAMILY,
   },
   bankName: {
     fontSize: 12,
     color: "#333333",
     fontWeight: "500",
+    fontFamily: APP_FONT_FAMILY,
+  },
+
+  feedbackOverlay: {
+    flex: 1,
+    backgroundColor: "rgba(0,0,0,0.5)",
+    justifyContent: "center",
+    alignItems: "center",
+    paddingHorizontal: 32,
+  },
+  feedbackBox: {
+    width: "100%",
+    maxWidth: 320,
+    backgroundColor: "white",
+    borderRadius: 12,
+    paddingHorizontal: 24,
+    paddingTop: 24,
+    paddingBottom: 20,
+    alignItems: "center",
+  },
+  feedbackTitle: {
+    fontSize: 18,
+    fontWeight: "bold",
+    color: "#090A0A",
+    fontFamily: APP_FONT_FAMILY,
+    marginBottom: 12,
+  },
+  feedbackMessage: {
+    fontSize: 14,
+    color: "#333333",
+    fontFamily: APP_FONT_FAMILY,
+    textAlign: "center",
+    lineHeight: 20,
+    marginBottom: 24,
+  },
+  feedbackButton: {
+    width: "100%",
+    height: 44,
+    backgroundColor: "#2A3F96",
+    borderRadius: 8,
+    justifyContent: "center",
+    alignItems: "center",
+  },
+  feedbackButtonText: {
+    fontSize: 16,
+    fontWeight: "600",
+    color: "white",
+    fontFamily: APP_FONT_FAMILY,
   },
 });

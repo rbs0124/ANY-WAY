@@ -134,7 +134,10 @@ AUTH_PASSWORD_VALIDATORS = [
         "NAME": "django.contrib.auth.password_validation.UserAttributeSimilarityValidator",  # 사용자 정보와 유사성 검사
     },
     {
-        "NAME": "django.contrib.auth.password_validation.MinimumLengthValidator",  # 최소 길이 검사
+        "NAME": "django.contrib.auth.password_validation.MinimumLengthValidator",
+        "OPTIONS": {
+            "min_length": 8,
+        },
     },
     {
         "NAME": "django.contrib.auth.password_validation.CommonPasswordValidator",  # 흔한 비밀번호 검사
@@ -243,14 +246,59 @@ SOCKET_SERVER_URL = os.environ.get(
 # 'users' 앱의 'User' 모델을 통합 인증 모델로 사용합니다.
 AUTH_USER_MODEL = "users.User"
 
-# --- 16. 이메일 설정 (추가) ---
-EMAIL_BACKEND = os.environ.get(
-    "EMAIL_BACKEND", "django.core.mail.backends.smtp.EmailBackend"
+# --- 16. 이메일 설정 ---
+
+
+def _env_bool(name: str, default: bool = False) -> bool:
+    raw = os.environ.get(name)
+    if raw is None or str(raw).strip() == "":
+        return default
+    return str(raw).strip().lower() in ("true", "1", "yes", "on")
+
+
+EMAIL_HOST = (os.environ.get("EMAIL_HOST") or "").strip() or None
+EMAIL_PORT = _env_int("EMAIL_PORT", 587)
+EMAIL_USE_TLS = _env_bool("EMAIL_USE_TLS", False)
+EMAIL_USE_SSL = _env_bool("EMAIL_USE_SSL", False)
+EMAIL_HOST_USER = (os.environ.get("EMAIL_HOST_USER") or "").strip() or None
+EMAIL_HOST_PASSWORD = os.environ.get("EMAIL_HOST_PASSWORD") or None
+EMAIL_TIMEOUT = _env_int("EMAIL_TIMEOUT", 30)
+EMAIL_SSL_INSECURE = _env_bool("EMAIL_SSL_INSECURE", False)
+SITE_NAME = (os.environ.get("SITE_NAME") or "").strip() or "ANY-WAY"
+
+_explicit_email_backend = (os.environ.get("EMAIL_BACKEND") or "").strip()
+if _explicit_email_backend in {
+    "django.core.mail.backends.smtp.EmailBackend",
+    "users.email_backend.CertifiSMTPEmailBackend",
+}:
+    EMAIL_BACKEND = "users.email_backend.CertifiSMTPEmailBackend"
+elif _explicit_email_backend:
+    EMAIL_BACKEND = _explicit_email_backend
+elif EMAIL_HOST:
+    EMAIL_BACKEND = "users.email_backend.CertifiSMTPEmailBackend"
+elif DEBUG:
+    EMAIL_BACKEND = "django.core.mail.backends.console.EmailBackend"
+else:
+    EMAIL_BACKEND = "django.core.mail.backends.smtp.EmailBackend"
+
+_default_from = (os.environ.get("DEFAULT_FROM_EMAIL") or "").strip()
+if _default_from:
+    DEFAULT_FROM_EMAIL = _default_from
+elif EMAIL_HOST_USER:
+    DEFAULT_FROM_EMAIL = f"{SITE_NAME} <{EMAIL_HOST_USER}>"
+else:
+    DEFAULT_FROM_EMAIL = f"{SITE_NAME} <no-reply@any-way.local>"
+
+# --- 17. Celery / Redis 스케줄러 ---
+CELERY_BROKER_URL = os.environ.get("CELERY_BROKER_URL", "redis://127.0.0.1:6379/0")
+CELERY_RESULT_BACKEND = os.environ.get(
+    "CELERY_RESULT_BACKEND",
+    "redis://127.0.0.1:6379/0",
 )
-EMAIL_HOST = os.environ.get("EMAIL_HOST")
-EMAIL_PORT = int(os.environ.get("EMAIL_PORT", 587))
-EMAIL_USE_TLS = os.environ.get("EMAIL_USE_TLS") == "True"
-EMAIL_USE_SSL = os.environ.get("EMAIL_USE_SSL") == "True"
-EMAIL_HOST_USER = os.environ.get("EMAIL_HOST_USER")
-EMAIL_HOST_PASSWORD = os.environ.get("EMAIL_HOST_PASSWORD")
-DEFAULT_FROM_EMAIL = os.environ.get("DEFAULT_FROM_EMAIL")
+CELERY_ACCEPT_CONTENT = ["json"]
+CELERY_TASK_SERIALIZER = "json"
+CELERY_RESULT_SERIALIZER = "json"
+CELERY_TIMEZONE = TIME_ZONE
+CELERY_ENABLE_UTC = True
+CELERY_TASK_TRACK_STARTED = True
+CELERY_TASK_TIME_LIMIT = 300

@@ -7,20 +7,18 @@ import {
   ScrollView,
   Dimensions,
   BackHandler,
-  Platform,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { router, Stack } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import Markdown from "react-native-markdown-display";
 import { BottomNextButton } from "@/components/BottomNextButton";
+import { APP_FONT_FAMILY } from "@/constants/typography";
 
 // 약관 데이터 가져오기
 import { TERMS_DATA, TermsType } from "@/constants/TermsData";
 
 const { width } = Dimensions.get("window");
-const labelFont = Platform.OS === "ios" ? "Inter" : undefined;
-
 const TERMS_LIST: { key: TermsType; title: string; required: boolean }[] = [
   { key: "service", title: "서비스 이용 약관", required: true },
   { key: "privacy", title: "개인정보 처리 방침", required: true },
@@ -231,7 +229,7 @@ const styles = StyleSheet.create({
   },
   headerTitle: {
     fontSize: 24,
-    fontFamily: labelFont,
+    fontFamily: APP_FONT_FAMILY,
     fontWeight: "bold",
     color: "black",
   },
@@ -259,7 +257,7 @@ const styles = StyleSheet.create({
   },
   allAgreeText: {
     fontSize: 16,
-    fontFamily: labelFont,
+    fontFamily: APP_FONT_FAMILY,
     fontWeight: "500",
     color: "black",
     marginLeft: 8,
@@ -287,7 +285,7 @@ const styles = StyleSheet.create({
   },
   termText: {
     fontSize: 15,
-    fontFamily: labelFont,
+    fontFamily: APP_FONT_FAMILY,
     fontWeight: "400",
     color: "black",
     marginLeft: 8,
@@ -296,7 +294,7 @@ const styles = StyleSheet.create({
     marginTop: 10,
     color: "#FF1919",
     fontSize: 9,
-    fontFamily: labelFont,
+    fontFamily: APP_FONT_FAMILY,
     fontWeight: "400",
   },
   markdownScroll: {
@@ -313,27 +311,28 @@ const markdownStyles = StyleSheet.create({
     fontSize: 14,
     color: "black",
     lineHeight: 24,
-    textAlign: "justify", // 양쪽 정렬
+    textAlign: "justify",
+    fontFamily: APP_FONT_FAMILY,
   },
-  // heading2 (## 제목)
   heading2: {
     fontSize: 16,
     marginTop: 5,
     marginBottom: 5,
     fontWeight: "bold",
+    fontFamily: APP_FONT_FAMILY,
   },
-  // 볼드체 (**텍스트**)
   strong: {
     fontWeight: "bold",
+    fontFamily: APP_FONT_FAMILY,
   },
-  // 리스트 아이템 (1. 또는 -)
   list_item: {
     marginVertical: 2,
+    fontFamily: APP_FONT_FAMILY,
   },
-  // 인용문 (> 텍스트)
   blockquote: {
     backgroundColor: "#EFEFEF",
     padding: 10,
     borderRadius: 4,
+    fontFamily: APP_FONT_FAMILY,
   },
 });

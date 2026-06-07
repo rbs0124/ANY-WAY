@@ -22,6 +22,10 @@ import {
   getApiDebugInfo,
   getLoginRequestUrl,
 } from "@/constants/api";
+import {
+  APP_FONT_FAMILY,
+  TEXT_INPUT_OUTLINE_RESET,
+} from "@/constants/typography";
 
 export default function LoginScreen() {
   const [email, setEmail] = useState("");
@@ -301,6 +305,7 @@ const styles = StyleSheet.create({
     fontWeight: "600",
     color: "#000",
     textAlign: "center",
+    fontFamily: APP_FONT_FAMILY,
   },
   inputContainer: {
     width: "80%",
@@ -318,6 +323,7 @@ const styles = StyleSheet.create({
     fontSize: 13,
     color: "#c62828",
     textAlign: "center",
+    fontFamily: APP_FONT_FAMILY,
   },
   inputSpacing: {
     marginBottom: 22,
@@ -333,6 +339,8 @@ const styles = StyleSheet.create({
     paddingVertical: 8,
     fontSize: 14,
     color: "#000",
+    fontFamily: APP_FONT_FAMILY,
+    ...TEXT_INPUT_OUTLINE_RESET,
   },
   passwordInput: {
     paddingRight: 40,
@@ -370,6 +378,7 @@ const styles = StyleSheet.create({
     fontSize: 14,
     fontWeight: "500",
     color: "rgba(255,255,255,0.9)",
+    fontFamily: APP_FONT_FAMILY,
   },
   optionsContainer: {
     width: "80%",
@@ -406,6 +415,7 @@ const styles = StyleSheet.create({
     fontWeight: "500",
     color: "rgba(0,0,0,0.7)",
     textAlign: "center",
+    fontFamily: APP_FONT_FAMILY,
   },
   dividerContainer: {
     width: "100%",
@@ -435,10 +445,12 @@ const styles = StyleSheet.create({
     fontSize: 12,
     color: "#828282",
     textAlign: "center",
+    fontFamily: APP_FONT_FAMILY,
   },
   signupTextBold: {
     fontWeight: "700",
     color: "#4e4e4e",
+    fontFamily: APP_FONT_FAMILY,
   },
   signupButton: {
     width: "80%",
@@ -463,5 +475,6 @@ const styles = StyleSheet.create({
     fontSize: 14,
     fontWeight: "500",
     color: "rgba(255,255,255,0.9)",
+    fontFamily: APP_FONT_FAMILY,
   },
 });

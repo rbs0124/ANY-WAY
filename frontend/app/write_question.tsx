@@ -10,21 +10,28 @@ import {
   ScrollView,
   KeyboardAvoidingView,
   Modal,
-  Pressable,
   Animated,
-  Image, // React Native Image 사용
-  Alert, // 권한 거부 시 알림용
+  Image,
+  Alert,
+  ActivityIndicator,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
-import * as ImagePicker from "expo-image-picker"; // [추가] 이미지 피커 임포트
+import * as ImagePicker from "expo-image-picker";
 import BottomMenuBar from "@/components/BottomMenuBar";
 import { ModalShield } from "@/components/DismissKeyboard";
+import { API_BASE_URL } from "@/constants/api";
+import { useAuth } from "@/context/AuthContext";
+import {
+  supportNormalize,
+  supportScreenStyles,
+} from "@/constants/supportLayout";
+import {
+  APP_FONT_FAMILY,
+  TEXT_INPUT_OUTLINE_RESET,
+} from "@/constants/typography";
 
-// -------------------------------------------------------------------------
-// [1] 성공 팝업 컴포넌트
-// -------------------------------------------------------------------------
 interface SuccessPopupProps {
   visible: boolean;
   onConfirm: () => void;
@@ -43,7 +50,7 @@ function SuccessPopup({ visible, onConfirm }: SuccessPopupProps) {
         useNativeDriver: true,
       }).start();
     }
-  }, [visible]);
+  }, [visible, animValue]);
 
   const handleConfirm = () => {
     Animated.timing(animValue, {
@@ -94,21 +101,18 @@ function SuccessPopup({ visible, onConfirm }: SuccessPopupProps) {
   );
 }
 
-// -------------------------------------------------------------------------
-// [2] 메인 화면 컴포넌트
-// -------------------------------------------------------------------------
 export default function WriteQuestionScreen() {
   const router = useRouter();
+  const { ensureAccessToken } = useAuth();
   const [modalVisible, setModalVisible] = useState(false);
   const [title, setTitle] = useState("");
   const [content, setContent] = useState("");
-  const [selectedImage, setSelectedImage] = useState<string | null>(null); // [추가] 이미지 상태
+  const [selectedImage, setSelectedImage] = useState<string | null>(null);
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
-  // 에러 상태 관리
   const [titleError, setTitleError] = useState(false);
   const [contentError, setContentError] = useState(false);
 
-  // 시스템 뒤로가기 제어
   useEffect(() => {
     const backAction = () => {
       if (modalVisible) return true;
@@ -120,11 +124,9 @@ export default function WriteQuestionScreen() {
       backAction,
     );
     return () => backHandler.remove();
-  }, [modalVisible]);
+  }, [modalVisible, router]);
 
-  // [추가] 이미지 선택 함수
   const pickImage = async () => {
-    // 갤러리 접근 권한 요청 (필요 시 자동으로 뜸)
     const permissionResult =
       await ImagePicker.requestMediaLibraryPermissionsAsync();
 
@@ -157,12 +159,63 @@ export default function WriteQuestionScreen() {
     }
   };
 
-  // [추가] 이미지 삭제 함수
   const removeImage = () => {
     setSelectedImage(null);
   };
 
-  // 등록 버튼 핸들러
+  const submitInquiry = async () => {
+    setIsSubmitting(true);
+
+    try {
+      const access = await ensureAccessToken();
+      if (!access) {
+        Alert.alert("알림", "전송에 실패했습니다. 다시 시도해주세요.");
+        return;
+      }
+
+      const formData = new FormData();
+      formData.append("title", title.trim());
+      formData.append("content", content.trim());
+
+      if (selectedImage) {
+        const filename = selectedImage.split("/").pop() || "attachment.jpg";
+        const extensionMatch = /\.(\w+)$/.exec(filename);
+        const extension = extensionMatch ? extensionMatch[1].toLowerCase() : "jpg";
+        const mimeType =
+          extension === "png"
+            ? "image/png"
+            : extension === "jpg" || extension === "jpeg"
+              ? "image/jpeg"
+              : "image/jpeg";
+
+        formData.append("attachments", {
+          uri: selectedImage,
+          name: filename,
+          type: mimeType,
+        } as unknown as Blob);
+      }
+
+      const response = await fetch(`${API_BASE_URL}/support/inquiries/`, {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${access}`,
+        },
+        body: formData,
+      });
+
+      if (!response.ok) {
+        Alert.alert("알림", "전송에 실패했습니다. 다시 시도해주세요.");
+        return;
+      }
+
+      setModalVisible(true);
+    } catch {
+      Alert.alert("알림", "전송에 실패했습니다. 다시 시도해주세요.");
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
   const handleSubmit = () => {
     let hasError = false;
 
@@ -182,8 +235,7 @@ export default function WriteQuestionScreen() {
 
     if (hasError) return;
 
-    // 실제 전송 로직에는 selectedImage(uri)도 포함해서 보내면 됩니다.
-    setModalVisible(true);
+    void submitInquiry();
   };
 
   const handlePopupConfirm = () => {
@@ -202,28 +254,30 @@ export default function WriteQuestionScreen() {
   };
 
   return (
-    <SafeAreaView style={styles.container}>
-      <View style={styles.header}>
+    <SafeAreaView
+      style={supportScreenStyles.container}
+      edges={["top", "left", "right"]}
+    >
+      <View style={supportScreenStyles.header}>
         <TouchableOpacity
-          style={styles.backButton}
+          style={supportScreenStyles.backButton}
           onPress={() => router.push("/questions")}
           hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
         >
           <Ionicons name="chevron-back" size={26} color="white" />
         </TouchableOpacity>
-        <Text style={styles.headerTitle}>문의사항 작성</Text>
+        <Text style={supportScreenStyles.headerTitle}>문의사항 작성</Text>
       </View>
 
-      <View style={styles.contentWrapper}>
+      <View style={supportScreenStyles.contentWrapper}>
         <KeyboardAvoidingView
           behavior={Platform.OS === "ios" ? "padding" : undefined}
-          style={{ flex: 1 }}
+          style={styles.keyboardAvoidingView}
         >
           <ScrollView
-            contentContainerStyle={styles.scrollContent}
+            contentContainerStyle={supportScreenStyles.scrollContent}
             showsVerticalScrollIndicator={false}
           >
-            {/* 1. 제목 입력 */}
             <View style={styles.inputGroup}>
               <Text style={styles.label}>제목</Text>
               <View style={styles.inputBox}>
@@ -233,6 +287,7 @@ export default function WriteQuestionScreen() {
                   placeholderTextColor="#8E8E93"
                   value={title}
                   onChangeText={handleTitleChange}
+                  editable={!isSubmitting}
                 />
               </View>
               {titleError && (
@@ -240,7 +295,6 @@ export default function WriteQuestionScreen() {
               )}
             </View>
 
-            {/* 2. 내용 입력 */}
             <View style={styles.inputGroup}>
               <Text style={styles.label}>내용</Text>
               <View style={[styles.inputBox, styles.textAreaBox]}>
@@ -252,6 +306,7 @@ export default function WriteQuestionScreen() {
                   textAlignVertical="top"
                   value={content}
                   onChangeText={handleContentChange}
+                  editable={!isSubmitting}
                 />
               </View>
               {contentError && (
@@ -259,11 +314,9 @@ export default function WriteQuestionScreen() {
               )}
             </View>
 
-            {/* 3. 사진 첨부 (수정됨) */}
             <View style={styles.inputGroup}>
               <Text style={styles.label}>사진 첨부</Text>
               {selectedImage ? (
-                // 이미지가 있을 때: 미리보기 + 삭제 버튼
                 <View style={styles.photoBox}>
                   <Image
                     source={{ uri: selectedImage }}
@@ -274,28 +327,40 @@ export default function WriteQuestionScreen() {
                     style={styles.removeImageButton}
                     onPress={removeImage}
                     hitSlop={{ top: 5, bottom: 5, left: 5, right: 5 }}
+                    disabled={isSubmitting}
                   >
                     <Ionicons name="close-circle" size={24} color="#FF3B30" />
                   </TouchableOpacity>
                 </View>
               ) : (
-                // 이미지가 없을 때: 카메라 아이콘 (선택 버튼)
-                <TouchableOpacity style={styles.photoBox} onPress={pickImage}>
+                <TouchableOpacity
+                  style={styles.photoBox}
+                  onPress={pickImage}
+                  disabled={isSubmitting}
+                >
                   <Ionicons name="camera-outline" size={30} color="#8E8E93" />
                 </TouchableOpacity>
               )}
             </View>
 
-            <View style={{ height: 100 }} />
+            <View style={styles.scrollBottomSpacer} />
           </ScrollView>
 
           <View style={styles.submitButtonContainer}>
             <TouchableOpacity
-              style={styles.submitButton}
+              style={[
+                styles.submitButton,
+                isSubmitting && styles.submitButtonDisabled,
+              ]}
               onPress={handleSubmit}
               activeOpacity={0.8}
+              disabled={isSubmitting}
             >
-              <Text style={styles.submitButtonText}>문의 등록하기</Text>
+              {isSubmitting ? (
+                <ActivityIndicator color="#FFFFFF" />
+              ) : (
+                <Text style={styles.submitButtonText}>문의 등록하기</Text>
+              )}
             </TouchableOpacity>
           </View>
         </KeyboardAvoidingView>
@@ -306,10 +371,6 @@ export default function WriteQuestionScreen() {
     </SafeAreaView>
   );
 }
-
-// -------------------------------------------------------------------------
-// [3] 스타일 정의
-// -------------------------------------------------------------------------
 
 const popupStyles = StyleSheet.create({
   modalOverlay: {
@@ -337,6 +398,7 @@ const popupStyles = StyleSheet.create({
     color: "black",
     marginBottom: 15,
     textAlign: "center",
+    fontFamily: APP_FONT_FAMILY,
   },
   popupDescription: {
     fontSize: 12,
@@ -345,6 +407,7 @@ const popupStyles = StyleSheet.create({
     textAlign: "center",
     lineHeight: 18,
     marginBottom: 20,
+    fontFamily: APP_FONT_FAMILY,
   },
   confirmButton: {
     width: 100,
@@ -358,57 +421,29 @@ const popupStyles = StyleSheet.create({
     color: "white",
     fontSize: 14,
     fontWeight: "600",
+    fontFamily: APP_FONT_FAMILY,
   },
 });
 
 const styles = StyleSheet.create({
-  container: {
+  keyboardAvoidingView: {
     flex: 1,
-    paddingTop: Platform.OS === "android" ? "10%" : 0,
-    backgroundColor: "#152980",
-  },
-  header: {
-    height: "7%",
-    justifyContent: "center",
-    alignItems: "center",
-    position: "relative",
-  },
-  backButton: {
-    position: "absolute",
-    left: "5%",
-    paddingTop: "1%",
-    zIndex: 10,
-  },
-  headerTitle: {
-    color: "white",
-    fontSize: 20,
-    fontWeight: "700",
-  },
-  contentWrapper: {
-    flex: 1,
-    backgroundColor: "#F8F8F8",
-    borderTopLeftRadius: 40,
-    borderTopRightRadius: 40,
-    marginTop: 20,
-    overflow: "hidden",
-  },
-  scrollContent: {
-    paddingHorizontal: 22,
-    paddingTop: 42,
+    width: "100%",
   },
   inputGroup: {
-    marginBottom: 18,
+    marginBottom: supportNormalize(18),
   },
   label: {
-    fontSize: 16,
+    fontSize: supportNormalize(16),
     fontWeight: "600",
     color: "black",
-    marginBottom: 8,
-    marginLeft: 4,
+    marginBottom: supportNormalize(8),
+    marginLeft: supportNormalize(4),
+    fontFamily: APP_FONT_FAMILY,
   },
   inputBox: {
     backgroundColor: "white",
-    borderRadius: 10,
+    borderRadius: supportNormalize(10),
     borderWidth: 0.5,
     borderColor: "rgba(0, 0, 0, 0.30)",
     shadowColor: "#000",
@@ -417,60 +452,62 @@ const styles = StyleSheet.create({
     shadowRadius: 2,
     elevation: 2,
     justifyContent: "center",
-    paddingHorizontal: 11,
-    height: 50,
+    paddingHorizontal: supportNormalize(11),
+    height: supportNormalize(50),
   },
   textInput: {
-    fontSize: 16,
+    fontSize: supportNormalize(16),
     color: "black",
     height: "100%",
+    fontFamily: APP_FONT_FAMILY,
+    ...TEXT_INPUT_OUTLINE_RESET,
   },
   textAreaBox: {
-    height: 120,
+    height: supportNormalize(120),
     justifyContent: "flex-start",
-    paddingTop: 10,
-    paddingBottom: 10,
+    paddingTop: supportNormalize(10),
+    paddingBottom: supportNormalize(10),
   },
   textAreaInput: {
     height: "100%",
   },
-
-  // [수정] 사진 관련 스타일
   photoBox: {
-    width: 120,
-    height: 120,
+    width: supportNormalize(120),
+    height: supportNormalize(120),
     backgroundColor: "#F3F3F5",
-    borderRadius: 10,
+    borderRadius: supportNormalize(10),
     borderWidth: 0.5,
     borderColor: "rgba(0, 0, 0, 0.30)",
     justifyContent: "center",
     alignItems: "center",
-    overflow: "visible", // 삭제 버튼이 튀어나오게 하려면 visible
-    position: "relative", // 자식 absolute 배치를 위해
+    overflow: "visible",
+    position: "relative",
   },
   previewImage: {
     width: "100%",
     height: "100%",
-    borderRadius: 10,
+    borderRadius: supportNormalize(10),
   },
   removeImageButton: {
     position: "absolute",
-    top: -8,
-    right: -8,
-    backgroundColor: "white", // 아이콘 뒤 배경
-    borderRadius: 12,
+    top: supportNormalize(-8),
+    right: supportNormalize(-8),
+    backgroundColor: "white",
+    borderRadius: supportNormalize(12),
   },
-
+  scrollBottomSpacer: {
+    height: supportNormalize(100),
+  },
   submitButtonContainer: {
     position: "absolute",
-    bottom: 110,
-    left: 22,
-    right: 22,
+    bottom: supportNormalize(110),
+    left: supportNormalize(22),
+    right: supportNormalize(22),
   },
   submitButton: {
     backgroundColor: "#152980",
-    borderRadius: 10,
-    height: 50,
+    borderRadius: supportNormalize(10),
+    height: supportNormalize(50),
     justifyContent: "center",
     alignItems: "center",
     shadowColor: "#000",
@@ -479,16 +516,20 @@ const styles = StyleSheet.create({
     shadowRadius: 2,
     elevation: 3,
   },
+  submitButtonDisabled: {
+    opacity: 0.7,
+  },
   submitButtonText: {
     color: "white",
-    fontSize: 16,
+    fontSize: supportNormalize(16),
     fontWeight: "700",
+    fontFamily: APP_FONT_FAMILY,
   },
   errorText: {
-    marginTop: 10,
+    marginTop: supportNormalize(10),
     color: "#FF1919",
-    fontSize: 9,
-    fontFamily: "Inter",
+    fontSize: supportNormalize(9),
+    fontFamily: APP_FONT_FAMILY,
     fontWeight: "400",
   },
 });

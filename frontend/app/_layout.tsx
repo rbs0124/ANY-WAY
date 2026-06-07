@@ -2,6 +2,7 @@ import { Stack, useRouter, useSegments } from "expo-router";
 import "react-native-reanimated";
 import { AuthProvider, useAuth } from "../context/AuthContext";
 import { useRedirectToActiveDepartureRoom } from "@/hooks/useRedirectToActiveDepartureRoom";
+import { useNotificationDeepLink } from "@/hooks/useNotificationDeepLink";
 import { View, ActivityIndicator, useColorScheme } from "react-native";
 import { useEffect } from "react";
 import {
@@ -11,6 +12,9 @@ import {
 } from "@react-navigation/native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import * as SplashScreen from "expo-splash-screen";
+import { setupGlobalTypography } from "@/lib/setup-global-typography";
+
+setupGlobalTypography();
 
 SplashScreen.preventAutoHideAsync();
 
@@ -21,6 +25,7 @@ const InitialLayout = () => {
   const router = useRouter();
   const colorScheme = useColorScheme();
   useRedirectToActiveDepartureRoom();
+  useNotificationDeepLink();
 
   useEffect(() => {
     async function prepare() {

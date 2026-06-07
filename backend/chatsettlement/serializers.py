@@ -23,6 +23,7 @@ class ChatParticipantSerializer(serializers.ModelSerializer):
 
     user_id = serializers.IntegerField(source="user.id", read_only=True)
     bank_account = serializers.CharField(source="user.bank_account", read_only=True)
+    account_holder = serializers.SerializerMethodField()
 
     class Meta:
         # 직렬화할 모델 클래스를 나타내는 변수입니다.
@@ -38,7 +39,13 @@ class ChatParticipantSerializer(serializers.ModelSerializer):
             "joined_at",
             "left_at",
             "bank_account",
+            "account_holder",
         ]
+
+    def get_account_holder(self, obj) -> str:
+        if not obj.user:
+            return ""
+        return obj.user.nickname or obj.user.email or ""
 
 
 class SettlementShareSerializer(serializers.ModelSerializer):
@@ -104,6 +111,9 @@ class SettlementSerializer(serializers.ModelSerializer):
     # unconfirmed_participants는 아직 정산이 완료되지 않은 사용자 목록입니다.
     # 프론트에서 결제자에게 “미확인 사용자 리스트”를 보여줄 때 사용합니다.
     unconfirmed_participants = serializers.SerializerMethodField()
+    payer_nickname = serializers.SerializerMethodField()
+    payer_account_holder = serializers.SerializerMethodField()
+    payer_bank_account = serializers.SerializerMethodField()
 
     class Meta:
         # 직렬화할 모델 클래스를 나타내는 변수입니다.
@@ -120,9 +130,27 @@ class SettlementSerializer(serializers.ModelSerializer):
             "deadline_at",
             "shares",
             "unconfirmed_participants",
+            "payer_nickname",
+            "payer_account_holder",
+            "payer_bank_account",
         ]
         # 읽기 전용 필드를 정의하는 딕셔너리입니다.
         read_only_fields = ["payer", "settlement_status", "started_at", "completed_at"]
+
+    def get_payer_nickname(self, obj) -> str:
+        if not obj.payer:
+            return ""
+        return obj.payer.nickname or obj.payer.email or ""
+
+    def get_payer_account_holder(self, obj) -> str:
+        if not obj.payer:
+            return ""
+        return obj.payer.nickname or obj.payer.email or ""
+
+    def get_payer_bank_account(self, obj) -> str:
+        if not obj.payer:
+            return ""
+        return obj.payer.bank_account or ""
 
     def get_unconfirmed_participants(self, obj):
         """
@@ -274,6 +302,8 @@ class SettlementHistorySerializer(serializers.ModelSerializer):
             "chat_room_id_snapshot",
             "ride_post_id_snapshot",
             "payer_nickname",
+            "departure_snapshot",
+            "destination_snapshot",
             "total_amount",
             "per_user_amount",
             "is_confirmed",

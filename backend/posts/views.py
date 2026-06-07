@@ -35,6 +35,9 @@ from chatsettlement.services import (
     publish_system_message,
     broadcast_chat_participants_updated,
     is_chat_settlement_ready_for_post_delete,
+    get_user_student_id,
+    format_chat_join_message,
+    format_chat_leave_message,
 )
 
 # =========================================================
@@ -281,10 +284,15 @@ class PostJoinView(generics.CreateAPIView):
                     announce_join = True
 
                 if announce_join:
-                    publish_system_message(
-                        post.chatroom,
-                        f"{nickname} 님이 채팅방에 입장했습니다.",
+                    post.current_members = post.participants.count()
+                    post.save(update_fields=["current_members"])
+                    student_id = get_user_student_id(user)
+                    join_message = format_chat_join_message(
+                        student_id,
+                        post.current_members,
+                        post.max_members,
                     )
+                    publish_system_message(post.chatroom, join_message)
                     broadcast_chat_participants_updated(post.chatroom)
 
                 print(
@@ -305,6 +313,8 @@ class PostJoinView(generics.CreateAPIView):
 
         # 3. 참여 처리
         Participant.objects.create(post=post, user=user)
+
+        announce_join = False
 
         # 채팅방 참여(MEMBER) 자동 등록 로직 병합
         if post.chatroom:
@@ -327,25 +337,34 @@ class PostJoinView(generics.CreateAPIView):
                 participant.save(update_fields=["left_at"])
                 announce_join = True
 
-            if announce_join:
-                publish_system_message(
-                    post.chatroom,
-                    f"{nickname} 님이 채팅방에 입장했습니다.",
-                )
-                broadcast_chat_participants_updated(post.chatroom)
             print(f"DEBUG: User {user.id} joined chat room {post.chatroom.id}, created={created}")
         else:
             print(f"DEBUG: Post {post.id} has no chatroom")
-        
+
         # 4. 현재 인원 업데이트 (DB 필드도 갱신)
         post.current_members = post.participants.count()
         if post.current_members >= post.max_members:
             post.status = 'FULL'
         post.save()
 
+        if post.chatroom and announce_join:
+            student_id = get_user_student_id(user)
+            join_message = format_chat_join_message(
+                student_id,
+                post.current_members,
+                post.max_members,
+            )
+            publish_system_message(post.chatroom, join_message)
+            broadcast_chat_participants_updated(post.chatroom)
+
         # 5. 알림 전송 (나를 제외한 기존 멤버들에게)
         members_to_notify = [p.user for p in post.participants.all() if p.user != user]
-        message = f"[{user.username}]님이 입장했습니다. ({post.current_members}/{post.max_members})"
+        student_id = get_user_student_id(user)
+        message = format_chat_join_message(
+            student_id,
+            post.current_members,
+            post.max_members,
+        )
         
         for member in members_to_notify:
             settings, _ = UserNotificationSettings.objects.get_or_create(user=member)
@@ -390,11 +409,6 @@ class PostLeaveView(generics.CreateAPIView):
                 # 정산 중 나갈 수 없는 로직은 프론트엔드에서 1차 차단하거나 여기서 예외 처리
                 chat_participant.left_at = timezone.now()
                 chat_participant.save(update_fields=['left_at'])
-                publish_system_message(
-                    post.chatroom,
-                    f"{chat_participant.nickname} 님이 채팅방을 나갔습니다.",
-                )
-                broadcast_chat_participants_updated(post.chatroom)
             except ChatParticipant.DoesNotExist:
                 pass
 
@@ -402,6 +416,16 @@ class PostLeaveView(generics.CreateAPIView):
         post.current_members = post.participants.count()
         post.status = 'OPEN' # 한 명 나갔으니 다시 오픈
         post.save()
+
+        if post.chatroom:
+            student_id = get_user_student_id(user)
+            leave_message = format_chat_leave_message(
+                student_id,
+                post.current_members,
+                post.max_members,
+            )
+            publish_system_message(post.chatroom, leave_message)
+            broadcast_chat_participants_updated(post.chatroom)
 
         remaining = post.participants.count()
 
@@ -433,7 +457,12 @@ class PostLeaveView(generics.CreateAPIView):
         # 혹시라도 나가는 사람(user)이 명단에 있으면 제거 (자기한테 알림 안 가게)
         if user in members_to_notify:
             members_to_notify.remove(user)
-        message = f"[{user.username}]님이 퇴장했습니다. ({post.current_members}/{post.max_members})"
+        student_id = get_user_student_id(user)
+        message = format_chat_leave_message(
+            student_id,
+            post.current_members,
+            post.max_members,
+        )
 
         for member in members_to_notify:
             settings, _ = UserNotificationSettings.objects.get_or_create(user=member)
@@ -513,6 +542,34 @@ class PostRequestPaymentView(generics.CreateAPIView):
         }, status=status.HTTP_201_CREATED)
 
 
+def _format_settlement_route(departure: str, destination: str) -> str:
+    departure = (departure or "").strip()
+    destination = (destination or "").strip()
+    if departure and destination:
+        return f"{departure} → {destination}"
+    if departure:
+        return departure
+    if destination:
+        return destination
+    return ""
+
+
+def _resolve_history_route(history, post=None) -> str:
+    if post is not None:
+        route = _format_settlement_route(post.departure, post.destination)
+        if route:
+            return route
+
+    route = _format_settlement_route(
+        getattr(history, "departure_snapshot", ""),
+        getattr(history, "destination_snapshot", ""),
+    )
+    if route:
+        return route
+
+    return f"택시팟 정산 (결제자: {history.payer_nickname})"
+
+
 # --- 2-4. [추가] 내 정산 내역 조회 (Settlement List) ---
 # (feature/settlements 브랜치에서 가져온 기능)
 class SettlementListView(generics.ListAPIView):
@@ -524,4 +581,100 @@ class SettlementListView(generics.ListAPIView):
         
         # 내가 '참여'한 정산 내역만 가져오기 (SettlementParticipant 테이블 조회)
         # (내가 돈 낼 사람으로 등록된 건들)
-        return SettlementParticipant.objects.filter(user=user)
+        return (
+            SettlementParticipant.objects.filter(user=user)
+            .select_related(
+                "settlement",
+                "settlement__post",
+                "user",
+            )
+            .prefetch_related(
+                "settlement__participants",
+                "settlement__participants__user",
+            )
+            .order_by("-settlement__created_at", "-id")
+        )
+
+    def list(self, request, *args, **kwargs):
+        queryset = self.filter_queryset(self.get_queryset())
+        serializer = self.get_serializer(queryset, many=True)
+        results = list(serializer.data)
+
+        from chatsettlement.models import SettlementHistory
+
+        histories = (
+            SettlementHistory.objects.filter(user=request.user)
+            .order_by("-created_at", "-id")
+        )
+
+        covered_post_ids = set()
+        for participant in queryset:
+            post_id = participant.settlement.post_id
+            if post_id:
+                covered_post_ids.add(post_id)
+
+        for history in histories:
+            if history.ride_post_id_snapshot in covered_post_ids:
+                continue
+
+            post = None
+            try:
+                post = Post.objects.get(id=history.ride_post_id_snapshot)
+            except Post.DoesNotExist:
+                post = None
+
+            if post and not (
+                history.departure_snapshot and history.destination_snapshot
+            ):
+                history.departure_snapshot = post.departure or ""
+                history.destination_snapshot = post.destination or ""
+                history.save(
+                    update_fields=["departure_snapshot", "destination_snapshot"]
+                )
+
+            route = _resolve_history_route(history, post)
+            if post:
+                start_local = timezone.localtime(post.boarding_time)
+                start_time = start_local.strftime("%H:%M")
+            else:
+                start_time = timezone.localtime(history.created_at).strftime("%H:%M")
+
+            end_time = timezone.localtime(history.created_at).strftime("%H:%M")
+            date_str = timezone.localtime(history.created_at).strftime("%Y.%m.%d")
+
+            if history.per_user_amount > 0:
+                passengers_count = max(
+                    1, history.total_amount // history.per_user_amount
+                )
+            else:
+                passengers_count = 1
+
+            results.append(
+                {
+                    "id": f"history-{history.id}",
+                    "total_amount": history.total_amount,
+                    "amount_per_person": history.per_user_amount,
+                    "has_paid": history.is_confirmed,
+                    "date": date_str,
+                    "route": route,
+                    "start_time": start_time,
+                    "end_time": end_time,
+                    "passengers_count": passengers_count,
+                    "passengers_list": [
+                        {
+                            "name": history.payer_nickname,
+                            "id": history.payer_nickname,
+                        }
+                    ],
+                }
+            )
+
+        results.sort(
+            key=lambda item: (
+                str(item.get("date", "")),
+                str(item.get("start_time", "")),
+            ),
+            reverse=True,
+        )
+
+        return Response(results)

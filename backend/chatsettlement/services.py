@@ -30,6 +30,76 @@ from .models import (
 logger = logging.getLogger(__name__)
 
 
+def get_user_student_id(user) -> str:
+    return str(
+        getattr(user, "nickname", "") or getattr(user, "email", "") or "사용자"
+    )
+
+
+def resolve_chat_room_max_members(chat_room: ChatRoom) -> int:
+    from posts.models import Post
+
+    if chat_room.ride_post_id:
+        try:
+            post = Post.objects.get(id=chat_room.ride_post_id)
+            return post.max_members
+        except Post.DoesNotExist:
+            pass
+    return 4
+
+
+def count_active_chat_participants(chat_room: ChatRoom) -> int:
+    return chat_room.participants.filter(left_at__isnull=True).count()
+
+
+def format_chat_join_message(student_id: str, current: int, max_members: int) -> str:
+    return (
+        f"[{student_id}]님이 채팅방에 입장하셨습니다. "
+        f"( {current} / {max_members} )"
+    )
+
+
+def format_chat_leave_message(student_id: str, current: int, max_members: int) -> str:
+    return (
+        f"[{student_id}]님이 채팅방에 퇴장하셨습니다. "
+        f"( {current} / {max_members} )"
+    )
+
+
+def parse_bank_account_storage(stored: str) -> tuple[str, str]:
+    text = (stored or "").strip()
+    if not text:
+        return "", ""
+    last_space = text.rfind(" ")
+    if last_space <= 0:
+        return "", text
+    bank_name = text[:last_space].strip()
+    account_number = text[last_space + 1 :].strip()
+    if account_number.isdigit():
+        return bank_name, account_number
+    return "", text
+
+
+def format_settlement_payment_message(
+    payer_name: str,
+    per_user_amount: int,
+    account_number: str,
+    bank_name: str,
+    account_holder: str,
+) -> str:
+    return (
+        f"{payer_name}님에게 {per_user_amount}원을 입금해 주세요!\n"
+        f"계좌번호: {account_number} {bank_name} (예금주 : {account_holder})"
+    )
+
+
+def format_deposit_confirm_request_notification(participant_nickname: str) -> str:
+    return (
+        f"[{participant_nickname}]님이 결제 확인을 요청했어요! "
+        "입금 확인 후 결제 완료를 체크해주세요."
+    )
+
+
 # 정산 시작 시 한 사람당 금액을 계산하는 헬퍼 함수입니다.
 def calculate_per_user_amount(total_amount: int, participant_count: int) -> int:
     """
@@ -228,13 +298,18 @@ def upload_transfer_proof_service(
     해당 사용자의 SettlementShare에 이미지를 저장하고 상태를 갱신합니다.
     """
     # participant는 현재 채팅방에서의 참여자 정보를 나타내는 객체입니다.
-    participant = ChatParticipant.objects.select_for_update().get(
-        chat_room=chat_room,
-        user=user,
+    participant = (
+        ChatParticipant.objects.select_for_update()
+        .filter(chat_room=chat_room, user=user, left_at__isnull=True)
+        .first()
     )
+    if participant is None:
+        raise ChatParticipant.DoesNotExist()
 
     # settlement는 채팅방에 연결된 정산 정보를 나타내는 객체입니다.
-    settlement = chat_room.settlement
+    settlement = getattr(chat_room, "settlement", None)
+    if settlement is None:
+        raise SettlementShare.DoesNotExist()
 
     # share는 참여자에 해당하는 정산 항목을 나타내는 객체입니다.
     share = SettlementShare.objects.select_for_update().get(
@@ -300,6 +375,59 @@ def confirm_share_service(
     return share
 
 
+def sync_posts_settlement_from_chat(
+    chat_room: ChatRoom,
+    settlement: Settlement,
+) -> None:
+    """
+    채팅 정산 완료 시 posts 앱의 Settlement/SettlementParticipant에 동기화합니다.
+    GET /api/posts/my-settlements/ 정산 내역 화면에서 조회할 수 있도록 합니다.
+    """
+    from posts.models import Post, Settlement as PostSettlement
+    from posts.models import SettlementParticipant as PostSettlementParticipant
+
+    post_id = chat_room.ride_post_id
+    if not post_id:
+        return
+
+    try:
+        post = Post.objects.get(id=post_id)
+    except Post.DoesNotExist:
+        return
+
+    is_completed = settlement.settlement_status in (
+        SettlementStatus.COMPLETED,
+        SettlementStatus.FORCE_CLOSED,
+    )
+    post_settlement, _ = PostSettlement.objects.update_or_create(
+        post=post,
+        defaults={
+            "total_amount": settlement.total_amount,
+            "amount_per_person": settlement.per_user_amount,
+            "is_completed": is_completed,
+        },
+    )
+
+    for participant in chat_room.participants.all():
+        share = settlement.shares.filter(participant=participant).first()
+        if participant.user_id == settlement.payer_id:
+            has_paid = True
+        elif share is not None:
+            has_paid = share.transfer_status == TransferStatus.CONFIRMED_BY_PAYER
+        else:
+            has_paid = False
+
+        PostSettlementParticipant.objects.update_or_create(
+            settlement=post_settlement,
+            user=participant.user,
+            defaults={"has_paid": has_paid},
+        )
+
+    if is_completed and post.status != "CLOSED":
+        post.status = "CLOSED"
+        post.save(update_fields=["status"])
+
+
 def create_settlement_histories_for_room(
     chat_room: ChatRoom,
     settlement: Settlement,
@@ -316,6 +444,18 @@ def create_settlement_histories_for_room(
         else "결제자"
     )
 
+    departure_snapshot = ""
+    destination_snapshot = ""
+    if chat_room.ride_post_id:
+        from posts.models import Post
+
+        try:
+            ride_post = Post.objects.get(id=chat_room.ride_post_id)
+            departure_snapshot = ride_post.departure or ""
+            destination_snapshot = ride_post.destination or ""
+        except Post.DoesNotExist:
+            pass
+
     for participant in all_participants:
         # share_qs는 해당 참여자에 대한 정산 항목 쿼리셋입니다.
         share_qs = settlement.shares.filter(participant=participant)
@@ -329,60 +469,76 @@ def create_settlement_histories_for_room(
             chat_room_id_snapshot=chat_room.id,
             ride_post_id_snapshot=chat_room.ride_post_id,
             payer_nickname=payer_nickname,
+            departure_snapshot=departure_snapshot,
+            destination_snapshot=destination_snapshot,
             total_amount=settlement.total_amount,
             per_user_amount=settlement.per_user_amount,
             is_confirmed=is_confirmed,
         )
 
+    sync_posts_settlement_from_chat(chat_room, settlement)
+
+
+def broadcast_room_event(event_name: str, payload: dict) -> None:
+    try:
+        url = f"{settings.SOCKET_SERVER_URL.rstrip('/')}/events"
+        requests.post(
+            url,
+            json={"event": event_name, "payload": payload},
+            timeout=2,
+        )
+    except Exception as exc:
+        logger.warning("Socket event broadcast failed (%s): %s", event_name, exc)
+
 
 @transaction.atomic
 def auto_close_settlement_service(chat_room: ChatRoom) -> None:
     """
-    출발 시간 이후 2시간이 경과했을 때 정산을 강제 종료하는 서비스 함수입니다.
-    Celery나 cron에서 주기적으로 호출할 수 있습니다.
+    출발(boarding_time) 기준 2시간 경과 시 채팅방·공고·채팅 로그를 DB에서 완전 삭제합니다.
+    정산 히스토리를 남기지 않으며 Celery 스케줄러 또는 force-close API에서 호출합니다.
     """
-    # settlement는 채팅방에 연결된 정산 정보를 나타내는 객체입니다.
-    settlement = getattr(chat_room, "settlement", None)
-    if settlement is None:
-        # 정산이 생성되지 않은 방은 강제 종료 처리만 합니다.
-        chat_room.room_status = ChatRoomStatus.FORCE_CLOSED
-        chat_room.deleted_at = timezone.now()
-        chat_room.save()
+    from posts.models import Post
+
+    chat_room = ChatRoom.objects.select_for_update().filter(pk=chat_room.pk).first()
+    if chat_room is None:
         return
 
-    # 이미 완료된 정산은 건너뜁니다.
-    if settlement.settlement_status == SettlementStatus.COMPLETED:
-        return
+    post = Post.objects.filter(chatroom_id=chat_room.id).first()
+    if post is None and chat_room.ride_post_id:
+        post = Post.objects.filter(id=chat_room.ride_post_id).first()
 
-    # 아직 완료되지 않은 shares를 가져옵니다.
-    # pending_shares는 미확인 또는 미입금 상태의 정산 항목 목록입니다.
-    pending_shares = settlement.shares.exclude(
-        transfer_status=TransferStatus.CONFIRMED_BY_PAYER
+    post_id = post.id if post is not None else None
+    chatroom_id = chat_room.id
+    author_id = post.author_id if post is not None else chat_room.created_by_id
+    ride_post_id = post_id if post_id is not None else chat_room.ride_post_id
+
+    SettlementHistory.objects.filter(chat_room_id_snapshot=chatroom_id).delete()
+    if ride_post_id:
+        SettlementHistory.objects.filter(
+            ride_post_id_snapshot=ride_post_id
+        ).delete()
+
+    broadcast_room_event(
+        "room.deleted",
+        {
+            "post_id": post_id,
+            "chatroom_id": chatroom_id,
+            "chat_room_id": chatroom_id,
+            "author_id": author_id,
+            "reason": "scheduler_expired",
+        },
     )
 
-    # 각 항목에 강제 종료 상태를 기록합니다.
-    for share in pending_shares:
-        share.transfer_status = TransferStatus.NO_TRANSFER_FORCE_CLOSED
-        share.save()
+    if post is not None:
+        post.delete()
 
-        participant = share.participant
-        participant.settlement_status = (
-            ParticipantSettlementStatus.UNPAID_FORCE_CLOSED
-        )
-        participant.can_leave = True
-        participant.save()
+    ChatRoom.objects.filter(pk=chatroom_id).delete()
 
-    # 정산과 채팅방을 강제 종료 상태로 변경합니다.
-    settlement.settlement_status = SettlementStatus.FORCE_CLOSED
-    settlement.force_closed_at = timezone.now()
-    settlement.save()
-
-    chat_room.room_status = ChatRoomStatus.FORCE_CLOSED
-    chat_room.deleted_at = timezone.now()
-    chat_room.save()
-
-    # 강제 종료된 상태로도 히스토리를 생성합니다.
-    create_settlement_histories_for_room(chat_room, settlement)
+    logger.info(
+        "Destroyed expired chat room chat_room_id=%s post_id=%s",
+        chatroom_id,
+        post_id,
+    )
 
 
 def broadcast_chat_message_payload(chat_room_id: int, message_payload: dict) -> None:

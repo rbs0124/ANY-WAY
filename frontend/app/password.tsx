@@ -22,6 +22,10 @@ import { router, Stack, useLocalSearchParams } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import { API_BASE_URL } from "@/constants/api";
 import { useAuth } from "@/context/AuthContext";
+import {
+  APP_FONT_FAMILY,
+  TEXT_INPUT_OUTLINE_RESET,
+} from "@/constants/typography";
 
 /** DRF 등 API JSON의 `detail` / `error` / 필드 오류에서 메시지 추출 */
 function extractApiErrorMessage(data: unknown): string | null {
@@ -108,6 +112,7 @@ export default function PasswordScreen() {
   const [showNewPassword, setShowNewPassword] = useState(false);
 
   const [isLoading, setIsLoading] = useState(false);
+  const [isCurrentPasswordVerified, setIsCurrentPasswordVerified] = useState(false);
 
   // Errors
   const [currentPasswordError, setCurrentPasswordError] = useState<
@@ -125,8 +130,12 @@ export default function PasswordScreen() {
   // 성공 알림 모달 (Alert가 웹에서 표시되지 않는 문제 회피)
   const [successModalVisible, setSuccessModalVisible] = useState(false);
 
+  // 정규식: 영문, 숫자 포함 8~12자
+  const passwordRegex =
+    /^(?=.*[A-Za-z])(?=.*\d)[A-Za-z\d!@#$%^&*()_+\-=\[\]{};':"\\|,.<>\/?]{8,12}$/;
+
   // Timer
-  const [timer, setTimer] = useState(300);
+  const [timer, setTimer] = useState(600);
   const [isResendDisabled, setIsResendDisabled] = useState(false);
   const [resendSeconds, setResendSeconds] = useState(0);
 
@@ -178,6 +187,12 @@ export default function PasswordScreen() {
     }
   }, [isResendDisabled, resendSeconds]);
 
+  useEffect(() => {
+    if (mode === "change" && step === 3 && !isCurrentPasswordVerified) {
+      setStep(0);
+    }
+  }, [mode, step, isCurrentPasswordVerified]);
+
   const formatTime = (seconds: number) => {
     const minutes = Math.floor(seconds / 60);
     const rem = seconds % 60;
@@ -185,18 +200,47 @@ export default function PasswordScreen() {
   };
 
   const verifyCurrentPasswordApi = async () => {
-    if (!currentPassword) {
+    if (!currentPassword.trim()) {
       setCurrentPasswordError("※ 비밀번호를 입력해주세요.");
       return;
     }
+
     setCurrentPasswordError(null);
-    if (mode === "change") {
-      setStep(3);
-      return;
-    }
     setIsLoading(true);
 
     try {
+      if (mode === "change") {
+        const access = await ensureAccessToken();
+        if (!access) {
+          Alert.alert("오류", "로그인이 필요합니다.");
+          return;
+        }
+
+        const response = await fetch(
+          `${API_BASE_URL}/users/password/verify-current/`,
+          {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              Authorization: `Bearer ${access}`,
+            },
+            body: JSON.stringify({ current_password: currentPassword }),
+          },
+        );
+        const data = await parseResponseJson(response);
+
+        if (response.ok) {
+          setIsCurrentPasswordVerified(true);
+          setStep(3);
+          return;
+        }
+
+        Alert.alert("알림", "현재 비밀번호가 일치하지 않습니다.");
+        setCurrentPasswordError("※ 현재 비밀번호가 일치하지 않습니다.");
+        setIsCurrentPasswordVerified(false);
+        return;
+      }
+
       const response = await fetch(`${API_BASE_URL}/users/password/verify/`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -254,7 +298,7 @@ export default function PasswordScreen() {
     const success = await sendCodeApi(false);
     if (success) {
       setStep(2);
-      setTimer(300);
+      setTimer(600);
     }
   };
 
@@ -264,20 +308,52 @@ export default function PasswordScreen() {
     setResendSeconds(10);
     const success = await sendCodeApi(true);
     if (success) {
-      setTimer(300);
+      setTimer(600);
       Alert.alert("알림", "인증코드가 재발송되었습니다.");
     }
   };
 
+  const isStepActionDisabled = () => {
+    if (isLoading) return true;
+
+    if (step === 0) {
+      return !currentPassword.trim();
+    }
+
+    if (step === 1) {
+      return !email.trim() || !email.endsWith("@gs.anyang.ac.kr");
+    }
+
+    if (step === 2) {
+      return !authCode.trim() || timer === 0;
+    }
+
+    if (step === 3) {
+      if (mode === "change" && !isCurrentPasswordVerified) {
+        return true;
+      }
+      return (
+        !passwordRegex.test(newPassword) ||
+        !newPasswordConfirm.trim() ||
+        newPassword !== newPasswordConfirm
+      );
+    }
+
+    return false;
+  };
+
   const handleNextPress = async () => {
-    setIsLoading(true);
+    if (isStepActionDisabled()) {
+      return;
+    }
 
     // [Step 0]
     if (step === 0) {
       await verifyCurrentPasswordApi();
-      setIsLoading(false);
       return;
     }
+
+    setIsLoading(true);
 
     if (step === 2) {
       setAuthCodeError(null);
@@ -314,11 +390,17 @@ export default function PasswordScreen() {
     }
 
     if (step === 3) {
+      if (mode === "change" && !isCurrentPasswordVerified) {
+        setStep(0);
+        setIsLoading(false);
+        return;
+      }
+
       setPasswordHelperType("helper");
       setPasswordConfirmError(null);
       let hasError = false;
 
-      if (!newPassword || newPassword.length < 4 || newPassword.length > 12) {
+      if (!passwordRegex.test(newPassword)) {
         setPasswordHelperType("error");
         hasError = true;
       }
@@ -379,7 +461,9 @@ export default function PasswordScreen() {
           const errorMsg =
             extractApiErrorMessage(data) || "비밀번호 조건을 확인해주세요.";
           if (mode === "change" && response.status === 400) {
+            setIsCurrentPasswordVerified(false);
             setCurrentPasswordError(withFieldErrorPrefix(errorMsg));
+            Alert.alert("알림", "현재 비밀번호가 일치하지 않습니다.");
             setStep(0);
           } else {
             Alert.alert("오류", errorMsg);
@@ -476,6 +560,7 @@ export default function PasswordScreen() {
                           currentPassword,
                           (text) => {
                             setCurrentPassword(text);
+                            setIsCurrentPasswordVerified(false);
                             if (currentPasswordError)
                               setCurrentPasswordError(null);
                           },
@@ -602,7 +687,8 @@ export default function PasswordScreen() {
                     )}
 
                     {/* Step 3: 비밀번호 재설정 */}
-                    {step === 3 && (
+                    {step === 3 &&
+                      (mode !== "change" || isCurrentPasswordVerified) && (
                       <>
                         {renderInput(
                           newPasswordRef,
@@ -638,7 +724,7 @@ export default function PasswordScreen() {
                           () => newPasswordConfirmRef.current?.focus(),
                         )}
                         <InfoText
-                          message="※ 비밀번호는 영문, 숫자를 포함한 4~12자로 입력해 주세요"
+                          message="※ 비밀번호는 영문, 숫자를 포함한 8~12자로 입력해 주세요"
                           type={passwordHelperType}
                         />
                         <View style={styles.inputGap} />
@@ -671,6 +757,7 @@ export default function PasswordScreen() {
                   bottomInset={insets.bottom}
                   keyboardOffset={keyboardFooterOffset}
                   loading={isLoading}
+                  disabled={isStepActionDisabled()}
                 />
               </View>
             </ModalShield>
@@ -717,7 +804,7 @@ const styles = StyleSheet.create({
   },
   title: {
     fontSize: 24,
-    fontFamily: "Inter",
+    fontFamily: APP_FONT_FAMILY,
     fontWeight: "bold",
     color: "#090A0A",
     marginLeft: 30,
@@ -752,7 +839,7 @@ const styles = StyleSheet.create({
     left: 15,
     color: "#969696",
     fontSize: 12,
-    fontFamily: "Inter",
+    fontFamily: APP_FONT_FAMILY,
   },
   textInput: {
     flex: 1,
@@ -760,6 +847,8 @@ const styles = StyleSheet.create({
     color: "#090A0A",
     paddingVertical: 0,
     height: 24,
+    fontFamily: APP_FONT_FAMILY,
+    ...TEXT_INPUT_OUTLINE_RESET,
   },
   inputGap: {
     height: 12,
@@ -774,12 +863,14 @@ const styles = StyleSheet.create({
     color: "white",
     fontSize: 14,
     fontWeight: "bold",
+    fontFamily: APP_FONT_FAMILY,
   },
   timerText: {
     fontSize: 14,
     color: "#2A3F96",
     fontWeight: "500",
     marginRight: 5,
+    fontFamily: APP_FONT_FAMILY,
   },
   passwordToggle: {
     padding: 5,
@@ -798,11 +889,13 @@ const styles = StyleSheet.create({
   linkTextLabel: {
     color: "#969696",
     fontSize: 13,
+    fontFamily: APP_FONT_FAMILY,
   },
   linkTextBold: {
     color: "#090A0A",
     fontSize: 13,
     fontWeight: "bold",
+    fontFamily: APP_FONT_FAMILY,
   },
   linkTextDisabled: {
     color: "#A9A9A9",
@@ -814,7 +907,7 @@ const styles = StyleSheet.create({
     paddingLeft: 5,
     color: "#FF1919",
     fontSize: 9,
-    fontFamily: "Inter",
+    fontFamily: APP_FONT_FAMILY,
     fontWeight: "400",
     wordWrap: "break-word",
   },
@@ -825,7 +918,7 @@ const styles = StyleSheet.create({
     paddingLeft: 5,
     color: "black",
     fontSize: 9,
-    fontFamily: "Inter",
+    fontFamily: APP_FONT_FAMILY,
     fontWeight: "400",
     wordWrap: "break-word",
   },

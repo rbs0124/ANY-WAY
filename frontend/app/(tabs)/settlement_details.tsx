@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from "react";
+import React, { useState, useEffect, useRef, useCallback } from "react";
 import {
   View,
   Text,
@@ -10,10 +10,17 @@ import {
   Dimensions,
   Platform,
   PixelRatio,
+  ActivityIndicator,
+  Alert,
+  ScrollView,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { ModalShield } from "@/components/DismissKeyboard";
+import { useFocusEffect } from "expo-router";
+import { API_BASE_URL } from "@/constants/api";
+import { useAuth } from "@/context/AuthContext";
+import { tabScreenHeaderTitleStyle } from "@/constants/tabScreenLayout";
 
 interface Passenger {
   name: string;
@@ -31,69 +38,21 @@ interface SettlementData {
   passengersList: Passenger[];
 }
 
-const MOCK_DATA: SettlementData[] = [
-  {
-    id: "1",
-    date: "2025.12.25",
-    route: "안양역 → 수리관",
-    startTime: "10:35",
-    endTime: "10:47",
-    passengersCount: "3명",
-    amount: "5,800원",
-    passengersList: [
-      { name: "김철수", id: "2021E7304" },
-      { name: "이영희", id: "2022E7156" },
-      { name: "박민준", id: "2021E7201" },
-    ],
-  },
-  {
-    id: "2",
-    date: "2025.12.23",
-    route: "안양역 → 운동장",
-    startTime: "09:04",
-    endTime: "09:15",
-    passengersCount: "4명",
-    amount: "5,500원",
-    passengersList: [
-      { name: "최지은", id: "2023E7089" },
-      { name: "홍길동", id: "2020E7123" },
-      { name: "김민수", id: "2021E7888" },
-      { name: "이수진", id: "2022E7555" },
-    ],
-  },
-  {
-    id: "3",
-    date: "2025.12.21",
-    route: "안양역 → 수리관",
-    startTime: "14:20",
-    endTime: "14:35",
-    passengersCount: "2명",
-    amount: "6,200원",
-    passengersList: [
-      { name: "박지성", id: "2019E7007" },
-      { name: "손흥민", id: "2018E7001" },
-    ],
-  },
-  {
-    id: "4",
-    date: "2025.12.20",
-    route: "안양역 → 수리관",
-    startTime: "18:10",
-    endTime: "18:22",
-    passengersCount: "4명",
-    amount: "5,800원",
-    passengersList: [
-      { name: "김철수", id: "2021E7304" },
-      { name: "이영희", id: "2022E7156" },
-      { name: "박민준", id: "2021E7201" },
-      { name: "최지은", id: "2023E7089" },
-    ],
-  },
-];
+interface ApiSettlementItem {
+  id: number | string;
+  total_amount: number;
+  amount_per_person: number;
+  has_paid: boolean;
+  date: string;
+  route: string;
+  start_time: string;
+  end_time: string;
+  passengers_count: number;
+  passengers_list: { name: string; id: string }[];
+}
 
-// --- [Refactoring] 반응형 유틸리티 함수 ---
 const { width: SCREEN_WIDTH } = Dimensions.get("window");
-const SCALE_BASE_WIDTH = 375; // 디자인 기준 너비
+const SCALE_BASE_WIDTH = 375;
 
 function normalize(size: number) {
   const rawScale = SCREEN_WIDTH / SCALE_BASE_WIDTH;
@@ -105,6 +64,48 @@ function normalize(size: number) {
     return Math.round(PixelRatio.roundToNearestPixel(newSize)) - 1;
   }
 }
+
+function extractSettlementList(data: unknown): ApiSettlementItem[] {
+  if (Array.isArray(data)) {
+    return data as ApiSettlementItem[];
+  }
+  if (data && typeof data === "object") {
+    const results = (data as { results?: unknown }).results;
+    if (Array.isArray(results)) {
+      return results as ApiSettlementItem[];
+    }
+  }
+  return [];
+}
+
+function mapApiItem(item: ApiSettlementItem): SettlementData {
+  return {
+    id: String(item.id),
+    date: item.date,
+    route: item.route,
+    startTime: item.start_time,
+    endTime: item.end_time,
+    passengersCount: `${item.passengers_count}명`,
+    amount: `${item.amount_per_person.toLocaleString("ko-KR")}원`,
+    passengersList: item.passengers_list.map((passenger) => ({
+      name: passenger.name,
+      id: passenger.id,
+    })),
+  };
+}
+
+const ModalDetailRow = ({
+  label,
+  value,
+}: {
+  label: string;
+  value: string;
+}) => (
+  <View style={styles.modalDetailRow}>
+    <Text style={styles.modalLabel}>{label}</Text>
+    <Text style={styles.modalValue}>{value}</Text>
+  </View>
+);
 
 const SettlementDetailModal = ({
   visible,
@@ -127,7 +128,7 @@ const SettlementDetailModal = ({
         useNativeDriver: true,
       }).start();
     }
-  }, [visible]);
+  }, [visible, animationValue]);
 
   const closeModalAnimated = () => {
     Animated.timing(animationValue, {
@@ -145,105 +146,84 @@ const SettlementDetailModal = ({
     <Modal transparent visible={visible} onRequestClose={closeModalAnimated}>
       <Pressable style={styles.modalOverlay} onPress={closeModalAnimated}>
         <ModalShield fill={false}>
-          <Animated.View
-            style={[
-              styles.popupContainer,
-              {
-                opacity: animationValue,
-                transform: [
-                  {
-                    scale: animationValue.interpolate({
-                      inputRange: [0, 1],
-                      outputRange: [0.8, 1],
-                    }),
-                  },
-                ],
-              },
-            ]}
-          >
-            <View style={styles.whiteBox}>
-              {/* 뒤로가기(닫기) 버튼 */}
-              <Pressable
-                style={styles.backButtonArea}
-                onPress={closeModalAnimated}
-              >
-                <Ionicons
-                  name="close"
-                  size={normalize(24)}
-                  color="rgba(0,0,0,0.4)"
-                />
-              </Pressable>
-
-              {/* 타이틀 */}
-              <Text style={styles.detailTitle}>이용 상세</Text>
-
-              {/* 1. 운행 정보 섹션 */}
-              <View style={styles.infoSection}>
-                <Text style={styles.sectionHeader}>운행 정보</Text>
-
-                <Text style={[styles.grayLabel, { top: normalize(29) }]}>
-                  운행 경로
-                </Text>
-                <Text style={[styles.infoValue, { top: normalize(29) }]}>
-                  {data.route}
-                </Text>
-
-                <Text style={[styles.grayLabel, { top: normalize(48) }]}>
-                  운행 시간
-                </Text>
-                <Text style={[styles.infoValue, { top: normalize(48) }]}>
-                  {data.startTime} - {data.endTime}
-                </Text>
-
-                <Text
-                  style={[
-                    styles.grayLabel,
-                    { top: normalize(67), width: normalize(60) },
-                  ]}
-                >
-                  탑승 인원
-                </Text>
-                <Text style={[styles.infoValue, { top: normalize(67) }]}>
-                  {data.passengersCount}
-                </Text>
-              </View>
-
-              {/* 2. 최종 금액 섹션 */}
-              <View style={styles.amountSection}>
-                <Text style={styles.sectionHeader}>최종 금액</Text>
-                <Text
-                  style={[
-                    styles.grayLabel,
-                    { top: normalize(29), width: normalize(60) },
-                  ]}
-                >
-                  결제 금액
-                </Text>
-                <Text style={[styles.amountValue, { top: normalize(29) }]}>
-                  {data.amount}
-                </Text>
-              </View>
-
-              {/* 3. 탑승자 정보 섹션 */}
-              <View style={styles.passengerSection}>
-                <Text style={styles.sectionHeader}>탑승자 정보</Text>
-                <View
-                  style={{
-                    marginTop: normalize(10),
-                    marginLeft: normalize(15),
-                    gap: normalize(7),
-                    width: "100%",
-                  }}
-                >
-                  {data.passengersList.map((p, idx) => (
-                    <Text key={idx} style={styles.passengerRow}>
-                      {p.name} {p.id}
-                    </Text>
-                  ))}
+          <Pressable onPress={(event) => event.stopPropagation()}>
+            <Animated.View
+              style={[
+                styles.popupContainer,
+                {
+                  opacity: animationValue,
+                  transform: [
+                    {
+                      scale: animationValue.interpolate({
+                        inputRange: [0, 1],
+                        outputRange: [0.8, 1],
+                      }),
+                    },
+                  ],
+                },
+              ]}
+            >
+              <View style={styles.whiteBox}>
+                <View style={styles.modalHeader}>
+                  <Text style={styles.detailTitle}>이용 상세</Text>
+                  <Pressable
+                    style={styles.closeButton}
+                    onPress={closeModalAnimated}
+                    hitSlop={12}
+                  >
+                    <Ionicons
+                      name="close"
+                      size={normalize(24)}
+                      color="rgba(0,0,0,0.4)"
+                    />
+                  </Pressable>
                 </View>
+
+                <ScrollView
+                  style={styles.modalScroll}
+                  contentContainerStyle={styles.modalScrollContent}
+                  showsVerticalScrollIndicator={false}
+                  bounces={false}
+                >
+                  <View style={styles.modalSection}>
+                    <Text style={styles.sectionHeader}>운행 정보</Text>
+                    <ModalDetailRow label="운행 경로" value={data.route} />
+                    <ModalDetailRow
+                      label="운행 시간"
+                      value={`${data.startTime} - ${data.endTime}`}
+                    />
+                    <ModalDetailRow
+                      label="탑승 인원"
+                      value={data.passengersCount}
+                    />
+                  </View>
+
+                  <View style={styles.modalDivider} />
+
+                  <View style={styles.modalSection}>
+                    <Text style={styles.sectionHeader}>최종 금액</Text>
+                    <ModalDetailRow label="결제 금액" value={data.amount} />
+                  </View>
+
+                  <View style={styles.modalDivider} />
+
+                  <View style={styles.modalSection}>
+                    <Text style={styles.sectionHeader}>탑승자 정보</Text>
+                    <View style={styles.passengerList}>
+                      {data.passengersList.map((passenger, idx) => (
+                        <Text
+                          key={`${passenger.id}-${idx}`}
+                          style={styles.passengerRow}
+                        >
+                          {passenger.name} {passenger.id}
+                        </Text>
+                      ))}
+                    </View>
+                  </View>
+                </ScrollView>
               </View>
-            </View>
-          </Animated.View>
+            </Animated.View>
+          </Pressable>
         </ModalShield>
       </Pressable>
     </Modal>
@@ -282,7 +262,9 @@ const SettlementCard = ({
     <View style={styles.cardBody}>
       <View style={styles.detailRow}>
         <Text style={styles.label}>운행 경로</Text>
-        <Text style={styles.value}>{item.route}</Text>
+        <Text style={styles.value} numberOfLines={2}>
+          {item.route}
+        </Text>
       </View>
       <View style={styles.detailRow}>
         <Text style={styles.label}>출발 시간</Text>
@@ -301,8 +283,65 @@ const SettlementCard = ({
 );
 
 export default function SettlementHistoryScreen() {
+  const { ensureAccessToken } = useAuth();
   const [modalVisible, setModalVisible] = useState(false);
   const [selectedItem, setSelectedItem] = useState<SettlementData | null>(null);
+  const [settlements, setSettlements] = useState<SettlementData[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
+
+  const fetchSettlements = useCallback(async () => {
+    setIsLoading(true);
+    setLoadError(null);
+
+    try {
+      const access = await ensureAccessToken();
+      if (!access) {
+        setLoadError("정산 내역을 불러오지 못했습니다.");
+        setSettlements([]);
+        return;
+      }
+
+      const response = await fetch(
+        `${API_BASE_URL}/posts/my-settlements/`,
+        {
+          method: "GET",
+          headers: {
+            Authorization: `Bearer ${access}`,
+            Accept: "application/json",
+          },
+        },
+      );
+
+      if (!response.ok) {
+        setLoadError("정산 내역을 불러오지 못했습니다.");
+        Alert.alert("알림", "정산 내역을 불러오지 못했습니다.");
+        setSettlements([]);
+        return;
+      }
+
+      const raw = await response.json();
+      const items = extractSettlementList(raw);
+      const mapped = items.map(mapApiItem);
+      setSettlements(mapped);
+    } catch {
+      setLoadError("정산 내역을 불러오지 못했습니다.");
+      Alert.alert("알림", "정산 내역을 불러오지 못했습니다.");
+      setSettlements([]);
+    } finally {
+      setIsLoading(false);
+    }
+  }, [ensureAccessToken]);
+
+  useEffect(() => {
+    void fetchSettlements();
+  }, [fetchSettlements]);
+
+  useFocusEffect(
+    useCallback(() => {
+      void fetchSettlements();
+    }, [fetchSettlements]),
+  );
 
   const handleCardPress = (item: SettlementData) => {
     setSelectedItem(item);
@@ -312,30 +351,39 @@ export default function SettlementHistoryScreen() {
   return (
     <SafeAreaView style={styles.container} edges={["top", "left", "right"]}>
       <View style={styles.header}>
-        <Text style={styles.headerTitle}>정산 내역</Text>
+        <Text style={tabScreenHeaderTitleStyle.title}>정산 내역</Text>
       </View>
 
       <View style={styles.contentWrapper}>
-        <FlatList
-          data={MOCK_DATA}
-          renderItem={({ item }) => (
-            <SettlementCard item={item} onPress={handleCardPress} />
-          )}
-          keyExtractor={(item) => item.id}
-          contentContainerStyle={[
-            styles.listContent,
-            MOCK_DATA.length === 0 && { flex: 1 },
-          ]}
-          showsVerticalScrollIndicator={false}
-          ListEmptyComponent={() => (
-            <View style={styles.emptyContainer}>
-              <Text style={styles.emptyText}>정산 내역이 없습니다</Text>
-            </View>
-          )}
-        />
+        {isLoading ? (
+          <View style={styles.loadingContainer}>
+            <ActivityIndicator size="large" color="#152980" />
+          </View>
+        ) : loadError ? (
+          <View style={styles.emptyContainer}>
+            <Text style={styles.errorText}>{loadError}</Text>
+          </View>
+        ) : (
+          <FlatList
+            data={settlements}
+            renderItem={({ item }) => (
+              <SettlementCard item={item} onPress={handleCardPress} />
+            )}
+            keyExtractor={(item) => item.id}
+            contentContainerStyle={[
+              styles.listContent,
+              settlements.length === 0 && { flex: 1 },
+            ]}
+            showsVerticalScrollIndicator={false}
+            ListEmptyComponent={() => (
+              <View style={styles.emptyContainer}>
+                <Text style={styles.emptyText}>정산 내역이 없습니다</Text>
+              </View>
+            )}
+          />
+        )}
       </View>
 
-      {/* 상세 팝업 모달 */}
       <SettlementDetailModal
         visible={modalVisible}
         data={selectedItem}
@@ -348,20 +396,13 @@ export default function SettlementHistoryScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    // [요청] container paddingTop: normalize(20) 적용
     paddingTop: normalize(20),
     backgroundColor: "#152980",
   },
   header: {
-    // [요청] header height: normalize(40) 적용
     height: normalize(40),
     justifyContent: "center",
     alignItems: "center",
-  },
-  headerTitle: {
-    color: "white",
-    fontSize: normalize(20),
-    fontWeight: "700",
   },
   contentWrapper: {
     flex: 1,
@@ -371,10 +412,15 @@ const styles = StyleSheet.create({
     marginTop: normalize(20),
     overflow: "hidden",
   },
+  loadingContainer: {
+    flex: 1,
+    justifyContent: "center",
+    alignItems: "center",
+  },
   listContent: {
     paddingHorizontal: normalize(22),
-    paddingTop: normalize(30), // '7%' 대체
-    paddingBottom: normalize(100), // '23%' 대체 (하단 탭바 고려)
+    paddingTop: normalize(30),
+    paddingBottom: normalize(100),
   },
   cardContainer: {
     backgroundColor: "white",
@@ -396,29 +442,37 @@ const styles = StyleSheet.create({
     paddingBottom: normalize(12),
   },
   dateText: {
+    flex: 1,
     fontSize: normalize(16),
     fontWeight: "600",
     color: "black",
     paddingLeft: normalize(3),
+    fontFamily: Platform.OS === "ios" ? "Inter" : "sans-serif",
   },
   cardBody: {
     gap: normalize(8),
   },
   detailRow: {
     flexDirection: "row",
-    alignItems: "center",
+    alignItems: "flex-start",
+    width: "100%",
   },
   label: {
-    width: normalize(60),
+    width: normalize(72),
+    flexShrink: 0,
     fontSize: normalize(13),
     color: "#979797",
     fontWeight: "700",
-    marginLeft: "10%",
+    marginLeft: normalize(8),
+    fontFamily: Platform.OS === "ios" ? "Inter" : "sans-serif",
   },
   value: {
+    flex: 1,
+    flexShrink: 1,
     fontSize: normalize(13),
     color: "black",
     fontWeight: "500",
+    fontFamily: Platform.OS === "ios" ? "Inter" : "sans-serif",
   },
   arrowIcon: {
     paddingLeft: normalize(2),
@@ -433,98 +487,122 @@ const styles = StyleSheet.create({
     color: "#7D7D7D",
     fontSize: normalize(24),
     fontWeight: "400",
-    fontFamily: "Inter",
+    fontFamily: Platform.OS === "ios" ? "Inter" : "sans-serif",
   },
-
+  errorText: {
+    color: "#FF1919",
+    fontSize: normalize(16),
+    fontWeight: "500",
+    fontFamily: Platform.OS === "ios" ? "Inter" : "sans-serif",
+    textAlign: "center",
+    paddingHorizontal: normalize(24),
+  },
   modalOverlay: {
     flex: 1,
     backgroundColor: "rgba(0, 0, 0, 0.4)",
     justifyContent: "center",
     alignItems: "center",
+    paddingHorizontal: normalize(24),
   },
   popupContainer: {
-    width: "80%",
-    height: normalize(375), // 모달 높이도 반응형으로
-    justifyContent: "center",
-    alignItems: "center",
+    width: "100%",
+    maxWidth: normalize(340),
+    alignSelf: "center",
   },
-  backButtonArea: {
+  whiteBox: {
+    width: "100%",
+    maxHeight: normalize(420),
+    backgroundColor: "white",
+    borderRadius: normalize(24),
+    borderWidth: 0.5,
+    borderColor: "rgba(0,0,0,0.12)",
+    shadowColor: "#000",
+    shadowOffset: { width: 0, height: 8 },
+    shadowOpacity: 0.18,
+    shadowRadius: 16,
+    elevation: 8,
+    overflow: "hidden",
+  },
+  modalHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    paddingTop: normalize(20),
+    paddingBottom: normalize(12),
+    paddingHorizontal: normalize(48),
+    position: "relative",
+  },
+  closeButton: {
     position: "absolute",
-    top: normalize(19),
-    right: normalize(25),
-    zIndex: 10,
+    right: normalize(16),
+    top: normalize(16),
+    padding: normalize(4),
   },
   detailTitle: {
     textAlign: "center",
-    marginTop: normalize(20),
     fontSize: normalize(16),
     fontWeight: "700",
     color: "black",
+    fontFamily: Platform.OS === "ios" ? "Inter" : "sans-serif",
   },
-  whiteBox: {
-    position: "absolute",
+  modalScroll: {
     width: "100%",
-    height: normalize(375),
-    backgroundColor: "white",
-    borderRadius: normalize(20),
-    borderWidth: 0.5,
-    borderColor: "rgba(0,0,0,0.3)",
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.25,
-    shadowRadius: 2,
-    elevation: 3,
   },
-  infoSection: {
-    position: "absolute",
-    top: normalize(60),
-    left: normalize(20),
-    width: "100%",
-    height: normalize(89),
+  modalScrollContent: {
+    paddingHorizontal: normalize(20),
+    paddingBottom: normalize(24),
   },
-  amountSection: {
-    position: "absolute",
-    top: normalize(168),
-    left: normalize(20),
+  modalSection: {
     width: "100%",
-    height: normalize(45),
+    paddingVertical: normalize(8),
   },
-  passengerSection: {
-    position: "absolute",
-    top: normalize(232),
-    left: normalize(20),
+  modalDivider: {
     width: "100%",
-    height: normalize(123),
+    height: StyleSheet.hairlineWidth,
+    backgroundColor: "rgba(0,0,0,0.1)",
+    marginVertical: normalize(4),
   },
   sectionHeader: {
     fontSize: normalize(14),
     fontWeight: "700",
     color: "black",
+    marginBottom: normalize(4),
+    fontFamily: Platform.OS === "ios" ? "Inter" : "sans-serif",
   },
-  grayLabel: {
-    position: "absolute",
-    left: normalize(15),
+  modalDetailRow: {
+    flexDirection: "row",
+    alignItems: "flex-start",
+    width: "100%",
+    marginTop: normalize(10),
+    gap: normalize(8),
+  },
+  modalLabel: {
+    width: normalize(72),
+    flexShrink: 0,
     fontSize: normalize(12),
     fontWeight: "500",
     color: "#979797",
+    fontFamily: Platform.OS === "ios" ? "Inter" : "sans-serif",
   },
-  infoValue: {
-    position: "absolute",
-    right: normalize(50),
+  modalValue: {
+    flex: 1,
+    flexShrink: 1,
+    flexWrap: "wrap",
     fontSize: normalize(12),
     fontWeight: "500",
     color: "black",
+    textAlign: "right",
+    fontFamily: Platform.OS === "ios" ? "Inter" : "sans-serif",
   },
-  amountValue: {
-    position: "absolute",
-    right: normalize(50),
-    fontSize: normalize(12),
-    fontWeight: "500",
-    color: "black",
+  passengerList: {
+    width: "100%",
+    marginTop: normalize(10),
+    gap: normalize(7),
   },
   passengerRow: {
     fontSize: normalize(12),
     fontWeight: "500",
     color: "black",
+    fontFamily: Platform.OS === "ios" ? "Inter" : "sans-serif",
   },
 });

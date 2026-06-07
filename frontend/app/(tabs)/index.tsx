@@ -739,9 +739,9 @@ export default function TabIndexScreen() {
       0,
     );
 
-    // 지난 시간이면 다음 날로 설정
     if (boardingDateTime <= now) {
-      boardingDateTime.setDate(boardingDateTime.getDate() + 1);
+      Alert.alert("", "유효한 시간을 설정해주세요");
+      return;
     }
 
     const payload = {

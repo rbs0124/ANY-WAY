@@ -132,10 +132,65 @@ class PostCreateSerializer(serializers.ModelSerializer):
 
 # --- 4. [정산 내역 조회용] ---
 class SettlementListSerializer(serializers.ModelSerializer):
-    # 정산 원본 정보 가져오기 (총액, 1인당 금액)
-    total_amount = serializers.ReadOnlyField(source='settlement.total_amount')
-    amount_per_person = serializers.ReadOnlyField(source='settlement.amount_per_person')
-    
+    total_amount = serializers.ReadOnlyField(source="settlement.total_amount")
+    amount_per_person = serializers.ReadOnlyField(source="settlement.amount_per_person")
+    date = serializers.SerializerMethodField()
+    route = serializers.SerializerMethodField()
+    start_time = serializers.SerializerMethodField()
+    end_time = serializers.SerializerMethodField()
+    passengers_count = serializers.SerializerMethodField()
+    passengers_list = serializers.SerializerMethodField()
+
     class Meta:
         model = SettlementParticipant
-        fields = ['id', 'total_amount', 'amount_per_person', 'has_paid']
+        fields = [
+            "id",
+            "total_amount",
+            "amount_per_person",
+            "has_paid",
+            "date",
+            "route",
+            "start_time",
+            "end_time",
+            "passengers_count",
+            "passengers_list",
+        ]
+
+    def get_date(self, obj):
+        created = obj.settlement.created_at
+        local = timezone.localtime(created)
+        return local.strftime("%Y.%m.%d")
+
+    def get_route(self, obj):
+        post = obj.settlement.post
+        departure = (post.departure or "").strip()
+        destination = (post.destination or "").strip()
+        if departure and destination:
+            return f"{departure} → {destination}"
+        if departure:
+            return departure
+        if destination:
+            return destination
+        return "운행 경로 미확인"
+
+    def get_start_time(self, obj):
+        boarding = obj.settlement.post.boarding_time
+        local = timezone.localtime(boarding)
+        return local.strftime("%H:%M")
+
+    def get_end_time(self, obj):
+        created = obj.settlement.created_at
+        local = timezone.localtime(created)
+        return local.strftime("%H:%M")
+
+    def get_passengers_count(self, obj):
+        return obj.settlement.participants.count()
+
+    def get_passengers_list(self, obj):
+        participants = obj.settlement.participants.select_related("user").all()
+        result = []
+        for participant in participants:
+            user = participant.user
+            display_name = user.nickname or user.email
+            result.append({"name": display_name, "id": display_name})
+        return result

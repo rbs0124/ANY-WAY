@@ -40,6 +40,8 @@ class Post(models.Model):
 
     # 시간 정보
     created_at = models.DateTimeField(auto_now_add=True)
+    # departure_reminder_sent는 출발 5분 전 알림 발송 완료 여부입니다.
+    departure_reminder_sent = models.BooleanField(default=False)
 
     # [통합] 채팅방 연결(흐름 6)
     chatroom = models.OneToOneField(

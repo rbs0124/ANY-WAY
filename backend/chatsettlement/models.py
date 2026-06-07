@@ -292,6 +292,10 @@ class SettlementHistory(models.Model):
     ride_post_id_snapshot = models.IntegerField()
     # payer_nickname는 실제 결제자의 닉네임을 기록하는 문자열 필드입니다.
     payer_nickname = models.CharField(max_length=50)
+    # departure_snapshot은 정산 당시 출발지를 기록하는 문자열 필드입니다.
+    departure_snapshot = models.CharField(max_length=50, blank=True, default="")
+    # destination_snapshot은 정산 당시 목적지를 기록하는 문자열 필드입니다.
+    destination_snapshot = models.CharField(max_length=50, blank=True, default="")
     # total_amount는 당시 택시비 총액을 기록하는 양의 정수 필드입니다.
     total_amount = models.PositiveIntegerField()
     # per_user_amount는 당시 1인당 정산 금액을 기록하는 양의 정수 필드입니다.

@@ -72,14 +72,14 @@ class PasswordResetFlowTests(TestCase):
         # 올바른 비밀번호로 변경
         resp = self.client.post(
             "/api/users/password/confirm/",
-            json.dumps({"email": self.user.email, "new_password": "newpass"}),
+            json.dumps({"email": self.user.email, "new_password": "newpass1"}),
             content_type="application/json",
         )
         self.assertEqual(resp.status_code, 200)
 
         # 사용자 정보 갱신 후 비밀번호가 변경되었는지 확인
         self.user.refresh_from_db()
-        self.assertTrue(self.user.check_password("newpass"))
+        self.assertTrue(self.user.check_password("newpass1"))
 
     def test_verify_attempt_limit_and_expiry_and_resend_cooldown(self):
         # 요청

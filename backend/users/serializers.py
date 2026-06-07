@@ -55,7 +55,7 @@ class UserDetailSerializer(serializers.ModelSerializer):
 
 
 class UserRegistrationSerializer(serializers.ModelSerializer):
-    password = serializers.CharField(write_only=True)
+    password = serializers.CharField(write_only=True, min_length=8, max_length=12)
 
     class Meta:
         model = User
@@ -84,17 +84,21 @@ SignupCodeVerifySerializer = VerifySerializer
 
 class ConfirmPasswordSerializer(serializers.Serializer):
     email = serializers.EmailField()
-    new_password = serializers.CharField(min_length=4, max_length=12)
+    new_password = serializers.CharField(min_length=8, max_length=12)
 
 
 class AccountDeleteSerializer(serializers.Serializer):
     password = serializers.CharField()
 
 
+class VerifyCurrentPasswordSerializer(serializers.Serializer):
+    current_password = serializers.CharField(required=True, allow_blank=False)
+
+
 class ChangePasswordSerializer(serializers.Serializer):
-    current_password = serializers.CharField()
-    new_password = serializers.CharField(min_length=4, max_length=12)
-    new_password_confirm = serializers.CharField(min_length=4, max_length=12)
+    current_password = serializers.CharField(required=True, allow_blank=False)
+    new_password = serializers.CharField(min_length=8, max_length=12)
+    new_password_confirm = serializers.CharField(min_length=8, max_length=12)
 
     def validate(self, attrs):
         if attrs["new_password"] != attrs["new_password_confirm"]:

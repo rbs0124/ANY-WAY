@@ -23,6 +23,8 @@ class Command(BaseCommand):
         body = options["body"]
 
         self.stdout.write(f"EMAIL_BACKEND={settings.EMAIL_BACKEND}")
+        self.stdout.write(f"EMAIL_HOST={settings.EMAIL_HOST}")
+        self.stdout.write(f"EMAIL_USE_TLS={settings.EMAIL_USE_TLS}")
         self.stdout.write(f"DEFAULT_FROM_EMAIL={settings.DEFAULT_FROM_EMAIL}")
 
         try:

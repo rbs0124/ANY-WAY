@@ -31,6 +31,8 @@ from typing import Optional
 from django.conf import settings
 from django.core.mail import EmailMultiAlternatives
 
+from .email_config import ensure_email_send_ready
+
 
 def _brand_name() -> str:
     """
@@ -349,6 +351,7 @@ def send_password_reset_code_email(
         headers=headers,
     )
     msg.attach_alternative(html_body, "text/html")
+    ensure_email_send_ready()
     return msg.send(fail_silently=fail_silently)
 
 
@@ -378,4 +381,5 @@ def send_signup_verification_email(
         headers=headers,
     )
     msg.attach_alternative(html_body, "text/html")
+    ensure_email_send_ready()
     return msg.send(fail_silently=fail_silently)

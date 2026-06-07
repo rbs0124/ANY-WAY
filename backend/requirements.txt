@@ -36,6 +36,7 @@ marshmallow==3.23.1
 
 # -- Email --
 django-anymail==12.0.0
+certifi>=2024.8.30
 
 # -- File Storage --
 django-storages==1.14.4

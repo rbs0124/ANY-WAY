@@ -19,6 +19,7 @@ import { useRouter } from "expo-router";
 import { useAuth } from "../../context/AuthContext";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { API_BASE_URL } from "@/constants/api";
+import { tabScreenHeaderTitleStyle } from "@/constants/tabScreenLayout";
 
 // --- [Refactoring] 반응형 유틸리티 함수 ---
 const { width: SCREEN_WIDTH } = Dimensions.get("window");
@@ -157,9 +158,9 @@ export default function SettlementScreen() {
   };
 
   return (
-    <SafeAreaView style={styles.container}>
+    <SafeAreaView style={styles.container} edges={["top", "left", "right"]}>
       <View style={styles.header}>
-        <Text style={styles.headerTitle}>환경설정</Text>
+        <Text style={tabScreenHeaderTitleStyle.title}>환경설정</Text>
       </View>
 
       <View style={styles.contentWrapper}>
@@ -173,7 +174,7 @@ export default function SettlementScreen() {
             onPress={() => router.push("/password?mode=change")}
           />
           <SettingItem
-            title="계좌 정보 입력 및 변경"
+            title="계좌 정보 변경"
             onPress={() => router.push("/account")}
           />
 
@@ -255,11 +256,6 @@ const styles = StyleSheet.create({
     height: normalize(40),
     justifyContent: "center",
     alignItems: "center",
-  },
-  headerTitle: {
-    color: "white",
-    fontSize: normalize(20),
-    fontWeight: "700",
   },
   contentWrapper: {
     flex: 1,

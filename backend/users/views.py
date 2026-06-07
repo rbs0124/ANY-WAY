@@ -16,12 +16,14 @@ from rest_framework_simplejwt.views import TokenObtainPairView
 from posts.models import Post
 from posts.serializers import PostSerializer
 
+from .email_config import EmailNotConfiguredError
 from .emails import send_password_reset_code_email, send_signup_verification_email
 from .models import PasswordResetCode, UserNotificationSettings, EmailVerification
 from .serializers import (
     AccountDeleteSerializer,
     ChangePasswordSerializer,
     ConfirmPasswordSerializer,
+    VerifyCurrentPasswordSerializer,
     EmailSerializer,
     UserDetailSerializer,
     UserNotificationSettingsSerializer,
@@ -35,7 +37,7 @@ User = get_user_model()
 
 # --- 공통 유틸리티 및 상수 ---------------------------------------------------
 SCHOOL_DOMAIN = "@gs.anyang.ac.kr"
-CODE_EXPIRY_MINUTES = 5
+CODE_EXPIRY_MINUTES = 10
 RESEND_COOLDOWN_SECONDS = 10
 MAX_ATTEMPTS = 5
 
@@ -125,18 +127,38 @@ class SignupEmailSendView(APIView):
             defaults={'code': auth_code, 'created_at': timezone.now(), 'is_verified': False}
         )
         try:
-            send_signup_verification_email(
+            sent_count = send_signup_verification_email(
                 to_email=email,
                 code=auth_code,
                 expiry_minutes=CODE_EXPIRY_MINUTES,
                 fail_silently=False,
             )
-        except Exception:
+            if sent_count < 1:
+                logger.error("Signup verification email send returned 0 for %s", email)
+                return Response(
+                    {
+                        "error": "인증코드 발송에 실패했습니다. 잠시 후 다시 시도해주세요."
+                    },
+                    status=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                )
+        except EmailNotConfiguredError as exc:
+            logger.error("Signup email configuration error: %s", exc)
+            return Response(
+                {
+                    "error": "메일 서버 설정이 완료되지 않았습니다. 관리자에게 문의해주세요."
+                },
+                status=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            )
+        except Exception as exc:
+            logger.exception(
+                "Signup verification email send failed for %s: %s", email, exc
+            )
             return Response(
                 {"error": "인증코드 발송에 실패했습니다. 잠시 후 다시 시도해주세요."},
                 status=status.HTTP_500_INTERNAL_SERVER_ERROR,
             )
-        
+
+        logger.info("Signup verification email sent to %s", email)
         print(f"✅ [{email}] 인증코드 발송 성공: {auth_code}")
         return Response(
             {"message": "인증코드가 발송되었습니다."},
@@ -167,7 +189,7 @@ class SignupCodeVerifyView(APIView):
         if not verification or verification.code != str(auth_code):
             return Response({"error": "인증코드가 올바르지 않습니다."}, status=400)
 
-        if verification.is_expired():
+        if verification.is_expired(CODE_EXPIRY_MINUTES):
             return Response({"error": "인증코드가 만료되었습니다."}, status=400)
 
         # 인증 성공 처리
@@ -188,6 +210,13 @@ class SignupFinalView(APIView):
         if not email or not password:
             return Response(
                 {"error": "이메일과 비밀번호를 모두 입력해주세요."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        password = str(password)
+        if len(password) < 8 or len(password) > 12:
+            return Response(
+                {"error": "비밀번호는 8~12자여야 합니다."},
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
@@ -287,16 +316,36 @@ class RequestCodeView(APIView):
         )
 
         try:
-            send_password_reset_code_email(
-                to_email=email, 
-                code=code, 
-                expiry_minutes=CODE_EXPIRY_MINUTES
+            sent_count = send_password_reset_code_email(
+                to_email=email,
+                code=code,
+                expiry_minutes=CODE_EXPIRY_MINUTES,
+                fail_silently=False,
             )
+            if sent_count < 1:
+                logger.error("Password reset email send returned 0 for %s", email)
+                return Response(
+                    {
+                        "detail": "이메일 발송 중 오류가 발생했습니다. 잠시 후 다시 시도해 주세요."
+                    },
+                    status=500,
+                )
             print(f"✅ [{email}] 비밀번호 재설정 메일 발송 성공: {code}")
             return Response({"detail": "인증코드를 발송했습니다."}, status=200)
-        except Exception as e:
-            logger.error(f"❌ 이메일 발송 실패: {str(e)}")
-            return Response({"detail": "이메일 발송 중 오류가 발생했습니다. 잠시 후 다시 시도해 주세요."}, status=500)
+        except EmailNotConfiguredError as exc:
+            logger.error("Password reset email configuration error: %s", exc)
+            return Response(
+                {
+                    "detail": "메일 서버 설정이 완료되지 않았습니다. 관리자에게 문의해주세요."
+                },
+                status=500,
+            )
+        except Exception as exc:
+            logger.exception("Password reset email send failed for %s: %s", email, exc)
+            return Response(
+                {"detail": "이메일 발송 중 오류가 발생했습니다. 잠시 후 다시 시도해 주세요."},
+                status=500,
+            )
 
 
 class VerifyCodeView(APIView):
@@ -374,6 +423,32 @@ class ResendCodeView(APIView):
         return Response({"detail": "인증코드를 재발송했습니다."}, status=200)
 
 
+class VerifyCurrentPasswordView(APIView):
+    """로그인 상태에서 현재 비밀번호 일치 여부를 확인."""
+
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request):
+        serializer = VerifyCurrentPasswordSerializer(data=request.data)
+        if not serializer.is_valid():
+            return Response(
+                {"detail": "현재 비밀번호를 입력해주세요."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        current_password = serializer.validated_data["current_password"]
+        if not request.user.check_password(current_password):
+            return Response(
+                {"detail": "현재 비밀번호가 일치하지 않습니다."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        return Response(
+            {"detail": "현재 비밀번호가 확인되었습니다."},
+            status=status.HTTP_200_OK,
+        )
+
+
 class ChangePasswordView(APIView):
     """로그인 상태에서 현재 비밀번호 확인 후 변경."""
 
@@ -382,13 +457,16 @@ class ChangePasswordView(APIView):
     def post(self, request):
         serializer = ChangePasswordSerializer(data=request.data)
         if not serializer.is_valid():
-            detail = serializer.errors.get("detail")
-            if isinstance(detail, list) and detail:
-                message = str(detail[0])
-            elif isinstance(detail, str):
-                message = detail
+            if "current_password" in serializer.errors:
+                message = "현재 비밀번호를 입력해주세요."
             else:
-                message = "비밀번호 조건을 확인해주세요."
+                detail = serializer.errors.get("detail")
+                if isinstance(detail, list) and detail:
+                    message = str(detail[0])
+                elif isinstance(detail, str):
+                    message = detail
+                else:
+                    message = "비밀번호 조건을 확인해주세요."
             return Response({"detail": message}, status=status.HTTP_400_BAD_REQUEST)
 
         current_password = serializer.validated_data["current_password"]
@@ -396,7 +474,7 @@ class ChangePasswordView(APIView):
 
         if not request.user.check_password(current_password):
             return Response(
-                {"detail": "비밀번호가 올바르지 않습니다."},
+                {"detail": "현재 비밀번호가 일치하지 않습니다."},
                 status=status.HTTP_400_BAD_REQUEST,
             )
 

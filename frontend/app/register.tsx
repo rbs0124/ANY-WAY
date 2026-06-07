@@ -20,6 +20,10 @@ import { router, Stack } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import { API_BASE_URL } from "@/constants/api";
 import {
+  APP_FONT_FAMILY,
+  TEXT_INPUT_OUTLINE_RESET,
+} from "@/constants/typography";
+import {
   clearSignupDraft,
   loadSignupDraft,
   setSignupDraft,
@@ -63,13 +67,13 @@ export default function RegisterScreen() {
     string | null
   >(null);
   const [studentIdError, setStudentIdError] = useState<string | null>(null);
-  const [timer, setTimer] = useState(300);
+  const [timer, setTimer] = useState(600);
   const [isResendDisabled, setIsResendDisabled] = useState(false);
   const [resendSeconds, setResendSeconds] = useState(0);
 
-  // 정규식: 영문, 숫자 포함 4~12자
+  // 정규식: 영문, 숫자 포함 8~12자
   const passwordRegex =
-    /^(?=.*[A-Za-z])(?=.*\d)[A-Za-z\d!@#$%^&*()_+\-=\[\]{};':"\\|,.<>\/?]{4,12}$/;
+    /^(?=.*[A-Za-z])(?=.*\d)[A-Za-z\d!@#$%^&*()_+\-=\[\]{};':"\\|,.<>\/?]{8,12}$/;
 
   useEffect(() => {
     if (step === 1) {
@@ -132,6 +136,16 @@ export default function RegisterScreen() {
         return false;
       }
 
+      if (response.status >= 500) {
+        const serverError = String(data.error || data.detail || "");
+        if (serverError.includes("메일 서버 설정")) {
+          setEmailError("메일 서버 설정이 완료되지 않았습니다. 관리자에게 문의해주세요.");
+        } else {
+          setEmailError("인증코드 발송에 실패했습니다. 잠시 후 다시 시도해주세요.");
+        }
+        return false;
+      }
+
       const errorMsg = String(
         data.error || data.detail || (data.email && data.email[0]) || "",
       );
@@ -159,7 +173,7 @@ export default function RegisterScreen() {
     const success = await sendCodeApi();
     if (success) {
       setStep(2);
-      setTimer(300);
+      setTimer(600);
     }
   };
 
@@ -169,7 +183,7 @@ export default function RegisterScreen() {
     if (success) {
       setIsResendDisabled(true);
       setResendSeconds(10);
-      setTimer(300);
+      setTimer(600);
       Alert.alert("알림", "인증코드가 재발송되었습니다.");
     }
   };
@@ -449,7 +463,7 @@ export default function RegisterScreen() {
                         message={
                           passwordHelperType === "error"
                             ? "비밀번호 조건을 확인해주세요."
-                            : "※ 영문, 숫자를 포함한 4~12자로 입력해 주세요"
+                            : "※ 영문, 숫자를 포함한 8~12자로 입력해 주세요"
                         }
                         type={passwordHelperType}
                       />
@@ -501,6 +515,7 @@ const styles = StyleSheet.create({
     marginLeft: 30,
     marginTop: 30,
     marginBottom: 40,
+    fontFamily: APP_FONT_FAMILY,
   },
   formContainer: { alignItems: "center" },
   inputWrapper: {
@@ -525,6 +540,7 @@ const styles = StyleSheet.create({
     left: 15,
     color: "#969696",
     fontSize: 12,
+    fontFamily: APP_FONT_FAMILY,
   },
   textInput: {
     flex: 1,
@@ -532,9 +548,12 @@ const styles = StyleSheet.create({
     color: "#090A0A",
     paddingVertical: 0,
     height: 24,
+    fontFamily: APP_FONT_FAMILY,
+    ...TEXT_INPUT_OUTLINE_RESET,
   },
   textInputReadOnly: {
     color: "#090A0A",
+    fontFamily: APP_FONT_FAMILY,
   },
   inputGap: { height: 12 },
   inlineButton: {
@@ -543,12 +562,18 @@ const styles = StyleSheet.create({
     paddingHorizontal: 10,
     paddingVertical: 5,
   },
-  inlineButtonText: { color: "white", fontSize: 14, fontWeight: "bold" },
+  inlineButtonText: {
+    color: "white",
+    fontSize: 14,
+    fontWeight: "bold",
+    fontFamily: APP_FONT_FAMILY,
+  },
   timerText: {
     fontSize: 14,
     color: "#2A3F96",
     fontWeight: "500",
     marginRight: 5,
+    fontFamily: APP_FONT_FAMILY,
   },
   passwordToggle: { padding: 5 },
   timerTextExpired: { color: "#D90000" },
@@ -557,15 +582,28 @@ const styles = StyleSheet.create({
     marginTop: 15,
     justifyContent: "center",
   },
-  linkTextLabel: { color: "#969696", fontSize: 13 },
-  linkTextBold: { color: "#090A0A", fontSize: 13, fontWeight: "bold" },
-  linkTextDisabled: { color: "#A9A9A9" },
+  linkTextLabel: {
+    color: "#969696",
+    fontSize: 13,
+    fontFamily: APP_FONT_FAMILY,
+  },
+  linkTextBold: {
+    color: "#090A0A",
+    fontSize: 13,
+    fontWeight: "bold",
+    fontFamily: APP_FONT_FAMILY,
+  },
+  linkTextDisabled: {
+    color: "#A9A9A9",
+    fontFamily: APP_FONT_FAMILY,
+  },
   errorText: {
     width: "85%",
     marginTop: 4,
     paddingLeft: 5,
     color: "#FF1919",
     fontSize: 10,
+    fontFamily: APP_FONT_FAMILY,
   },
   helperText: {
     width: "85%",
@@ -573,5 +611,6 @@ const styles = StyleSheet.create({
     paddingLeft: 5,
     color: "#969696",
     fontSize: 10,
+    fontFamily: APP_FONT_FAMILY,
   },
 });

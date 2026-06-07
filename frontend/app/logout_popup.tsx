@@ -9,6 +9,7 @@ import {
   useWindowDimensions,
 } from "react-native";
 import { ModalShield } from "@/components/DismissKeyboard";
+import { APP_FONT_FAMILY } from "@/constants/typography";
 
 interface LogoutPopupProps {
   visible: boolean;
@@ -139,6 +140,7 @@ const styles = StyleSheet.create({
     fontWeight: "600",
     color: "black",
     marginTop: 10,
+    fontFamily: APP_FONT_FAMILY,
   },
   popupDescription: {
     fontSize: 11,
@@ -146,6 +148,7 @@ const styles = StyleSheet.create({
     color: "rgba(0, 0, 0, 0.60)",
     marginTop: 10,
     marginBottom: 25,
+    fontFamily: APP_FONT_FAMILY,
   },
   buttonRow: {
     flexDirection: "row",
@@ -171,5 +174,6 @@ const styles = StyleSheet.create({
     color: "white",
     fontSize: 14,
     fontWeight: "600",
+    fontFamily: APP_FONT_FAMILY,
   },
 });

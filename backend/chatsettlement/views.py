@@ -9,6 +9,7 @@ from django.core.exceptions import ValidationError
 from django.utils import timezone
 from rest_framework import status, viewsets
 from rest_framework.decorators import action
+from rest_framework.parsers import FormParser, JSONParser, MultiPartParser
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 
@@ -23,6 +24,7 @@ from .models import (
     ChatRoomStatus,
     Message,
     ParticipantRole,
+    SettlementShare,
 )
 from .permissions import IsChatRoomParticipant
 from .serializers import (
@@ -40,8 +42,16 @@ from .services import (
     confirm_share_service,
     broadcast_chat_message_payload,
     broadcast_chat_participants_updated,
+    count_active_chat_participants,
     depart_chat_room_service,
+    format_chat_join_message,
+    format_chat_leave_message,
+    format_deposit_confirm_request_notification,
+    format_settlement_payment_message,
+    get_user_student_id,
+    parse_bank_account_storage,
     publish_system_message,
+    resolve_chat_room_max_members,
     start_settlement_service,
     upload_transfer_proof_service,
 )
@@ -143,10 +153,15 @@ class ChatRoomViewSet(viewsets.ModelViewSet):
             nickname=nickname,
             role=ParticipantRole.MEMBER,
         )
-        publish_system_message(
-            chat_room,
-            f"{participant.nickname} 님이 채팅방에 입장했습니다.",
+        student_id = get_user_student_id(request.user)
+        current_count = count_active_chat_participants(chat_room)
+        max_members = resolve_chat_room_max_members(chat_room)
+        join_message = format_chat_join_message(
+            student_id,
+            current_count,
+            max_members,
         )
+        publish_system_message(chat_room, join_message)
         broadcast_chat_participants_updated(chat_room)
         return Response(ChatRoomSerializer(chat_room, context={"request": request}).data, status=status.HTTP_201_CREATED)
 
@@ -175,10 +190,15 @@ class ChatRoomViewSet(viewsets.ModelViewSet):
                 )
         participant.left_at = timezone.now()
         participant.save(update_fields=["left_at"])
-        publish_system_message(
-            chat_room,
-            f"{participant.nickname} 님이 채팅방을 나갔습니다.",
+        student_id = get_user_student_id(request.user)
+        current_count = count_active_chat_participants(chat_room)
+        max_members = resolve_chat_room_max_members(chat_room)
+        leave_message = format_chat_leave_message(
+            student_id,
+            current_count,
+            max_members,
         )
+        publish_system_message(chat_room, leave_message)
         broadcast_chat_participants_updated(chat_room)
         return Response(status=status.HTTP_204_NO_CONTENT)
 
@@ -341,42 +361,51 @@ class ChatRoomViewSet(viewsets.ModelViewSet):
             total_amount=serializer.validated_data["total_amount"],
             participant_ids=serializer.validated_data["participant_ids"],
         )
-        total = settlement.total_amount
         per_user = settlement.per_user_amount
         payer_name = payer_participant.nickname
-
-        publish_system_message(
-            chat_room,
-            f"정산이 시작되었습니다. 총 {total}원(1인당 {per_user}원). "
-            f"{payer_name}님께 입금 후 채팅에서 입금 캡처를 업로드해주세요.",
-        )
-
         payer_account = (request.user.bank_account or "").strip()
-        if payer_account:
-            publish_system_message(
-                chat_room,
-                f"[입금 계좌 안내] {payer_account}",
-            )
+        bank_name, account_number = parse_bank_account_storage(payer_account)
+        if not account_number:
+            account_number = payer_account or "정보없음"
+        if not bank_name:
+            bank_name = "정보없음"
+        account_holder = payer_name
+
+        payment_message = format_settlement_payment_message(
+            payer_name=payer_name,
+            per_user_amount=per_user,
+            account_number=account_number,
+            bank_name=bank_name,
+            account_holder=account_holder,
+        )
+        publish_system_message(chat_room, payment_message)
 
         for cp in chat_room.participants.filter(left_at__isnull=True).exclude(
             user=request.user
         ):
             settings, _ = UserNotificationSettings.objects.get_or_create(user=cp.user)
             if settings.allow_payment:
-                note = (
-                    f"{payer_name}님이 정산을 시작했습니다. "
-                    f"1인당 {per_user}원 입금 후 채팅에서 캡처를 올려주세요."
-                )
                 Notification.objects.create(
                     user=cp.user,
-                    message=note[:255],
+                    message=payment_message[:255],
                     notification_type="chat",
                     target_id=chat_room.id,
                 )
 
-        return Response(SettlementSerializer(settlement).data, status=status.HTTP_201_CREATED)
+        chat_room.refresh_from_db()
+        broadcast_chat_participants_updated(chat_room)
 
-    @action(detail=True, methods=["post"], url_path="settlement/upload-proof")
+        return Response(
+            SettlementSerializer(settlement, context={"request": request}).data,
+            status=status.HTTP_201_CREATED,
+        )
+
+    @action(
+        detail=True,
+        methods=["post"],
+        url_path="settlement/upload-proof",
+        parser_classes=[MultiPartParser, FormParser, JSONParser],
+    )
     def upload_proof(self, request, pk=None):
         """
         동승자가 입금 캡처를 업로드합니다.
@@ -384,15 +413,43 @@ class ChatRoomViewSet(viewsets.ModelViewSet):
         chat_room = self.get_object()
         serializer = UploadProofSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-        share = upload_transfer_proof_service(
-            chat_room=chat_room,
-            user=request.user,
-            image=serializer.validated_data["image"],
+        try:
+            share = upload_transfer_proof_service(
+                chat_room=chat_room,
+                user=request.user,
+                image=serializer.validated_data["image"],
+            )
+        except ChatParticipant.DoesNotExist:
+            return Response(
+                {"detail": "채팅방 참여자만 업로드할 수 있습니다."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        except SettlementShare.DoesNotExist:
+            return Response(
+                {"detail": "정산 대상자만 입금 캡처를 업로드할 수 있습니다."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        confirm_request_message = format_deposit_confirm_request_notification(
+            share.participant.nickname
         )
-        publish_system_message(
-            chat_room,
-            f"{share.participant.nickname} 님이 입금 캡처를 업로드했습니다. 결제자는 확인해주세요.",
-        )
+        publish_system_message(chat_room, confirm_request_message)
+
+        settlement = chat_room.settlement
+        if settlement and settlement.payer_id:
+            payer_settings, _ = UserNotificationSettings.objects.get_or_create(
+                user=settlement.payer
+            )
+            if payer_settings.allow_payment:
+                Notification.objects.create(
+                    user=settlement.payer,
+                    message=confirm_request_message[:255],
+                    notification_type="payment",
+                    target_id=chat_room.id,
+                )
+
+        broadcast_chat_participants_updated(chat_room)
+
         return Response({"detail": "업로드 완료"}, status=status.HTTP_200_OK)
 
     @action(detail=True, methods=["post"], url_path="settlement/confirm")
@@ -444,8 +501,7 @@ class ChatRoomViewSet(viewsets.ModelViewSet):
         """
         chat_room = self.get_object()
         auto_close_settlement_service(chat_room)
-        publish_system_message(chat_room, "정산이 강제 종료되었습니다.")
-        return Response({"detail": "강제 종료 완료"}, status=status.HTTP_200_OK)
+        return Response({"detail": "강제 종료 및 데이터 삭제 완료"}, status=status.HTTP_200_OK)
 
 
 class SettlementHistoryViewSet(viewsets.ReadOnlyModelViewSet):

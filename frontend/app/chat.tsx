@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Alert,
   Animated,
@@ -103,8 +103,9 @@ interface User {
   status: "참여중" | "대기중";
   paydoneImage?: string | null; // 이미지 URL
   isHost: boolean; // role === 'OWNER'
-  bank?: string; // 백엔드에 요청 필요
-  accountNumber?: string; // 백엔드에 요청 필요
+  bank?: string;
+  accountNumber?: string;
+  accountHolder?: string;
 }
 
 interface Message {
@@ -172,6 +173,7 @@ function mapRoomDataToUsers(roomData: any): User[] {
         time: formatJoinedTime(p.joined_at),
         bank: bank || "정보없음",
         accountNumber,
+        accountHolder: p.account_holder || p.nickname || "",
         paydoneImage: share?.transfer_proof_image ?? null,
       };
     });
@@ -290,6 +292,17 @@ const formatDepartureTimeFromApi = (value: unknown): string | null => {
   return `${hh}:${mm}`;
 };
 
+function isSettlementStartedInPayload(roomData: {
+  room_status?: string;
+  settlement?: { total_amount?: number } | null;
+}) {
+  const status = roomData.room_status;
+  if (status === "SETTLEMENT_IN_PROGRESS" || status === "SETTLED") {
+    return true;
+  }
+  return roomData.settlement?.total_amount != null;
+}
+
 const applyRoomMetaFromPayload = (
   roomData: {
     departed_at?: string | null;
@@ -317,8 +330,7 @@ const applyRoomMetaFromPayload = (
     handlers.setShowDepartReminder(false);
   }
 
-  const status = roomData.room_status;
-  if (status === "SETTLEMENT_IN_PROGRESS" || status === "SETTLED") {
+  if (isSettlementStartedInPayload(roomData)) {
     handlers.setIsArrivalConfirmed(true);
     handlers.setIsPriceSet(true);
     if (roomData.settlement?.total_amount != null) {
@@ -430,6 +442,7 @@ export default function ChatScreen() {
   const [peopleError, setPeopleError] = useState("");
   const [priceError, setPriceError] = useState("");
   const [uploadError, setUploadError] = useState("");
+  const [isUploading, setIsUploading] = useState(false);
   const [checklistError, setChecklistError] = useState("");
   /** 체크리스트에서 입금 확인을 눌렀으나 아직 서버에 반영되지 않은 참가자 id */
   const [pendingDepositConfirmIds, setPendingDepositConfirmIds] = useState<
@@ -491,22 +504,8 @@ export default function ChatScreen() {
     });
   };
 
-  // ------------------------------------------------
-  // [Effects]
-  // ------------------------------------------------
-  useEffect(() => {
-    if (!roomId || roomId === "undefined") {
-      setIsLoading(false);
-      showCustomAlert("오류", "방 정보를 불러올 수 없습니다.", () => {
-        router.replace("/(tabs)");
-      });
-      return;
-    }
-
-    let cancelled = false;
-    const currentLoadSeq = ++chatLoadSeqRef.current;
-
-    const syncRoomPayload = (roomPayload: {
+  const syncRoomFromApi = useCallback(
+    (roomPayload: {
       participants?: any[];
       settlement?: any;
       departed_at?: string | null;
@@ -528,14 +527,40 @@ export default function ChatScreen() {
       setUsers(mappedUsers);
       const me = mappedUsers.find((u) => u.userId === myUserId);
       setAmIPayer(me?.isHost || false);
-    };
+      if (isSettlementStartedInPayload(roomPayload)) {
+        setIsPriceSet(true);
+        if (roomPayload.settlement?.total_amount != null) {
+          setPrice(String(roomPayload.settlement.total_amount));
+        }
+        if (me && !me.isHost) {
+          setIsDepositRequestReceived(true);
+        }
+      }
+    },
+    [myUserId],
+  );
+
+  // ------------------------------------------------
+  // [Effects]
+  // ------------------------------------------------
+  useEffect(() => {
+    if (!roomId || roomId === "undefined") {
+      setIsLoading(false);
+      showCustomAlert("오류", "방 정보를 불러올 수 없습니다.", () => {
+        router.replace("/(tabs)");
+      });
+      return;
+    }
+
+    let cancelled = false;
+    const currentLoadSeq = ++chatLoadSeqRef.current;
 
     const refreshRoomUsers = async () => {
       if (!roomId || cancelled) return;
       try {
         const roomRes = await apiClient.get(`chat/rooms/${roomId}/`);
         if (!cancelled) {
-          syncRoomPayload(roomRes.data);
+          syncRoomFromApi(roomRes.data);
         }
       } catch (e) {
         console.error("[chat] 방 참가자 동기화 실패:", e);
@@ -555,16 +580,38 @@ export default function ChatScreen() {
           setShowDepartReminder(false);
           void refreshRoomUsers();
         }
-        if (body.includes("정산") && body.includes("시작")) {
+        const isPaymentStartedMessage =
+          body.includes("입금해 주세요") ||
+          (body.includes("님에게") && body.includes("원을 입금")) ||
+          (body.includes("정산") && body.includes("시작"));
+        if (isPaymentStartedMessage) {
+          setIsPriceSet(true);
+          setIsArrivalConfirmed(true);
           const me = usersRef.current.find((u) => u.userId === myUserId);
           if (me && !me.isHost) {
             setIsDepositRequestReceived(true);
           }
-        }
-        if (body.includes("입금 캡처") && body.includes("업로드")) {
           void refreshRoomUsers();
         }
-        if (body.includes("입장했습니다") || body.includes("나갔습니다")) {
+        if (body.includes("결제 확인을 요청했어요")) {
+          const me = usersRef.current.find((u) => u.userId === myUserId);
+          if (me?.isHost) {
+            showCustomAlert("알림", body);
+          }
+          void refreshRoomUsers();
+        }
+        if (body.includes("입금이 확인되었습니다")) {
+          const me = usersRef.current.find((u) => u.userId === myUserId);
+          if (me && !me.isHost) {
+            setWaitingConfirmModalVisible(false);
+            setCompleteModalVisible(true);
+          }
+          void refreshRoomUsers();
+        }
+        if (
+          body.includes("입장하셨습니다") ||
+          body.includes("퇴장하셨습니다")
+        ) {
           void refreshRoomUsers();
         }
       }
@@ -584,7 +631,39 @@ export default function ChatScreen() {
     const onParticipantsUpdated = (payload: any) => {
       const rid = payload?.chat_room_id;
       if (rid == null || String(rid) !== String(roomId)) return;
-      syncRoomPayload(payload);
+      const me = usersRef.current.find((u) => u.userId === myUserId);
+      const prevProofParticipantIds = new Set(
+        usersRef.current
+          .filter((u) => !u.isHost && u.paydoneImage)
+          .map((u) => u.id),
+      );
+      syncRoomFromApi(payload);
+      if (me?.isHost) {
+        const updatedUsers = mapRoomDataToUsers({
+          participants: payload.participants ?? [],
+          settlement: payload.settlement ?? null,
+        });
+        const newlyUploaded = updatedUsers.some(
+          (u) =>
+            !u.isHost &&
+            u.paydoneImage &&
+            !prevProofParticipantIds.has(u.id),
+        );
+        if (newlyUploaded) {
+          const uploader = updatedUsers.find(
+            (u) =>
+              !u.isHost &&
+              u.paydoneImage &&
+              !prevProofParticipantIds.has(u.id),
+          );
+          if (uploader) {
+            showCustomAlert(
+              "알림",
+              `[${uploader.name}]님이 결제 확인을 요청했어요! 입금 확인 후 결제 완료를 체크해주세요.`,
+            );
+          }
+        }
+      }
     };
 
     const onRoomDeleted = (payload: any) => {
@@ -1057,12 +1136,38 @@ export default function ChatScreen() {
     }
   };
 
+  const isSettlementActive = isPriceSet || isDepositRequestReceived;
+
   // 2. [참여자] 입금 인증샷 업로드 버튼 클릭
   const handleParticipantButton = () => {
-    if (!amIPayer && !isDepositRequestReceived)
+    if (!isDepositRequestReceived) {
       setIsDepositRequestReceived(true);
+    }
     setUploadedImage(null);
     setUploadModalVisible(true);
+  };
+
+  const handleCardIconPress = () => {
+    if (amIPayer) {
+      if (isSettlementActive) {
+        setCheckListVisible(true);
+        return;
+      }
+      setPeopleCount(users.length);
+      setPeopleError("");
+      setPaymentInputVisible(true);
+      return;
+    }
+
+    if (isSettlementActive) {
+      handleParticipantButton();
+      return;
+    }
+
+    showCustomAlert(
+      "알림",
+      "방장이 결제 금액을 입력 중입니다.\n잠시만 기다려주세요.",
+    );
   };
 
   // 3. [방장] 출발 확정
@@ -1130,8 +1235,7 @@ export default function ChatScreen() {
     }
 
     try {
-      // 백엔드 [정산 시작] API 호출
-      await apiClient.post(
+      const settlementRes = await apiClient.post(
         `chat/rooms/${roomId}/settlement/start/`,
         {
           total_amount: Number(price),
@@ -1140,21 +1244,55 @@ export default function ChatScreen() {
       );
 
       setPaymentInputVisible(false);
-      setIsPriceSet(true); // UI 변경
+      setIsArrivalConfirmed(true);
+      setIsPriceSet(true);
+      if (settlementRes.data?.total_amount != null) {
+        setPrice(String(settlementRes.data.total_amount));
+      }
 
-      // 시스템 안내는 백엔드 저장 + 소켓(chat.message) 브로드캐스트로 동승자에게 전달됨
+      try {
+        const roomRes = await apiClient.get(`chat/rooms/${roomId}/`);
+        syncRoomFromApi(roomRes.data);
+      } catch (refreshError) {
+        console.error("[chat] 정산 시작 후 방 동기화 실패:", refreshError);
+      }
     } catch (error) {
       console.error("[chat] 정산 시작 실패:", error);
       Alert.alert("오류", "정산을 시작하지 못했습니다.");
     }
   };
 
+  const appendProofImageToFormData = async (
+    formData: FormData,
+    uri: string,
+    fileName: string,
+    mime: string,
+  ) => {
+    if (Platform.OS === "web") {
+      const blobResponse = await fetch(uri);
+      const blob = await blobResponse.blob();
+      formData.append("image", blob, fileName);
+      return;
+    }
+    formData.append("image", {
+      uri,
+      name: fileName,
+      type: mime,
+    } as any);
+  };
+
   // 4. [참여자] 입금 인증샷 전송 (RN에서는 axios+FormData가 FILES로 안 잡히는 경우가 있어 fetch 사용)
   const handleUploadSubmit = async () => {
+    if (isUploading) {
+      return;
+    }
     if (!uploadedImage) {
       setUploadError("사진을 선택해주세요");
       return;
     }
+
+    setIsUploading(true);
+    setUploadError("");
 
     try {
       const uri = uploadedImage;
@@ -1167,19 +1305,17 @@ export default function ChatScreen() {
             : "image/jpeg";
       const ext =
         mime === "image/png" ? "png" : mime === "image/webp" ? "webp" : "jpg";
+      const fileName = `payment_proof.${ext}`;
 
       const formData = new FormData();
-      formData.append("image", {
-        uri,
-        name: `payment_proof.${ext}`,
-        type: mime,
-      } as any);
+      await appendProofImageToFormData(formData, uri, fileName, mime);
 
       const rid = Array.isArray(roomId) ? roomId[0] : roomId;
       const uploadUrl = `${API_BASE_URL}/chat/rooms/${rid}/settlement/upload-proof/`;
       const access = await getApiAccessToken();
       if (!access) {
-        throw new Error("로그인이 만료되었습니다. 다시 로그인해주세요.");
+        Alert.alert("업로드 실패", "다시 시도해주세요.");
+        return;
       }
 
       const response = await fetch(uploadUrl, {
@@ -1197,31 +1333,43 @@ export default function ChatScreen() {
           detail?: string;
         };
         console.error("[chat] upload-proof 응답:", response.status, errBody);
-        const msg =
-          errBody.image?.[0] || errBody.detail || "사진 업로드에 실패했습니다.";
-        throw new Error(msg);
+        Alert.alert("업로드 실패", "다시 시도해주세요.");
+        return;
       }
 
-      // 성공 시 처리
+      const savedPreview = uploadedImage;
       if (myUser) {
         setUsers((prev) =>
           prev.map((u) =>
             u.userId === myUserId
               ? {
                   ...u,
-                  paydoneImage: uploadedImage, // 로컬 미리보기용
+                  paydoneImage: savedPreview,
                 }
               : u,
           ),
         );
       }
+
+      setUploadedImage(null);
+      setUploadError("");
       setUploadModalVisible(false);
+      setIsDepositRequestReceived(true);
       setWaitingConfirmModalVisible(true);
+
+      void (async () => {
+        try {
+          const roomRes = await apiClient.get(`chat/rooms/${roomId}/`);
+          syncRoomFromApi(roomRes.data);
+        } catch (refreshError) {
+          console.error("[chat] 업로드 후 방 동기화 실패:", refreshError);
+        }
+      })();
     } catch (error: unknown) {
       console.error("[chat] 입금 인증 업로드 실패:", error);
-      const msg =
-        error instanceof Error ? error.message : "사진 업로드에 실패했습니다.";
-      Alert.alert("실패", msg);
+      Alert.alert("업로드 실패", "다시 시도해주세요.");
+    } finally {
+      setIsUploading(false);
     }
   };
 
@@ -1697,7 +1845,7 @@ export default function ChatScreen() {
             )}
 
             {/* 도착 후 상황별 액션 버튼 */}
-            {isArrivalConfirmed && amIPayer && isPriceSet && (
+            {isArrivalConfirmed && amIPayer && isSettlementActive && (
               <View style={{ marginBottom: 10 }}>
                 <TouchableOpacity
                   style={styles.actionButton}
@@ -1717,26 +1865,11 @@ export default function ChatScreen() {
               <TouchableOpacity
                 style={styles.cardIconBox}
                 onPress={() => {
-                  if (amIPayer) {
-                    if (isPriceSet) setCheckListVisible(true);
-                    else setPaymentInputVisible(true);
-                  } else {
-                    // 1. 정산 요청을 받았을 때만 업로드 모달을 띄움
-                    if (isDepositRequestReceived) {
-                      handleParticipantButton();
-                    }
-                    // 2. 아직 정산 요청 안 왔으면 알림 띄움
-                    else {
-                      showCustomAlert(
-                        "알림",
-                        "방장이 결제 금액을 입력 중입니다.\n잠시만 기다려주세요.",
-                      );
-                    }
-                  }
+                  handleCardIconPress();
                 }}
               >
                 {/* 방장용 알림 (파동 효과) */}
-                {amIPayer && isArrivalConfirmed && !isPriceSet && (
+                {amIPayer && isArrivalConfirmed && !isSettlementActive && (
                   <Animated.View
                     style={{
                       position: "absolute",
@@ -1755,8 +1888,8 @@ export default function ChatScreen() {
                 )}
                 {/* 참여자용 알림: 정산 요청 받음 + 아직 사진을 안 올렸을 때만 깜빡임 */}
                 {!amIPayer &&
-                  isDepositRequestReceived &&
-                  !users.find((u) => u.id === 2)?.paydoneImage && (
+                  isSettlementActive &&
+                  !myUser?.paydoneImage && (
                     <Animated.View
                       style={{
                         position: "absolute",
@@ -2075,7 +2208,10 @@ export default function ChatScreen() {
                     : "등록된 계좌가 없습니다. 설정에서 계좌를 등록해주세요."}
                 </Text>
                 <Text style={styles.yellowText}>
-                  {hostUser?.name || "예금주"}
+                  예금주:{" "}
+                  {hostUser?.accountHolder ||
+                    hostUser?.name ||
+                    "등록된 예금주 정보가 없습니다"}
                 </Text>
               </View>
 
@@ -2269,10 +2405,23 @@ export default function ChatScreen() {
 
                   {/* 액션 버튼 (상황에 따라 기능 변신) */}
                   <TouchableOpacity
-                    style={styles.confirmButton}
-                    onPress={btnAction}
+                    style={[
+                      styles.confirmButton,
+                      isUploading && { opacity: 0.6 },
+                    ]}
+                    onPress={() => {
+                      if (isUploading) {
+                        return;
+                      }
+                      void btnAction();
+                    }}
+                    disabled={isUploading}
                   >
-                    <Text style={styles.confirmButtonText}>{btnText}</Text>
+                    {isUploading ? (
+                      <ActivityIndicator color="#fff" />
+                    ) : (
+                      <Text style={styles.confirmButtonText}>{btnText}</Text>
+                    )}
                   </TouchableOpacity>
                 </>
               );

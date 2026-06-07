@@ -6,6 +6,7 @@ import {
   TouchableOpacity,
   View,
 } from "react-native";
+import { APP_FONT_FAMILY } from "@/constants/typography";
 
 export const BOTTOM_NEXT_BUTTON_HEIGHT = 86;
 
@@ -80,5 +81,6 @@ const styles = StyleSheet.create({
     lineHeight: 24,
     textAlign: "center",
     includeFontPadding: false,
+    fontFamily: APP_FONT_FAMILY,
   },
 });

@@ -9,6 +9,7 @@ import {
   useWindowDimensions,
 } from "react-native";
 import { ModalShield } from "@/components/DismissKeyboard";
+import { APP_FONT_FAMILY } from "@/constants/typography";
 
 export type ConfirmModalProps = {
   visible: boolean;
@@ -146,6 +147,7 @@ const styles = StyleSheet.create({
     color: "black",
     marginTop: 10,
     textAlign: "center",
+    fontFamily: APP_FONT_FAMILY,
   },
   popupDescription: {
     fontSize: 11,
@@ -155,6 +157,7 @@ const styles = StyleSheet.create({
     marginBottom: 25,
     textAlign: "center",
     lineHeight: 16,
+    fontFamily: APP_FONT_FAMILY,
   },
   buttonRow: {
     flexDirection: "row",
@@ -189,5 +192,6 @@ const styles = StyleSheet.create({
     color: "white",
     fontSize: 14,
     fontWeight: "600",
+    fontFamily: APP_FONT_FAMILY,
   },
 });

@@ -42,6 +42,11 @@ urlpatterns = [
         name="password_confirm",
     ),
     path(
+        "password/verify-current/",
+        views.VerifyCurrentPasswordView.as_view(),
+        name="password_verify_current",
+    ),
+    path(
         "password/change/",
         views.ChangePasswordView.as_view(),
         name="password_change",

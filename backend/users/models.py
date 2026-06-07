@@ -139,9 +139,8 @@ class EmailVerification(models.Model):
     created_at = models.DateTimeField(auto_now_add=True, verbose_name="생성시간")
     is_verified = models.BooleanField(default=False, verbose_name="인증여부")
 
-    def is_expired(self):
-        # 5분 지나면 만료
-        return timezone.now() > self.created_at + timedelta(minutes=5)
+    def is_expired(self, minutes: int = 10) -> bool:
+        return timezone.now() > self.created_at + timedelta(minutes=minutes)
 
     def __str__(self):
         return f"{self.email} - {self.code}"

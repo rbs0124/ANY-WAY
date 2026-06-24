@@ -9,7 +9,12 @@
     "userInterfaceStyle": "automatic",
     "newArchEnabled": true,
     "ios": {
-      "supportsTablet": true
+      "supportsTablet": true,
+      "infoPlist": {
+        "NSAppTransportSecurity": {
+          "NSAllowsArbitraryLoads": true
+        }
+      }
     },
     "android": {
       "adaptiveIcon": {
@@ -20,7 +25,8 @@
       },
       "edgeToEdgeEnabled": true,
       "predictiveBackGestureEnabled": false,
-      "package": "com.anyway.app"
+      "package": "com.anyway.app",
+      "usesCleartextTraffic": true
     },
     "web": {
       "output": "static",
@@ -32,8 +38,8 @@
       "reactCompiler": true
     },
     "extra": {
-      "apiBaseUrl": "http://100.127.6.89:8000/api",
-      "socketUrl": "http://100.127.6.89:3001",
+      "apiBaseUrl": "http://43.201.9.171:8000/api",
+      "socketUrl": "http://43.201.9.171:3001",
       "router": {},
       "eas": {
         "projectId": "d2194d0c-805a-4095-a0b1-53fb8dd12230"

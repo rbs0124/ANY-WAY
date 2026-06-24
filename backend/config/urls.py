@@ -12,7 +12,6 @@ urlpatterns = [
     path("api/users/", include("users.urls")),
     path("api/notifications/", include("notifications.urls")),
     path("api/support/", include("support.urls")),
-    path("api/settlements/", include("settlements.urls")),
     path("api/chat/", include("chatsettlement.urls")),
     path("api/token/", EmailTokenObtainPairView.as_view(), name="token_obtain_pair"),
     path("api/token/refresh/", TokenRefreshView.as_view(), name="token_refresh"),

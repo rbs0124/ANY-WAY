@@ -59,7 +59,6 @@ INSTALLED_APPS = [
     "posts",  # 공고 앱 (post 관련 기능 담당)
     "notifications",  # 알림기능(추가)
     "support",  # 고객지원(추가)
-    "settlements",  # 정산 기능
     "chatsettlement",  # 채팅 정산 기능
 ]
 

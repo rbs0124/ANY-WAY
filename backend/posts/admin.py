@@ -1,5 +1,5 @@
 from django.contrib import admin
-from .models import Post, Participant, Settlement, ChatRoom
+from .models import Post, Participant, Settlement
 
 # 1. 택시 공고 관리자
 @admin.register(Post)
@@ -20,8 +20,3 @@ class ParticipantAdmin(admin.ModelAdmin):
 @admin.register(Settlement)
 class SettlementAdmin(admin.ModelAdmin):
     list_display = ('id', 'post', 'total_amount', 'is_completed')
-
-# 4. 채팅방 관리자
-@admin.register(ChatRoom)
-class ChatRoomAdmin(admin.ModelAdmin):
-    list_display = ('id', 'name', 'is_active')

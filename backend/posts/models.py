@@ -2,17 +2,6 @@ from django.conf import settings  # 유저 모델 가져오기
 from django.db import models
 
 
-# 1. 채팅방 모델 (HEAD에서 가져옴 - 흐름6)
-# (chat 앱이 아직 없으니까 임시로 정의)
-# (추후 실시간 채팅 기능 구현 시 필드 확장 예정)
-class ChatRoom(models.Model):
-    name = models.CharField(max_length=100)
-    is_active = models.BooleanField(default=True)  # "종료된 채팅방" 구분용
-
-    def __str__(self):
-        return self.name
-
-
 # 2. '게시물(공고)' 모델 (홈화면의 목록)
 class Post(models.Model):
     # 작성자

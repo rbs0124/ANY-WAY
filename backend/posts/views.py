@@ -26,7 +26,7 @@ from .permissions import IsAuthorOrReadOnly
 
 # [알림 관련 모델 가져오기]
 from notifications.models import Notification
-from users.models import UserNotificationSettings
+from notifications.services import should_send_notification
 
 User = get_user_model()
 
@@ -367,11 +367,10 @@ class PostJoinView(generics.CreateAPIView):
         )
         
         for member in members_to_notify:
-            settings, _ = UserNotificationSettings.objects.get_or_create(user=member)
-            if settings.allow_joins_leaves:
+            if should_send_notification(member, "joins_leaves"):
                 Notification.objects.create(
-                    user=member, 
-                    message=message, 
+                    user=member,
+                    message=message,
                     notification_type='chat',
                     target_id=post.chatroom.id if post.chatroom else None
                 )
@@ -465,11 +464,10 @@ class PostLeaveView(generics.CreateAPIView):
         )
 
         for member in members_to_notify:
-            settings, _ = UserNotificationSettings.objects.get_or_create(user=member)
-            if settings.allow_joins_leaves:
+            if should_send_notification(member, "joins_leaves"):
                 Notification.objects.create(
-                    user=member, 
-                    message=message, 
+                    user=member,
+                    message=message,
                     notification_type='chat',
                     target_id=post.chatroom.id if post.chatroom else None
                 )
@@ -528,8 +526,7 @@ class PostRequestPaymentView(generics.CreateAPIView):
             
             # 방장 빼고 알림 보내기
             if p.user != user:
-                settings, _ = UserNotificationSettings.objects.get_or_create(user=p.user)
-                if settings.allow_payment:
+                if should_send_notification(p.user, "payment"):
                     Notification.objects.create(
                         user=p.user,
                         message=message,

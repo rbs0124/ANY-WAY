@@ -16,7 +16,7 @@ from rest_framework.response import Response
 import logging
 
 from notifications.models import Notification
-from users.models import UserNotificationSettings
+from notifications.services import should_send_notification
 
 from .models import (
     ChatParticipant,
@@ -383,8 +383,7 @@ class ChatRoomViewSet(viewsets.ModelViewSet):
         for cp in chat_room.participants.filter(left_at__isnull=True).exclude(
             user=request.user
         ):
-            settings, _ = UserNotificationSettings.objects.get_or_create(user=cp.user)
-            if settings.allow_payment:
+            if should_send_notification(cp.user, "payment"):
                 Notification.objects.create(
                     user=cp.user,
                     message=payment_message[:255],
@@ -437,10 +436,7 @@ class ChatRoomViewSet(viewsets.ModelViewSet):
 
         settlement = chat_room.settlement
         if settlement and settlement.payer_id:
-            payer_settings, _ = UserNotificationSettings.objects.get_or_create(
-                user=settlement.payer
-            )
-            if payer_settings.allow_payment:
+            if should_send_notification(settlement.payer, "payment"):
                 Notification.objects.create(
                     user=settlement.payer,
                     message=confirm_request_message[:255],

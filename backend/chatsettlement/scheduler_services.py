@@ -8,8 +8,8 @@ from django.db import transaction
 from django.utils import timezone
 
 from notifications.models import Notification
+from notifications.services import should_send_notification
 from posts.models import Participant, Post
-from users.models import UserNotificationSettings
 
 from .models import ChatRoom
 from .services import auto_close_settlement_service
@@ -43,8 +43,7 @@ def send_departure_reminder_for_post(post: Post) -> int:
     chat_room_id = post.chatroom_id
     sent_count = 0
     for user in _collect_post_recipient_users(post):
-        settings_obj, _ = UserNotificationSettings.objects.get_or_create(user=user)
-        if not settings_obj.allow_departure:
+        if not should_send_notification(user, "departure"):
             continue
         Notification.objects.create(
             user=user,

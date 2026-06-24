@@ -37,6 +37,7 @@ name = "backend"
 version = "0.1.0"
 source = { virtual = "." }
 dependencies = [
+    { name = "celery" },
     { name = "dj-database-url" },
     { name = "django" },
     { name = "django-cleanup" },
@@ -49,16 +50,14 @@ dependencies = [
     { name = "psycopg", extra = ["binary"] },
     { name = "psycopg-binary" },
     { name = "python-dotenv" },
+    { name = "redis" },
+    { name = "requests" },
 ]
 
 [package.optional-dependencies]
 aws = [
     { name = "boto3" },
     { name = "django-storages" },
-]
-celery = [
-    { name = "celery" },
-    { name = "redis" },
 ]
 dev = [
     { name = "black" },
@@ -75,9 +74,6 @@ email = [
 gmail = [
     { name = "google-api-python-client" },
     { name = "google-auth" },
-]
-http = [
-    { name = "requests" },
 ]
 postgres = [
     { name = "psycopg", extra = ["binary"] },
@@ -97,7 +93,7 @@ sentry = [
 requires-dist = [
     { name = "black", marker = "extra == 'dev'", specifier = "==24.10.0" },
     { name = "boto3", marker = "extra == 'aws'", specifier = "==1.35.80" },
-    { name = "celery", marker = "extra == 'celery'", specifier = "==5.4.0" },
+    { name = "celery", specifier = "==5.4.0" },
     { name = "coverage", marker = "extra == 'dev'", specifier = "==7.6.7" },
     { name = "dj-database-url", specifier = ">=3.1.0" },
     { name = "django", specifier = "==5.2.7" },
@@ -122,13 +118,13 @@ requires-dist = [
     { name = "psycopg-binary", specifier = ">=3.2.12" },
     { name = "pyright", marker = "extra == 'dev'", specifier = "==1.1.389" },
     { name = "python-dotenv", specifier = "==1.0.1" },
-    { name = "redis", marker = "extra == 'celery'", specifier = "==5.2.0" },
+    { name = "redis", specifier = "==5.2.0" },
     { name = "redis", marker = "extra == 'redis'", specifier = "==5.2.0" },
-    { name = "requests", marker = "extra == 'http'", specifier = "==2.32.3" },
+    { name = "requests", specifier = "==2.32.3" },
     { name = "ruff", marker = "extra == 'dev'", specifier = "==0.6.9" },
     { name = "sentry-sdk", marker = "extra == 'sentry'", specifier = "==2.19.2" },
 ]
-provides-extras = ["dev", "postgres", "redis", "celery", "aws", "email", "gmail", "prod", "sentry", "http"]
+provides-extras = ["dev", "postgres", "redis", "aws", "email", "gmail", "prod", "sentry"]
 
 [[package]]
 name = "billiard"

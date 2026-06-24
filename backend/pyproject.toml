@@ -21,6 +21,9 @@ dependencies = [
     "dj-database-url>=3.1.0",
     "psycopg[binary]>=3.2.12",
     "django-filter>=25.2",
+    "celery==5.4.0",
+    "redis==5.2.0",
+    "requests==2.32.3",
 ]
 
 
@@ -56,14 +59,6 @@ redis = [
 ]
 
 
-# 작업 큐(Celery) + Redis 브로커/백엔드
-
-celery = [
-    "celery==5.4.0",
-    "redis==5.2.0",
-]
-
-
 # 객체 스토리지(예: S3)
 
 aws = [
@@ -94,13 +89,6 @@ prod = [
 
 sentry = [
     "sentry-sdk==2.19.2",
-]
-
-
-# 통합에 필요할 때 사용할 범용 HTTP 클라이언트
-
-http = [
-    "requests==2.32.3",
 ]
 
 

@@ -103,10 +103,19 @@ class PostSerializer(serializers.ModelSerializer):
 
 # --- 3. [등록/수정용] 간소화된 Serializer ---
 class PostCreateSerializer(serializers.ModelSerializer):
+    max_members = serializers.IntegerField(
+        min_value=2,
+        max_value=4,
+        error_messages={
+            "min_value": "모집 인원은 2명 이상 4명 이하만 가능합니다.",
+            "max_value": "모집 인원은 2명 이상 4명 이하만 가능합니다.",
+        },
+    )
+
     class Meta:
         model = Post
         fields = (
-            'title', 'departure', 'destination', 'boarding_time', 'max_members', 
+            'title', 'departure', 'destination', 'boarding_time', 'max_members',
         )
     
     def validate_title(self, value):

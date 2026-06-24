@@ -239,7 +239,7 @@ class SignupFinalView(APIView):
             )
 
         try:
-            extra_fields = {}
+            extra_fields = {"auth": True}
             if nickname:
                 extra_fields["nickname"] = nickname
 

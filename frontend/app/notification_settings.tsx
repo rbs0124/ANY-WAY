@@ -20,10 +20,9 @@ import { useAuth } from "@/context/AuthContext";
 import { APP_FONT_FAMILY } from "@/constants/typography";
 
 interface NotificationSettings {
-  request: boolean;
-  start: boolean;
-  end: boolean;
-  push: boolean;
+  joins_leaves: boolean;
+  payment: boolean;
+  departure: boolean;
 }
 
 interface BackendNotificationSettings {
@@ -37,34 +36,30 @@ const FRONTEND_TO_BACKEND: Record<
   keyof NotificationSettings,
   keyof BackendNotificationSettings
 > = {
-  request: "allow_joins_leaves",
-  start: "allow_payment",
-  end: "allow_departure",
-  push: "allow_chat_messages",
+  joins_leaves: "allow_joins_leaves",
+  payment: "allow_payment",
+  departure: "allow_departure",
 };
 
 const TOGGLE_LABELS: Record<keyof NotificationSettings, string> = {
-  request: "공고모집 요청 알림",
-  start: "결제시작 알림",
-  end: "결제완료 알림",
-  push: "이벤트 푸쉬 알림",
+  joins_leaves: "공고 참여/이탈 알림",
+  payment: "정산 알림",
+  departure: "출발 알림",
 };
 
 const TOGGLE_ORDER: (keyof NotificationSettings)[] = [
-  "request",
-  "start",
-  "end",
-  "push",
+  "joins_leaves",
+  "payment",
+  "departure",
 ];
 
 function mapBackendToFrontend(
   backend: BackendNotificationSettings,
 ): NotificationSettings {
   return {
-    request: backend.allow_joins_leaves,
-    start: backend.allow_payment,
-    end: backend.allow_departure,
-    push: backend.allow_chat_messages,
+    joins_leaves: backend.allow_joins_leaves,
+    payment: backend.allow_payment,
+    departure: backend.allow_departure,
   };
 }
 
@@ -110,11 +105,12 @@ export default function NotificationSettingsScreen() {
   const router = useRouter();
   const { ensureAccessToken } = useAuth();
   const [settings, setSettings] = useState<NotificationSettings>({
-    request: true,
-    start: true,
-    end: true,
-    push: true,
+    joins_leaves: true,
+    payment: true,
+    departure: true,
   });
+  const [masterEnabled, setMasterEnabled] = useState(true);
+  const [isMasterUpdating, setIsMasterUpdating] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [updatingKey, setUpdatingKey] = useState<keyof NotificationSettings | null>(
@@ -146,24 +142,33 @@ export default function NotificationSettingsScreen() {
         return;
       }
 
-      const response = await fetch(
-        `${API_BASE_URL}/users/notification-settings/`,
-        {
+      const [settingsRes, profileRes] = await Promise.all([
+        fetch(`${API_BASE_URL}/users/notification-settings/`, {
           method: "GET",
           headers: {
             Authorization: `Bearer ${access}`,
             Accept: "application/json",
           },
-        },
-      );
+        }),
+        fetch(`${API_BASE_URL}/users/profile/`, {
+          method: "GET",
+          headers: {
+            Authorization: `Bearer ${access}`,
+            Accept: "application/json",
+          },
+        }),
+      ]);
 
-      if (!response.ok) {
+      if (!settingsRes.ok || !profileRes.ok) {
         setLoadError("알림 설정을 불러오지 못했습니다.");
         return;
       }
 
-      const data = (await response.json()) as BackendNotificationSettings;
+      const data = (await settingsRes.json()) as BackendNotificationSettings;
       setSettings(mapBackendToFrontend(data));
+
+      const profile = (await profileRes.json()) as { bell_bool?: boolean };
+      setMasterEnabled(profile.bell_bool ?? true);
     } catch {
       setLoadError("알림 설정을 불러오지 못했습니다.");
     } finally {
@@ -220,7 +225,46 @@ export default function NotificationSettingsScreen() {
     }
   };
 
+  const handleToggleMaster = async () => {
+    const newValue = !masterEnabled;
+    const previous = masterEnabled;
+
+    setIsMasterUpdating(true);
+    setMasterEnabled(newValue);
+
+    try {
+      const access = await ensureAccessToken();
+      if (!access) {
+        setMasterEnabled(previous);
+        Alert.alert("오류", "오류로 인해 설정을 저장하지 못했습니다");
+        return;
+      }
+
+      const response = await fetch(`${API_BASE_URL}/users/settings/push/`, {
+        method: "PATCH",
+        headers: {
+          Authorization: `Bearer ${access}`,
+          "Content-Type": "application/json",
+          Accept: "application/json",
+        },
+        body: JSON.stringify({ is_push_enabled: newValue }),
+      });
+
+      if (!response.ok) {
+        setMasterEnabled(previous);
+        Alert.alert("오류", "오류로 인해 설정을 저장하지 못했습니다");
+        return;
+      }
+    } catch {
+      setMasterEnabled(previous);
+      Alert.alert("오류", "오류로 인해 설정을 저장하지 못했습니다");
+    } finally {
+      setIsMasterUpdating(false);
+    }
+  };
+
   const isInteractionDisabled = isLoading || loadError !== null;
+  const isDetailDisabled = isInteractionDisabled || !masterEnabled;
 
   return (
     <SafeAreaView style={styles.container}>
@@ -252,16 +296,28 @@ export default function NotificationSettingsScreen() {
           </View>
         ) : (
           <ScrollView contentContainerStyle={styles.scrollContent}>
-            {TOGGLE_ORDER.map((key) => (
-              <SettingToggleItem
-                key={key}
-                title={TOGGLE_LABELS[key]}
-                value={settings[key]}
-                isUpdating={updatingKey === key}
-                disabled={isInteractionDisabled}
-                onToggle={() => void handleUpdateSetting(key)}
-              />
-            ))}
+            <SettingToggleItem
+              title="전체 알림"
+              value={masterEnabled}
+              isUpdating={isMasterUpdating}
+              disabled={isInteractionDisabled}
+              onToggle={() => void handleToggleMaster()}
+            />
+
+            <View style={styles.sectionDivider} />
+
+            <View style={!masterEnabled && styles.detailSectionDisabled}>
+              {TOGGLE_ORDER.map((key) => (
+                <SettingToggleItem
+                  key={key}
+                  title={TOGGLE_LABELS[key]}
+                  value={settings[key]}
+                  isUpdating={updatingKey === key}
+                  disabled={isDetailDisabled}
+                  onToggle={() => void handleUpdateSetting(key)}
+                />
+              ))}
+            </View>
           </ScrollView>
         )}
       </View>
@@ -298,6 +354,12 @@ const styles = StyleSheet.create({
     marginTop: 20,
   },
   scrollContent: { paddingHorizontal: 22, paddingTop: 40, paddingBottom: 100 },
+  sectionDivider: {
+    height: 1,
+    backgroundColor: "#E5E5E5",
+    marginBottom: 16,
+  },
+  detailSectionDisabled: { opacity: 0.4 },
   loadingContainer: {
     flex: 1,
     justifyContent: "center",

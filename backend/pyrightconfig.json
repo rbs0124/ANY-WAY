@@ -1,0 +1,23 @@
+{
+  "typeCheckingMode": "basic",
+  "pythonVersion": "3.11",
+  "extraPaths": ["."],
+  "executionEnvironments": [
+    {
+      "root": "backend",
+      "extraPaths": ["."],
+      "pythonVersion": "3.11"
+    }
+  ],
+  "exclude": [
+    "**/migrations/**",
+    "build",
+    "dist",
+    ".venv",
+    "__pycache__",
+    "node_modules"
+  ],
+  "reportImplicitStringConcatenation": "none",
+  "reportMissingTypeStubs": "none",
+  "reportUnusedImport": "warning"
+}

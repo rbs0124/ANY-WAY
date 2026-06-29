@@ -1,9 +1,11 @@
 # Python / Django
 venv/
+backend/.venv/
 __pycache__/
 *.pyc
 db.sqlite3
 .env
+trash/
 
 # Node.js / React Native / Expo
 node_modules/
@@ -15,3 +17,9 @@ yarn-error.log
 # OS generated files
 .DS_Store
 Thumbs.db
+
+# IDE files
+.vscode/
+
+# Postman
+login-register.postman_collection.json

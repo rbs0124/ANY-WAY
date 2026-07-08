@@ -17,7 +17,6 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import BottomMenuBar from "@/components/BottomMenuBar";
 import { API_BASE_URL } from "@/constants/api";
 import { useAuth } from "@/context/AuthContext";
-import { APP_FONT_FAMILY } from "@/constants/typography";
 
 interface NotificationSettings {
   joins_leaves: boolean;
@@ -344,7 +343,6 @@ const styles = StyleSheet.create({
     color: "white",
     fontSize: 20,
     fontWeight: "700",
-    fontFamily: APP_FONT_FAMILY,
   },
   contentWrapper: {
     flex: 1,
@@ -377,7 +375,6 @@ const styles = StyleSheet.create({
     fontWeight: "500",
     textAlign: "center",
     marginBottom: 16,
-    fontFamily: APP_FONT_FAMILY,
   },
   retryButton: {
     backgroundColor: "#152980",
@@ -389,7 +386,6 @@ const styles = StyleSheet.create({
     color: "white",
     fontSize: 14,
     fontWeight: "600",
-    fontFamily: APP_FONT_FAMILY,
   },
   itemContainer: {
     width: "100%",
@@ -407,6 +403,5 @@ const styles = StyleSheet.create({
   itemText: {
     fontSize: 14,
     fontWeight: "700",
-    fontFamily: APP_FONT_FAMILY,
   },
 });

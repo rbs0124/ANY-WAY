@@ -1,5 +1,4 @@
 import { Dimensions, PixelRatio, Platform, StyleSheet } from "react-native";
-import { APP_FONT_FAMILY } from "./typography";
 
 const { width: SCREEN_WIDTH } = Dimensions.get("window");
 const SCALE_BASE_WIDTH = 375;
@@ -19,6 +18,5 @@ export const tabScreenHeaderTitleStyle = StyleSheet.create({
     color: "#FFFFFF",
     fontSize: tabScreenNormalize(22),
     fontWeight: "700",
-    fontFamily: APP_FONT_FAMILY,
   },
 });

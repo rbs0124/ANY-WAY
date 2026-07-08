@@ -59,7 +59,9 @@ export default function NoticeScreen() {
         >
           <View style={styles.emptyContainer}>
             <Ionicons name="megaphone-outline" size={60} color="#D0D0D0" />
-            <Text style={styles.emptyText}>등록된 공지사항이 없습니다.</Text>
+            <Text style={supportScreenStyles.secondaryText}>
+              등록된 공지사항이 없습니다.
+            </Text>
           </View>
         </ScrollView>
       </View>
@@ -77,11 +79,6 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     alignItems: "center",
     paddingVertical: supportNormalize(40),
-  },
-  emptyText: {
-    marginTop: supportNormalize(16),
-    fontSize: supportNormalize(16),
-    color: "#8E8E93",
-    fontWeight: "500",
+    gap: supportNormalize(16),
   },
 });

@@ -17,7 +17,10 @@ import {
   Platform,
   useWindowDimensions,
 } from "react-native";
-import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
+import {
+  SafeAreaView,
+  useSafeAreaInsets,
+} from "react-native-safe-area-context";
 import { DismissKeyboard, ModalShield } from "@/components/DismissKeyboard";
 import { BottomNextButton } from "@/components/BottomNextButton";
 import { useKeyboardFooterOffset } from "@/hooks/useKeyboardFooterOffset";
@@ -26,10 +29,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { useAuth } from "../context/AuthContext";
 import { apiClient } from "@/lib/api";
 import { matchBankId, parseBankAccount } from "@/lib/bank-account";
-import {
-  clearSignupDraft,
-  loadSignupDraft,
-} from "@/lib/signup-draft";
+import { clearSignupDraft, loadSignupDraft } from "@/lib/signup-draft";
 import { API_BASE_URL } from "@/constants/api";
 import {
   APP_FONT_FAMILY,
@@ -125,12 +125,12 @@ export default function AccountScreen() {
     ? Math.min(BANK_MODAL_SHEET_MAX_HEIGHT, windowHeight - 24)
     : BANK_MODAL_SHEET_MAX_HEIGHT;
   const mainKeyboardOffset = isBankModalVisible ? 0 : keyboardFooterOffset;
-  const [feedbackAlert, setFeedbackAlert] = useState<AccountFeedbackAlert | null>(
-    null,
-  );
+  const [feedbackAlert, setFeedbackAlert] =
+    useState<AccountFeedbackAlert | null>(null);
   const [isLoading, setIsLoading] = useState(false);
   const [isLoadingProfile, setIsLoadingProfile] = useState(!fromSignupParam);
-  const [isSignupDraftReady, setIsSignupDraftReady] = useState(!fromSignupParam);
+  const [isSignupDraftReady, setIsSignupDraftReady] =
+    useState(!fromSignupParam);
 
   // Errors
   const [accountError, setAccountError] = useState<string | null>(null);
@@ -230,7 +230,7 @@ export default function AccountScreen() {
     };
     const backHandler = BackHandler.addEventListener(
       "hardwareBackPress",
-      backAction
+      backAction,
     );
     return () => backHandler.remove();
   }, [isBankModalVisible]);
@@ -368,10 +368,8 @@ export default function AccountScreen() {
         account_number: accountNumber,
       });
 
-      showAccountAlert(
-        "성공",
-        "계좌 정보가 성공적으로 변경되었습니다.",
-        () => router.back(),
+      showAccountAlert("성공", "계좌 정보가 성공적으로 변경되었습니다.", () =>
+        router.back(),
       );
     } catch (error: any) {
       if (isSignupFlow) {
@@ -409,7 +407,7 @@ export default function AccountScreen() {
     editable: boolean = true,
     keyboardType: any = "default",
     onPress?: () => void, // 입력창 클릭 시 동작 (은행 선택용)
-    rightElement?: React.ReactNode
+    rightElement?: React.ReactNode,
   ) => (
     <Pressable
       style={[styles.inputWrapper, !editable && styles.disabledInput]}
@@ -464,52 +462,60 @@ export default function AccountScreen() {
                   showsVerticalScrollIndicator={false}
                   keyboardShouldPersistTaps="handled"
                 >
-                <Text style={styles.title}>
-                  {isSignupFlow ? "계좌 정보 등록" : "계좌 정보 변경"}
-                </Text>
-                {isSignupFlow ? (
-                  <Text style={styles.subtitle}>
-                    정산을 위해 계좌 정보를 등록해주세요.
+                  <Text style={styles.title}>
+                    {isSignupFlow ? "계좌 정보 등록" : "계좌 정보 변경"}
                   </Text>
-                ) : null}
+                  {isSignupFlow ? (
+                    <Text style={styles.subtitle}>
+                      정산을 위해 계좌 정보를 등록해주세요.
+                    </Text>
+                  ) : null}
 
-                <View style={styles.formContainer}>
-                  {/* 1. 계좌번호 입력 */}
-                  {renderInput(
-                    "계좌번호 입력",
-                    accountNumber,
-                    "계좌번호 입력",
-                    (text) => {
-                      // 숫자만 입력받기
-                      setAccountNumber(text.replace(/[^0-9]/g, ""));
-                      if (accountError) setAccountError(null);
-                    },
-                    accountNumberRef,
-                    true,
-                    "number-pad"
-                  )}
+                  <View style={styles.formContainer}>
+                    {/* 1. 계좌번호 입력 */}
+                    {renderInput(
+                      "계좌번호 입력",
+                      accountNumber,
+                      "계좌번호 입력",
+                      (text) => {
+                        // 숫자만 입력받기
+                        setAccountNumber(text.replace(/[^0-9]/g, ""));
+                        if (accountError) setAccountError(null);
+                      },
+                      accountNumberRef,
+                      true,
+                      "number-pad",
+                    )}
 
-                  {/* 에러 메시지는 계좌번호 아래에 표시 */}
-                  <InfoText message={accountError} type="error" />
+                    {/* 에러 메시지는 계좌번호 아래에 표시 */}
+                    <InfoText message={accountError} type="error" />
 
-                  <View style={styles.inputGap} />
+                    <View style={styles.inputGap} />
 
-                  {/* 2. 은행 선택 (클릭 시 모달 오픈) */}
-                  {renderInput(
-                    "은행 선택",
-                    selectedBank ? selectedBank.name : "",
-                    "은행 선택",
-                    undefined,
-                    undefined,
-                    true, // UI 상으로는 활성화된 것처럼 보임
-                    "default",
-                    () => {
-                      Keyboard.dismiss();
-                      setBankModalVisible(true);
-                    },
-                    <Ionicons name="chevron-down" size={20} color="#C4C4C4" />
-                  )}
-                </View>
+                    {/* 2. 은행 선택 (클릭 시 모달 오픈) */}
+                    {renderInput(
+                      "은행 선택",
+                      selectedBank ? selectedBank.name : "",
+                      "은행 선택",
+                      undefined,
+                      undefined,
+                      true, // UI 상으로는 활성화된 것처럼 보임
+                      "default",
+                      () => {
+                        Keyboard.dismiss();
+                        setBankModalVisible(true);
+                      },
+                      <Ionicons
+                        name="chevron-down"
+                        size={20}
+                        color="#C4C4C4"
+                      />,
+                    )}
+                    <InfoText
+                      message="※ 정확히 입력하지 않으면 정산 시 문제가 발생할 수 있습니다."
+                      type="helper"
+                    />
+                  </View>
                 </ScrollView>
 
                 <BottomNextButton
@@ -533,12 +539,7 @@ export default function AccountScreen() {
         >
           <View style={styles.modalOverlay}>
             <Pressable style={styles.modalBackdrop} onPress={closeBankModal} />
-            <View
-              style={[
-                styles.modalContent,
-                { height: bankModalHeight },
-              ]}
-            >
+            <View style={[styles.modalContent, { height: bankModalHeight }]}>
               <View style={styles.modalHeader}>
                 <Text style={styles.modalTitle}>은행을 선택해주세요</Text>
                 <View style={styles.dragIndicator} />
@@ -583,7 +584,7 @@ export default function AccountScreen() {
                   <View style={styles.customBankInputRow}>
                     <RNTextInput
                       ref={customBankInputRef}
-                      style={styles.customBankInput}
+                      style={[styles.customBankInput, TEXT_INPUT_OUTLINE_RESET]}
                       value={customBankDraft}
                       onChangeText={setCustomBankDraft}
                       placeholder="은행명 직접 입력"
@@ -591,7 +592,6 @@ export default function AccountScreen() {
                       autoCapitalize="none"
                       returnKeyType="done"
                       onSubmitEditing={handleCustomBankConfirm}
-                      {...TEXT_INPUT_OUTLINE_RESET}
                     />
                     <TouchableOpacity
                       style={styles.customBankConfirmButton}
@@ -607,9 +607,7 @@ export default function AccountScreen() {
                     onPress={handleCustomBankOpen}
                     activeOpacity={0.7}
                   >
-                    <Text style={styles.customBankTriggerText}>
-                      직접 입력
-                    </Text>
+                    <Text style={styles.customBankTriggerText}>직접 입력</Text>
                     <Ionicons name="create-outline" size={18} color="#2A3F96" />
                   </TouchableOpacity>
                 )}
@@ -627,7 +625,9 @@ export default function AccountScreen() {
           <View style={styles.feedbackOverlay}>
             <View style={styles.feedbackBox}>
               <Text style={styles.feedbackTitle}>{feedbackAlert?.title}</Text>
-              <Text style={styles.feedbackMessage}>{feedbackAlert?.message}</Text>
+              <Text style={styles.feedbackMessage}>
+                {feedbackAlert?.message}
+              </Text>
               <TouchableOpacity
                 style={styles.feedbackButton}
                 onPress={dismissFeedbackAlert}
@@ -742,8 +742,8 @@ const styles = StyleSheet.create({
     maxWidth: 400,
     marginTop: 4,
     paddingLeft: 5,
-    color: "black",
-    fontSize: 9,
+    color: "#969696",
+    fontSize: 10,
     fontFamily: APP_FONT_FAMILY,
   },
 

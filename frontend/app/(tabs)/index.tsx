@@ -948,6 +948,14 @@ export default function TabIndexScreen() {
                   { width: popupCardWidth },
                   {
                     opacity: animationValue,
+                    transform: [
+                      {
+                        scale: animationValue.interpolate({
+                          inputRange: [0, 1],
+                          outputRange: [0.8, 1],
+                        }),
+                      },
+                    ],
                   },
                 ]}
               >

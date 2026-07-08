@@ -216,7 +216,7 @@ const PartySection = ({
   destinationColor: string;
   onMorePress: (title: string, destination: string, color: string) => void;
   onCardPress: (item: any) => void;
-  onPressEmpty: () => void;
+  onPressEmpty: (destination: string) => void;
   posts?: any[];
 }) => {
   const scrollX = useRef(new Animated.Value(0)).current;
@@ -326,7 +326,7 @@ const PartySection = ({
           ))
         ) : (
           // 데이터가 없으면 빈 상태 카드 표시
-          <EmptyPartyCard onPress={onPressEmpty} />
+          <EmptyPartyCard onPress={() => onPressEmpty(destination)} />
         )}
       </ScrollView>
       <View
@@ -350,6 +350,16 @@ const PartySection = ({
 };
 
 const DESTINATIONS = ["안양역 → 운동장", "안양역 → 수리관"];
+
+function toFullDestination(sectionDestination?: string) {
+  if (sectionDestination === "수리관") {
+    return DESTINATIONS[1];
+  }
+  if (sectionDestination === "운동장") {
+    return DESTINATIONS[0];
+  }
+  return DESTINATIONS[0];
+}
 const AM_PM_OPTIONS = ["오전", "오후"] as const;
 type AmPmOption = (typeof AM_PM_OPTIONS)[number];
 
@@ -585,7 +595,7 @@ export default function TabIndexScreen() {
     }
   };
 
-  const openModalWithCurrentTime = () => {
+  const openModalWithCurrentTime = (sectionDestination?: string) => {
     const parts = dateTo12HourParts(new Date());
     setAmPm(parts.amPm);
     setHour(parts.hour12);
@@ -593,6 +603,7 @@ export default function TabIndexScreen() {
     setIsAmPmOpen(false);
     setIsDestinationOpen(false);
     setDescription("");
+    setDestination(toFullDestination(sectionDestination));
     setModalVisible(true);
   };
 
@@ -859,7 +870,7 @@ export default function TabIndexScreen() {
                 destinationColor="#1A85AC"
                 onMorePress={handleMorePress}
                 onCardPress={handleCardPress}
-                onPressEmpty={openModalWithCurrentTime}
+                onPressEmpty={(dest) => openModalWithCurrentTime(dest)}
                 posts={posts.filter((p) => p.destination === "운동장")}
               />
               <PartySection
@@ -868,7 +879,7 @@ export default function TabIndexScreen() {
                 destinationColor="#2F61BD"
                 onMorePress={handleMorePress}
                 onCardPress={handleCardPress}
-                onPressEmpty={openModalWithCurrentTime}
+                onPressEmpty={(dest) => openModalWithCurrentTime(dest)}
                 posts={posts.filter((p) => p.destination === "수리관")}
               />
               <View style={{ height: normalize(100) }} />
@@ -882,7 +893,7 @@ export default function TabIndexScreen() {
                   ],
                 },
               ]}
-              onPress={openModalWithCurrentTime}
+              onPress={() => openModalWithCurrentTime()}
             >
               <Image
                 source={require("../../assets/images/plusbut1.png")}
@@ -922,7 +933,7 @@ export default function TabIndexScreen() {
                       ],
                     },
                   ]}
-                  onPress={openModalWithCurrentTime}
+                  onPress={() => openModalWithCurrentTime(selection.destination)}
                 >
                   <Image
                     source={require("../../assets/images/plusbut1.png")}

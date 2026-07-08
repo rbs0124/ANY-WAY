@@ -2,6 +2,7 @@ import logging
 
 from django.conf import settings
 from django.contrib.auth import get_user_model
+from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import DatabaseError, IntegrityError, transaction
 from django.db.models import Count
 from django.utils import timezone
@@ -38,6 +39,7 @@ from chatsettlement.services import (
     get_user_student_id,
     format_chat_join_message,
     format_chat_leave_message,
+    validate_force_kick_cooldown,
 )
 
 # =========================================================
@@ -262,6 +264,17 @@ class PostJoinView(generics.CreateAPIView):
         except Post.DoesNotExist:
             return Response({"error": "공고를 찾을 수 없습니다."}, status=status.HTTP_404_NOT_FOUND)
 
+        if post.chatroom:
+            try:
+                validate_force_kick_cooldown(post.chatroom, user)
+            except DjangoValidationError as exc:
+                message = (
+                    exc.messages[0]
+                    if getattr(exc, "messages", None)
+                    else str(exc)
+                )
+                return Response({"error": message}, status=status.HTTP_400_BAD_REQUEST)
+
         # 1. 중복 참여 체크
         if Participant.objects.filter(post=post, user=user).exists():
             if post.chatroom:
@@ -280,7 +293,8 @@ class PostJoinView(generics.CreateAPIView):
                     announce_join = True
                 elif participant.left_at is not None:
                     participant.left_at = None
-                    participant.save(update_fields=["left_at"])
+                    participant.was_force_kicked = False
+                    participant.save(update_fields=["left_at", "was_force_kicked"])
                     announce_join = True
 
                 if announce_join:
@@ -334,7 +348,8 @@ class PostJoinView(generics.CreateAPIView):
                 announce_join = True
             elif participant.left_at is not None:
                 participant.left_at = None
-                participant.save(update_fields=["left_at"])
+                participant.was_force_kicked = False
+                participant.save(update_fields=["left_at", "was_force_kicked"])
                 announce_join = True
 
             print(f"DEBUG: User {user.id} joined chat room {post.chatroom.id}, created={created}")

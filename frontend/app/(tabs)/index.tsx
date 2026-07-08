@@ -44,6 +44,34 @@ function normalize(size: number) {
   }
 }
 
+function extractApiErrorMessage(
+  errorData: any,
+  fallback = "방이 꽉 찼거나 이미 참여한 공고입니다.",
+) {
+  if (!errorData) return fallback;
+  if (typeof errorData.error === "string" && errorData.error.trim()) {
+    return errorData.error.trim();
+  }
+  if (typeof errorData.detail === "string" && errorData.detail.trim()) {
+    return errorData.detail.trim();
+  }
+  if (typeof errorData.message === "string" && errorData.message.trim()) {
+    return errorData.message.trim();
+  }
+  if (
+    Array.isArray(errorData.non_field_errors) &&
+    typeof errorData.non_field_errors[0] === "string"
+  ) {
+    return errorData.non_field_errors[0];
+  }
+  for (const key of Object.keys(errorData)) {
+    const value = errorData[key];
+    if (Array.isArray(value) && typeof value[0] === "string") return value[0];
+    if (typeof value === "string" && value.trim()) return value.trim();
+  }
+  return fallback;
+}
+
 // --- 상수 및 타입 정의 ---
 const card_margin = normalize(20);
 const card_width = normalize(145);
@@ -583,9 +611,11 @@ export default function TabIndexScreen() {
 
   const [joinModalVisible, setJoinModalVisible] = useState(false);
   const [selectedParty, setSelectedParty] = useState<any>(null);
+  const [joinError, setJoinError] = useState("");
 
   const handleCardPress = (item: any) => {
     setSelectedParty(item);
+    setJoinError("");
     setJoinModalVisible(true);
   };
 
@@ -597,11 +627,13 @@ export default function TabIndexScreen() {
     }).start(() => {
       setJoinModalVisible(false);
       setSelectedParty(null);
+      setJoinError("");
     });
   };
 
   const confirmJoin = async () => {
     console.log("=== 파티 참여: ", selectedParty);
+    setJoinError("");
 
     try {
       const response = await fetch(
@@ -614,8 +646,11 @@ export default function TabIndexScreen() {
         },
       );
 
+      const data = await response.json().catch(() => ({}));
+
       if (!response.ok) {
-        Alert.alert("참여 실패", "방이 꽉 찼거나 이미 참여한 공고입니다.");
+        const message = extractApiErrorMessage(data);
+        setJoinError(message);
         return;
       }
 
@@ -635,7 +670,7 @@ export default function TabIndexScreen() {
       });
     } catch (error) {
       console.error("참여 실패:", error);
-      Alert.alert("참여 실패", "방이 꽉 찼거나 이미 참여한 공고입니다.");
+      setJoinError("서버 연결에 실패했습니다. 다시 시도해주세요.");
     }
   };
 
@@ -1272,6 +1307,10 @@ export default function TabIndexScreen() {
                   </Text>
                 </View>
 
+                {joinError ? (
+                  <Text style={styles.joinErrorText}>{joinError}</Text>
+                ) : null}
+
                 <View style={styles.popupActionRow}>
                   <Pressable style={styles.submitButton} onPress={confirmJoin}>
                     <Text style={styles.submitButtonText}>참여하기</Text>
@@ -1658,6 +1697,15 @@ const styles = StyleSheet.create({
     fontWeight: "500",
     lineHeight: normalize(16),
     textAlign: "center",
+  },
+  joinErrorText: {
+    marginTop: normalize(12),
+    color: "#D32F2F",
+    fontSize: normalize(11),
+    fontWeight: "600",
+    lineHeight: normalize(16),
+    textAlign: "center",
+    paddingHorizontal: normalize(8),
   },
   inputRow: {
     width: "100%",

@@ -31,6 +31,7 @@ from .serializers import (
     ChatRoomCreateSerializer,
     ChatRoomSerializer,
     ConfirmShareSerializer,
+    KickParticipantSerializer,
     MessageSerializer,
     SettlementHistorySerializer,
     SettlementSerializer,
@@ -49,6 +50,8 @@ from .services import (
     format_deposit_confirm_request_notification,
     format_settlement_payment_message,
     get_user_student_id,
+    kick_participant_service,
+    validate_force_kick_cooldown,
     parse_bank_account_storage,
     publish_system_message,
     resolve_chat_room_max_members,
@@ -70,6 +73,7 @@ class ChatRoomViewSet(viewsets.ModelViewSet):
     액션:
     - POST        /api/chat/rooms/{id}/join/
     - POST        /api/chat/rooms/{id}/leave/
+    - POST        /api/chat/rooms/{id}/kick/
     - GET/POST    /api/chat/rooms/{id}/messages/
     - POST        /api/chat/rooms/{id}/settlement/start/
     - POST        /api/chat/rooms/{id}/settlement/upload-proof/
@@ -92,6 +96,7 @@ class ChatRoomViewSet(viewsets.ModelViewSet):
             "retrieve",
             "messages",
             "leave",
+            "kick",
             "depart",
             "start_settlement",
             "upload_proof",
@@ -142,6 +147,16 @@ class ChatRoomViewSet(viewsets.ModelViewSet):
             )
         if chat_room.participants.filter(user=request.user, left_at__isnull=True).exists():
             return Response({"detail": "이미 채팅방에 참여 중입니다."}, status=status.HTTP_200_OK)
+
+        try:
+            validate_force_kick_cooldown(chat_room, request.user)
+        except ValidationError as exc:
+            message = (
+                exc.messages[0]
+                if getattr(exc, "messages", None)
+                else str(exc)
+            )
+            return Response({"detail": message}, status=status.HTTP_400_BAD_REQUEST)
 
         nickname = str(request.data.get("nickname", "")).strip()
         if not nickname:
@@ -200,6 +215,66 @@ class ChatRoomViewSet(viewsets.ModelViewSet):
         )
         publish_system_message(chat_room, leave_message)
         broadcast_chat_participants_updated(chat_room)
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+    @action(detail=True, methods=["post"], url_path="kick")
+    def kick(self, request, pk=None):
+        """
+        방장이 다른 참여자를 채팅방에서 강제 퇴장시킵니다. (출발 전만 가능)
+        """
+        chat_room = self.get_object()
+        owner_participant = get_object_or_404(
+            ChatParticipant,
+            chat_room=chat_room,
+            user=request.user,
+            left_at__isnull=True,
+            role=ParticipantRole.OWNER,
+        )
+        serializer = KickParticipantSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+
+        try:
+            target = kick_participant_service(
+                chat_room,
+                owner_participant,
+                serializer.validated_data["participant_id"],
+            )
+        except ValidationError as exc:
+            return Response({"detail": str(exc)}, status=status.HTTP_400_BAD_REQUEST)
+
+        student_id = get_user_student_id(target.user)
+        current_count = count_active_chat_participants(chat_room)
+        max_members = resolve_chat_room_max_members(chat_room)
+        leave_message = format_chat_leave_message(
+            student_id,
+            current_count,
+            max_members,
+        )
+        publish_system_message(chat_room, leave_message)
+        broadcast_chat_participants_updated(chat_room)
+
+        if chat_room.ride_post_id:
+            members_to_notify = [
+                cp.user
+                for cp in ChatParticipant.objects.filter(
+                    chat_room=chat_room,
+                    left_at__isnull=True,
+                ).select_related("user")
+            ]
+            members_to_notify.append(target.user)
+            seen_user_ids = set()
+            for member in members_to_notify:
+                if member.id in seen_user_ids:
+                    continue
+                seen_user_ids.add(member.id)
+                if should_send_notification(member, "joins_leaves"):
+                    Notification.objects.create(
+                        user=member,
+                        message=leave_message,
+                        notification_type="chat",
+                        target_id=chat_room.id,
+                    )
+
         return Response(status=status.HTTP_204_NO_CONTENT)
 
     @action(detail=False, methods=["get"], url_path="active-departure")

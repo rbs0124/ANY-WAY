@@ -247,6 +247,12 @@ class ChatRoomCreateSerializer(serializers.ModelSerializer):
         return super().create(validated_data)
 
 
+class KickParticipantSerializer(serializers.Serializer):
+    """방장이 참여자를 강제 퇴장시킬 때 사용하는 입력 시리얼라이저입니다."""
+
+    participant_id = serializers.IntegerField(min_value=1)
+
+
 class StartSettlementSerializer(serializers.Serializer):
     """
     결제자가 정산을 시작할 때 사용하는 입력 데이터 시리얼라이저입니다.

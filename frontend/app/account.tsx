@@ -601,8 +601,7 @@ const styles = StyleSheet.create({
   },
   title: {
     fontSize: 24,
-    fontFamily: APP_FONT_FAMILY,
-    fontWeight: "bold",
+    fontWeight: "700",
     color: "#090A0A",
     marginLeft: 30,
     marginTop: 30,

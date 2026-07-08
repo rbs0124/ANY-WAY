@@ -229,8 +229,7 @@ const styles = StyleSheet.create({
   },
   headerTitle: {
     fontSize: 24,
-    fontFamily: APP_FONT_FAMILY,
-    fontWeight: "bold",
+    fontWeight: "700",
     color: "black",
   },
 

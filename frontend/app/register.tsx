@@ -510,12 +510,11 @@ const styles = StyleSheet.create({
   scrollContent: { flexGrow: 1, paddingBottom: 24 },
   title: {
     fontSize: 24,
-    fontWeight: "bold",
+    fontWeight: "700",
     color: "#090A0A",
     marginLeft: 30,
     marginTop: 30,
     marginBottom: 40,
-    fontFamily: APP_FONT_FAMILY,
   },
   formContainer: { alignItems: "center" },
   inputWrapper: {

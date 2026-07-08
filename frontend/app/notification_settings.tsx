@@ -17,6 +17,10 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import BottomMenuBar from "@/components/BottomMenuBar";
 import { API_BASE_URL } from "@/constants/api";
 import { useAuth } from "@/context/AuthContext";
+import {
+  supportNormalize,
+  supportScreenStyles,
+} from "@/constants/supportLayout";
 
 interface NotificationSettings {
   joins_leaves: boolean;
@@ -77,13 +81,13 @@ const SettingToggleItem = ({
 }) => (
   <Pressable
     style={({ pressed }) => [
-      styles.itemContainer,
+      supportScreenStyles.listItem,
       pressed && styles.itemPressed,
     ]}
     onPress={onToggle}
     disabled={disabled || isUpdating}
   >
-    <Text style={styles.itemText}>{title}</Text>
+    <Text style={supportScreenStyles.listItemText}>{title}</Text>
 
     {isUpdating ? (
       <ActivityIndicator size="small" color="#152980" />
@@ -266,19 +270,22 @@ export default function NotificationSettingsScreen() {
   const isDetailDisabled = isInteractionDisabled || !masterEnabled;
 
   return (
-    <SafeAreaView style={styles.container}>
-      <View style={styles.header}>
+    <SafeAreaView
+      style={supportScreenStyles.container}
+      edges={["top", "left", "right"]}
+    >
+      <View style={supportScreenStyles.header}>
         <TouchableOpacity
-          style={styles.backButton}
+          style={supportScreenStyles.backButton}
           onPress={() => router.push("/settings")}
           hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
         >
           <Ionicons name="chevron-back" size={26} color="white" />
         </TouchableOpacity>
-        <Text style={styles.headerTitle}>푸쉬 알림 설정</Text>
+        <Text style={supportScreenStyles.headerTitle}>푸쉬 알림 설정</Text>
       </View>
 
-      <View style={styles.contentWrapper}>
+      <View style={supportScreenStyles.contentWrapper}>
         {isLoading ? (
           <View style={styles.loadingContainer}>
             <ActivityIndicator size="large" color="#152980" />
@@ -294,7 +301,10 @@ export default function NotificationSettingsScreen() {
             </TouchableOpacity>
           </View>
         ) : (
-          <ScrollView contentContainerStyle={styles.scrollContent}>
+          <ScrollView
+            contentContainerStyle={supportScreenStyles.scrollContent}
+            showsVerticalScrollIndicator={false}
+          >
             <SettingToggleItem
               title="전체 알림"
               value={masterEnabled}
@@ -326,36 +336,10 @@ export default function NotificationSettingsScreen() {
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, paddingTop: "10%", backgroundColor: "#152980" },
-  header: {
-    height: "7%",
-    justifyContent: "center",
-    alignItems: "center",
-    position: "relative",
-  },
-  backButton: {
-    position: "absolute",
-    left: "5%",
-    paddingTop: "1%",
-    zIndex: 10,
-  },
-  headerTitle: {
-    color: "white",
-    fontSize: 20,
-    fontWeight: "700",
-  },
-  contentWrapper: {
-    flex: 1,
-    backgroundColor: "#F8F8F8",
-    borderTopLeftRadius: 40,
-    borderTopRightRadius: 40,
-    marginTop: 20,
-  },
-  scrollContent: { paddingHorizontal: 22, paddingTop: 40, paddingBottom: 100 },
   sectionDivider: {
     height: 1,
     backgroundColor: "#E5E5E5",
-    marginBottom: 16,
+    marginBottom: supportNormalize(16),
   },
   detailSectionDisabled: { opacity: 0.4 },
   loadingContainer: {
@@ -367,41 +351,25 @@ const styles = StyleSheet.create({
     flex: 1,
     justifyContent: "center",
     alignItems: "center",
-    paddingHorizontal: 24,
+    paddingHorizontal: supportNormalize(24),
   },
   errorText: {
     color: "#FF1919",
-    fontSize: 14,
+    fontSize: supportNormalize(14),
     fontWeight: "500",
     textAlign: "center",
-    marginBottom: 16,
+    marginBottom: supportNormalize(16),
   },
   retryButton: {
     backgroundColor: "#152980",
-    borderRadius: 10,
-    paddingHorizontal: 20,
-    paddingVertical: 10,
+    borderRadius: supportNormalize(10),
+    paddingHorizontal: supportNormalize(20),
+    paddingVertical: supportNormalize(10),
   },
   retryButtonText: {
     color: "white",
-    fontSize: 14,
+    fontSize: supportNormalize(14),
     fontWeight: "600",
   },
-  itemContainer: {
-    width: "100%",
-    height: 50,
-    backgroundColor: "white",
-    borderRadius: 20,
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    paddingHorizontal: 17,
-    marginBottom: 16,
-    elevation: 3,
-  },
   itemPressed: { opacity: 0.7, backgroundColor: "#f0f0f0" },
-  itemText: {
-    fontSize: 14,
-    fontWeight: "700",
-  },
 });

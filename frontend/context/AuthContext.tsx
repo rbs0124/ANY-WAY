@@ -20,6 +20,7 @@ import {
   disconnectHomeSocket,
   scheduleHomeSocketConnect,
 } from "@/lib/home-socket";
+import { unregisterPushOnLogout } from "@/lib/notification-api";
 import { registerApiTokenProvider } from "@/lib/api";
 
 /**
@@ -546,6 +547,8 @@ export function AuthProvider({ children }: PropsWithChildren) {
     setIsProcessing(true);
     try {
       disconnectHomeSocket();
+      const access = token ?? (await secureLoadJwt());
+      await unregisterPushOnLogout(access);
       refreshTokenRef.current = null;
       setToken(null);
       await secureDeleteJwt();
@@ -555,7 +558,7 @@ export function AuthProvider({ children }: PropsWithChildren) {
     } finally {
       setIsProcessing(false);
     }
-  }, []);
+  }, [token]);
 
   const ensureAccessToken = useCallback(async (): Promise<string | null> => {
     const fromState = token;

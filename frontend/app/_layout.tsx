@@ -3,7 +3,7 @@ import "react-native-gesture-handler";
 import "react-native-reanimated";
 import { AuthProvider, useAuth } from "../context/AuthContext";
 import { useRedirectToActiveDepartureRoom } from "@/hooks/useRedirectToActiveDepartureRoom";
-import { useNotificationDeepLink } from "@/hooks/useNotificationDeepLink";
+import { useNotifications } from "@/hooks/useNotifications";
 import { View, ActivityIndicator, useColorScheme } from "react-native";
 import { useEffect } from "react";
 import {
@@ -15,8 +15,10 @@ import { SafeAreaProvider } from "react-native-safe-area-context";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import * as SplashScreen from "expo-splash-screen";
 import { setupGlobalTypography } from "@/lib/setup-global-typography";
+import { configurePushNotificationHandler } from "@/lib/push-notifications";
 
 setupGlobalTypography();
+configurePushNotificationHandler();
 
 SplashScreen.preventAutoHideAsync();
 
@@ -27,7 +29,7 @@ const InitialLayout = () => {
   const router = useRouter();
   const colorScheme = useColorScheme();
   useRedirectToActiveDepartureRoom();
-  useNotificationDeepLink();
+  useNotifications();
 
   useEffect(() => {
     async function prepare() {
@@ -122,6 +124,7 @@ const InitialLayout = () => {
             }}
           />
           <Stack.Screen name="notification_settings" />
+          <Stack.Screen name="notifications" />
           <Stack.Screen name="announcement" />
           <Stack.Screen name="questions" />
           <Stack.Screen name="FAQ" />

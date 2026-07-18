@@ -7,17 +7,17 @@ from datetime import timedelta
 from django.db import transaction
 from django.utils import timezone
 
-from notifications.models import Notification
-from notifications.services import should_send_notification
+from notifications.constants import (
+    DEPARTURE_REMINDER_MESSAGE,
+    DEPARTURE_REMINDER_TYPE,
+)
+from notifications.services import create_notification
 from posts.models import Participant, Post
 
 from .models import ChatRoom
 from .services import auto_close_settlement_service
 
 logger = logging.getLogger(__name__)
-
-DEPARTURE_REMINDER_MESSAGE = "5분 후 출발합니다."
-DEPARTURE_REMINDER_TYPE = "departure_reminder"
 
 
 def _collect_post_recipient_users(post: Post) -> list:
@@ -43,15 +43,14 @@ def send_departure_reminder_for_post(post: Post) -> int:
     chat_room_id = post.chatroom_id
     sent_count = 0
     for user in _collect_post_recipient_users(post):
-        if not should_send_notification(user, "departure"):
-            continue
-        Notification.objects.create(
+        if create_notification(
             user=user,
             message=DEPARTURE_REMINDER_MESSAGE,
             notification_type=DEPARTURE_REMINDER_TYPE,
             target_id=chat_room_id,
-        )
-        sent_count += 1
+            kind="departure",
+        ):
+            sent_count += 1
 
     post.departure_reminder_sent = True
     post.save(update_fields=["departure_reminder_sent"])

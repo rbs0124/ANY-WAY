@@ -1,30 +1,25 @@
 import type { Router } from "expo-router";
-import { API_BASE_URL } from "@/constants/api";
+import type { AppNotificationItem } from "@/lib/notification-api";
 
-export interface AppNotificationItem {
-  id: number;
-  message: string;
-  is_read: boolean;
-  created_at: string;
-  notification_type: string;
-  target_id: number | null;
-  ride_post_id?: number | null;
-  link_info?: {
-    status?: string;
-    message?: string;
-    target_id?: number;
-    ride_post_id?: number;
-  } | null;
-}
+export type { AppNotificationItem } from "@/lib/notification-api";
+export {
+  fetchNotifications,
+  fetchUnreadNotifications,
+  fetchUnreadNotificationCount,
+  markNotificationAsRead,
+  registerDevicePushToken,
+  deactivateDevicePushToken,
+  unregisterPushOnLogout,
+  parsePushNotificationData,
+  pushDataToNotificationItem,
+} from "@/lib/notification-api";
 
 export function navigateToChatFromNotification(
   router: Router,
   notification: AppNotificationItem,
 ) {
   const targetId =
-    notification.target_id ??
-    notification.link_info?.target_id ??
-    null;
+    notification.target_id ?? notification.link_info?.target_id ?? null;
   if (targetId == null) {
     return;
   }
@@ -43,37 +38,23 @@ export function navigateToChatFromNotification(
   });
 }
 
-export async function fetchUnreadNotifications(
-  accessToken: string,
-): Promise<AppNotificationItem[]> {
-  const response = await fetch(`${API_BASE_URL}/notifications/`, {
-    method: "GET",
-    headers: {
-      Authorization: `Bearer ${accessToken}`,
-      Accept: "application/json",
-    },
-  });
-
-  if (!response.ok) {
-    return [];
+export function isNavigableNotification(notification: AppNotificationItem) {
+  if (notification.target_id == null) {
+    return false;
   }
-
-  const data = await response.json();
-  const items = Array.isArray(data) ? data : data.results ?? [];
-  return (items as AppNotificationItem[]).filter((item) => !item.is_read);
+  const status = notification.link_info?.status;
+  return status == null || status === "ACTIVE";
 }
 
-export async function markNotificationAsRead(
-  accessToken: string,
-  notificationId: number,
-): Promise<void> {
-  await fetch(`${API_BASE_URL}/notifications/${notificationId}/read/`, {
-    method: "PATCH",
-    headers: {
-      Authorization: `Bearer ${accessToken}`,
-      Accept: "application/json",
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify({ is_read: true }),
-  });
+export function getNotificationAlertTitle(notificationType: string) {
+  switch (notificationType) {
+    case "departure_reminder":
+      return "출발 안내";
+    case "payment":
+      return "정산 알림";
+    case "chat":
+      return "채팅방 알림";
+    default:
+      return "ANY-WAY";
+  }
 }

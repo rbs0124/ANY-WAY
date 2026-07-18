@@ -26,8 +26,7 @@ from .filters import TaxiPostFilter
 from .permissions import IsAuthorOrReadOnly
 
 # [알림 관련 모델 가져오기]
-from notifications.models import Notification
-from notifications.services import should_send_notification
+from notifications.services import create_notification
 
 User = get_user_model()
 
@@ -382,13 +381,13 @@ class PostJoinView(generics.CreateAPIView):
         )
         
         for member in members_to_notify:
-            if should_send_notification(member, "joins_leaves"):
-                Notification.objects.create(
-                    user=member,
-                    message=message,
-                    notification_type='chat',
-                    target_id=post.chatroom.id if post.chatroom else None
-                )
+            create_notification(
+                user=member,
+                message=message,
+                notification_type="chat",
+                target_id=post.chatroom.id if post.chatroom else None,
+                kind="joins_leaves",
+            )
 
         return Response({"message": "공고에 성공적으로 참여했습니다!"}, status=status.HTTP_201_CREATED)
 
@@ -479,13 +478,13 @@ class PostLeaveView(generics.CreateAPIView):
         )
 
         for member in members_to_notify:
-            if should_send_notification(member, "joins_leaves"):
-                Notification.objects.create(
-                    user=member,
-                    message=message,
-                    notification_type='chat',
-                    target_id=post.chatroom.id if post.chatroom else None
-                )
+            create_notification(
+                user=member,
+                message=message,
+                notification_type="chat",
+                target_id=post.chatroom.id if post.chatroom else None,
+                kind="joins_leaves",
+            )
 
         return Response({"message": "공고에서 이탈했습니다."}, status=status.HTTP_200_OK)
 
@@ -541,13 +540,13 @@ class PostRequestPaymentView(generics.CreateAPIView):
             
             # 방장 빼고 알림 보내기
             if p.user != user:
-                if should_send_notification(p.user, "payment"):
-                    Notification.objects.create(
-                        user=p.user,
-                        message=message,
-                        notification_type='payment',
-                        target_id=post.chatroom.id if post.chatroom else None
-                    )
+                create_notification(
+                    user=p.user,
+                    message=message,
+                    notification_type="payment",
+                    target_id=post.chatroom.id if post.chatroom else None,
+                    kind="payment",
+                )
 
         return Response({
             "message": f"총 {total_amount}원 (1인당 {amount_per_person}원) 정산 요청 완료!"

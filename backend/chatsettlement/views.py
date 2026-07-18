@@ -15,8 +15,7 @@ from rest_framework.response import Response
 
 import logging
 
-from notifications.models import Notification
-from notifications.services import should_send_notification
+from notifications.services import create_notification
 
 from .models import (
     ChatParticipant,
@@ -267,13 +266,13 @@ class ChatRoomViewSet(viewsets.ModelViewSet):
                 if member.id in seen_user_ids:
                     continue
                 seen_user_ids.add(member.id)
-                if should_send_notification(member, "joins_leaves"):
-                    Notification.objects.create(
-                        user=member,
-                        message=leave_message,
-                        notification_type="chat",
-                        target_id=chat_room.id,
-                    )
+                create_notification(
+                    user=member,
+                    message=leave_message,
+                    notification_type="chat",
+                    target_id=chat_room.id,
+                    kind="joins_leaves",
+                )
 
         return Response(status=status.HTTP_204_NO_CONTENT)
 
@@ -458,13 +457,13 @@ class ChatRoomViewSet(viewsets.ModelViewSet):
         for cp in chat_room.participants.filter(left_at__isnull=True).exclude(
             user=request.user
         ):
-            if should_send_notification(cp.user, "payment"):
-                Notification.objects.create(
-                    user=cp.user,
-                    message=payment_message[:255],
-                    notification_type="chat",
-                    target_id=chat_room.id,
-                )
+            create_notification(
+                user=cp.user,
+                message=payment_message[:255],
+                notification_type="chat",
+                target_id=chat_room.id,
+                kind="payment",
+            )
 
         chat_room.refresh_from_db()
         broadcast_chat_participants_updated(chat_room)
@@ -511,13 +510,13 @@ class ChatRoomViewSet(viewsets.ModelViewSet):
 
         settlement = chat_room.settlement
         if settlement and settlement.payer_id:
-            if should_send_notification(settlement.payer, "payment"):
-                Notification.objects.create(
-                    user=settlement.payer,
-                    message=confirm_request_message[:255],
-                    notification_type="payment",
-                    target_id=chat_room.id,
-                )
+            create_notification(
+                user=settlement.payer,
+                message=confirm_request_message[:255],
+                notification_type="payment",
+                target_id=chat_room.id,
+                kind="payment",
+            )
 
         broadcast_chat_participants_updated(chat_room)
 

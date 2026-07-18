@@ -17,6 +17,11 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import BottomMenuBar from "@/components/BottomMenuBar";
 import { API_BASE_URL } from "@/constants/api";
 import { useAuth } from "@/context/AuthContext";
+import { deactivateDevicePushToken } from "@/lib/notification-api";
+import {
+  registerPushWithBackend,
+  requestPushPermissions,
+} from "@/lib/push-notifications";
 import {
   supportNormalize,
   supportScreenStyles,
@@ -257,6 +262,26 @@ export default function NotificationSettingsScreen() {
         setMasterEnabled(previous);
         Alert.alert("오류", "오류로 인해 설정을 저장하지 못했습니다");
         return;
+      }
+
+      if (newValue) {
+        const granted = await requestPushPermissions();
+        if (!granted) {
+          Alert.alert(
+            "알림 권한 필요",
+            "OS 푸시 알림을 받으려면 기기 설정에서 ANY-WAY 알림 권한을 허용해주세요.",
+          );
+          return;
+        }
+        const registered = await registerPushWithBackend(access);
+        if (!registered) {
+          Alert.alert(
+            "푸시 등록 실패",
+            "푸시 토큰 등록에 실패했습니다. 앱을 다시 실행하거나 EAS 빌드 앱에서 테스트해주세요.",
+          );
+        }
+      } else {
+        await deactivateDevicePushToken(access);
       }
     } catch {
       setMasterEnabled(previous);

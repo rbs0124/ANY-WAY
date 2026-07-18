@@ -1,8 +1,6 @@
 from rest_framework import serializers
 
-from chatsettlement.models import ChatRoom, ChatRoomStatus
-
-from .models import Notification
+from .models import DeviceToken, Notification
 
 
 class NotificationSerializer(serializers.ModelSerializer):
@@ -25,6 +23,8 @@ class NotificationSerializer(serializers.ModelSerializer):
     def get_ride_post_id(self, obj):
         if obj.target_id is None:
             return None
+        from chatsettlement.models import ChatRoom
+
         room = ChatRoom.objects.filter(id=obj.target_id).first()
         if room is not None:
             return room.ride_post_id
@@ -33,6 +33,8 @@ class NotificationSerializer(serializers.ModelSerializer):
     def get_link_info(self, obj):
         if obj.target_id is None:
             return None
+
+        from chatsettlement.models import ChatRoom, ChatRoomStatus
 
         if obj.notification_type in ("chat", "payment", "departure_reminder"):
             room = ChatRoom.objects.filter(id=obj.target_id).first()
@@ -58,3 +60,12 @@ class NotificationSerializer(serializers.ModelSerializer):
             }
 
         return None
+
+
+class DeviceTokenSerializer(serializers.Serializer):
+    token = serializers.CharField(max_length=255)
+    platform = serializers.ChoiceField(choices=DeviceToken.PLATFORM_CHOICES)
+
+
+class DeviceTokenDeactivateSerializer(serializers.Serializer):
+    token = serializers.CharField(max_length=255, required=False, allow_blank=True)

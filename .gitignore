@@ -5,6 +5,8 @@ __pycache__/
 *.pyc
 db.sqlite3
 .env
+*-firebase-adminsdk-*.json
+firebase-service-account.json
 trash/
 
 # Node.js / React Native / Expo

@@ -43,6 +43,4 @@ ANY-WAY Render 팀 스테이징 배포 가이드
 - Render 무료 Postgres는 생성 후 30일 만료 (1~2회 테스트엔 충분)
 - Celery 예약 알림은 미포함 (1~2회 수동 플로우 테스트용)
 
-Gmail SMTP (선택)
-- anyway-api Environment → EMAIL_HOST=smtp.gmail.com 등 설정
-- EMAIL_BACKEND=users.email_backend.CertifiSMTPEmailBackend
+이메일·OS 푸시 상세 설정 → backend/deploy/EMAIL-PUSH-SETUP.txt

@@ -10,7 +10,8 @@
     "web": "expo start --web",
     "lint": "expo lint",
     "socket-server": "node socket-server.js",
-    "build:preview": "eas build --profile preview --platform android"
+    "build:preview": "eas build --profile preview --platform android",
+    "credentials": "eas credentials"
   },
   "dependencies": {
     "@expo/vector-icons": "^15.0.3",

@@ -36,8 +36,24 @@ services:
           envVarKey: RENDER_EXTERNAL_URL
       - key: SERVE_MEDIA
         value: "true"
+      - key: SITE_NAME
+        value: ANY-WAY
       - key: EMAIL_BACKEND
-        value: django.core.mail.backends.console.EmailBackend
+        value: users.email_backend.CertifiSMTPEmailBackend
+      - key: EMAIL_HOST
+        value: smtp.gmail.com
+      - key: EMAIL_PORT
+        value: "587"
+      - key: EMAIL_USE_TLS
+        value: "true"
+      - key: EMAIL_USE_SSL
+        value: "false"
+      - key: EMAIL_HOST_USER
+        sync: false
+      - key: EMAIL_HOST_PASSWORD
+        sync: false
+      - key: DEFAULT_FROM_EMAIL
+        sync: false
 
   - type: web
     name: anyway-socket

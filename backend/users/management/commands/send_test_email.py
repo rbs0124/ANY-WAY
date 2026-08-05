@@ -2,6 +2,8 @@ from django.conf import settings
 from django.core.mail import send_mail
 from django.core.management.base import BaseCommand
 
+from users.email_config import ensure_email_send_ready
+
 
 class Command(BaseCommand):
     help = "Send a test email to verify SMTP settings. Usage: python manage.py send_test_email --to you@domain.tld"
@@ -28,6 +30,7 @@ class Command(BaseCommand):
         self.stdout.write(f"DEFAULT_FROM_EMAIL={settings.DEFAULT_FROM_EMAIL}")
 
         try:
+            ensure_email_send_ready()
             sent = send_mail(
                 subject,
                 body,

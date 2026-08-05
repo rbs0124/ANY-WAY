@@ -16,8 +16,9 @@ from rest_framework_simplejwt.views import TokenObtainPairView
 from posts.models import Post
 from posts.serializers import PostSerializer
 
-from .email_config import EmailNotConfiguredError
+from .email_config import EmailNotConfiguredError, ensure_email_send_ready
 from .emails import send_password_reset_code_email, send_signup_verification_email
+from .http_email import HttpEmailDeliveryError, uses_http_email
 from .models import PasswordResetCode, UserNotificationSettings, EmailVerification
 from .serializers import (
     AccountDeleteSerializer,
@@ -143,6 +144,12 @@ class SignupEmailSendView(APIView):
                 {
                     "error": "메일 서버 설정이 완료되지 않았습니다. 관리자에게 문의해 주세요."
                 },
+                status=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            )
+        except HttpEmailDeliveryError as exc:
+            logger.error("Signup HTTP email delivery error: %s", exc)
+            return Response(
+                {"error": "인증코드 발송에 실패했습니다. 잠시 후 다시 시도해 주세요."},
                 status=status.HTTP_500_INTERNAL_SERVER_ERROR,
             )
         except Exception as exc:

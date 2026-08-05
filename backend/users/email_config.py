@@ -23,6 +23,17 @@ def is_local_smtp_host(host: str | None) -> bool:
 
 
 def ensure_email_send_ready() -> None:
+    if getattr(settings, "BREVO_API_KEY", None):
+        sender = (
+            getattr(settings, "BREVO_SENDER_EMAIL", None)
+            or getattr(settings, "EMAIL_HOST_USER", None)
+        )
+        if not sender:
+            raise EmailNotConfiguredError(
+                "BREVO_SENDER_EMAIL 또는 EMAIL_HOST_USER 발신 주소를 설정하세요."
+            )
+        return
+
     if is_console_email_backend():
         return
 

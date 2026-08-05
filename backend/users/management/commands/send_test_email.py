@@ -3,6 +3,7 @@ from django.core.mail import send_mail
 from django.core.management.base import BaseCommand
 
 from users.email_config import ensure_email_send_ready
+from users.http_email import uses_http_email
 
 
 class Command(BaseCommand):
@@ -28,6 +29,7 @@ class Command(BaseCommand):
         self.stdout.write(f"EMAIL_HOST={settings.EMAIL_HOST}")
         self.stdout.write(f"EMAIL_USE_TLS={settings.EMAIL_USE_TLS}")
         self.stdout.write(f"DEFAULT_FROM_EMAIL={settings.DEFAULT_FROM_EMAIL}")
+        self.stdout.write(f"HTTP_EMAIL(Brevo)={uses_http_email()}")
 
         try:
             ensure_email_send_ready()

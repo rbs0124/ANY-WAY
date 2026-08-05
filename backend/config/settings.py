@@ -302,6 +302,9 @@ elif EMAIL_HOST_USER:
 else:
     DEFAULT_FROM_EMAIL = f"{SITE_NAME} <no-reply@any-way.local>"
 
+BREVO_API_KEY = (os.environ.get("BREVO_API_KEY") or "").strip() or None
+BREVO_SENDER_EMAIL = (os.environ.get("BREVO_SENDER_EMAIL") or "").strip() or None
+
 # --- 17. Celery / Redis 스케줄러 ---
 CELERY_BROKER_URL = os.environ.get("CELERY_BROKER_URL", "redis://127.0.0.1:6379/0")
 CELERY_RESULT_BACKEND = os.environ.get(

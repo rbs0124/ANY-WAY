@@ -32,6 +32,7 @@ from django.conf import settings
 from django.core.mail import EmailMultiAlternatives, send_mail
 
 from .email_config import ensure_email_send_ready
+from .http_email import send_brevo_email, uses_http_email
 
 
 def _brand_name() -> str:
@@ -48,6 +49,50 @@ def _brand_accent_color() -> str:
     환경변수/설정으로 확장할 수 있도록 분리해 둡니다.
     """
     return "#4F46E5"  # indigo-600
+
+
+def _deliver_email(
+    *,
+    to_email: str,
+    subject: str,
+    text_body: str,
+    html_body: str | None = None,
+    from_email: str | None = None,
+    fail_silently: bool = True,
+    headers: dict | None = None,
+) -> int:
+    if uses_http_email():
+        try:
+            return send_brevo_email(
+                to_email=to_email,
+                subject=subject,
+                text_body=text_body,
+                html_body=html_body,
+            )
+        except Exception:
+            if fail_silently:
+                return 0
+            raise
+
+    ensure_email_send_ready()
+    if html_body:
+        msg = EmailMultiAlternatives(
+            subject=subject,
+            body=text_body,
+            from_email=from_email or settings.DEFAULT_FROM_EMAIL,
+            to=[to_email],
+            headers=headers,
+        )
+        msg.attach_alternative(html_body, "text/html")
+        return msg.send(fail_silently=fail_silently)
+
+    return send_mail(
+        subject,
+        text_body,
+        from_email or settings.DEFAULT_FROM_EMAIL,
+        [to_email],
+        fail_silently=fail_silently,
+    )
 
 
 def _subject_for_password_reset(resend: bool = False) -> str:
@@ -342,17 +387,15 @@ def send_password_reset_code_email(
     subject_text = subject or _subject_for_password_reset(resend=resend)
     text_body = _build_password_reset_text(clean_code, expiry_minutes)
     html_body = _build_password_reset_html(clean_code, expiry_minutes)
-
-    msg = EmailMultiAlternatives(
+    return _deliver_email(
+        to_email=to_email,
         subject=subject_text,
-        body=text_body,  # text fallback
-        from_email=from_email or settings.DEFAULT_FROM_EMAIL,
-        to=[to_email],
+        text_body=text_body,
+        html_body=html_body,
+        from_email=from_email,
+        fail_silently=fail_silently,
         headers=headers,
     )
-    msg.attach_alternative(html_body, "text/html")
-    ensure_email_send_ready()
-    return msg.send(fail_silently=fail_silently)
 
 
 def send_signup_verification_email(
@@ -367,17 +410,18 @@ def send_signup_verification_email(
 ) -> int:
     """
     회원가입 이메일 인증코드 메일을 발송합니다.
-    Render/Gmail SMTP와 동일하게 send_mail(plain text)을 사용합니다.
+    Render 무료 플랜 SMTP 차단 시 Brevo HTTP API를 사용합니다.
     """
     signup_subject = subject or f"[{_brand_name()}] 회원가입 이메일 인증코드"
     clean_code = str(code).strip()
     text_body = _build_signup_verification_text(clean_code, expiry_minutes)
-    sender = from_email or settings.DEFAULT_FROM_EMAIL
-    ensure_email_send_ready()
-    return send_mail(
-        signup_subject,
-        text_body,
-        sender,
-        [to_email],
+    html_body = _build_signup_verification_html(clean_code, expiry_minutes)
+    return _deliver_email(
+        to_email=to_email,
+        subject=signup_subject,
+        text_body=text_body,
+        html_body=html_body,
+        from_email=from_email,
         fail_silently=fail_silently,
+        headers=headers,
     )

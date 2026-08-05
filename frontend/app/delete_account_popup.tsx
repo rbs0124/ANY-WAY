@@ -110,7 +110,7 @@ export default function DeleteAccountPopup({
               <View style={styles.popupInner}>
                 <Text style={styles.popupTitle}>비밀번호 확인</Text>
                 <Text style={styles.popupDescription}>
-                  탈퇴를 진행하려면 현재 비밀번호를 입력해주세요.
+                  탈퇴를 진행하려면 현재 비밀번호를 입력해 주세요.
                 </Text>
 
                 <TextInput

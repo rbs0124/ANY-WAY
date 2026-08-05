@@ -134,4 +134,12 @@ def dispatch_push_for_notification(notification: Notification) -> None:
         batch_tokens = sent_tokens[start : start + EXPO_PUSH_BATCH_SIZE]
         tickets = _send_expo_push_batch(batch)
         if tickets:
+            for token, ticket in zip(batch_tokens, tickets):
+                if ticket.get("status") == "error":
+                    logger.warning(
+                        "Expo push ticket error token=%s… message=%s details=%s",
+                        token[:28],
+                        ticket.get("message"),
+                        ticket.get("details"),
+                    )
             _deactivate_invalid_tokens(batch_tokens, tickets)

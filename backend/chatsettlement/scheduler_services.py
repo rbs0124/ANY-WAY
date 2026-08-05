@@ -141,3 +141,97 @@ def process_expired_chat_rooms() -> dict:
     return {
         "destroyed_rooms": destroyed,
     }
+
+
+def process_settlement_start_reminders() -> dict:
+    """출발 후 20분 경과했는데 정산이 시작되지 않았으면 방장에게 알림."""
+    from chatsettlement.models import ChatRoomStatus, ParticipantRole
+    from notifications.constants import NOTIFICATION_TYPE_PAYMENT
+    from notifications.helpers import was_recently_notified
+    from notifications.services import create_notification
+
+    now = timezone.now()
+    cutoff = now - timedelta(minutes=20)
+
+    rooms = ChatRoom.objects.filter(
+        departed_at__isnull=False,
+        departed_at__lte=cutoff,
+        room_status=ChatRoomStatus.BEFORE_DEPARTURE,
+        deleted_at__isnull=True,
+    )
+
+    sent = 0
+    for room in rooms:
+        owner = (
+            room.participants.filter(
+                left_at__isnull=True,
+                role=ParticipantRole.OWNER,
+            )
+            .select_related("user")
+            .first()
+        )
+        if owner is None:
+            continue
+        if was_recently_notified(
+            user_id=owner.user_id,
+            notification_type=NOTIFICATION_TYPE_PAYMENT,
+            target_id=room.id,
+            within_minutes=120,
+        ):
+            continue
+        if create_notification(
+            user=owner.user,
+            message="출발 후 정산이 아직 시작되지 않았습니다. 정산을 시작해 주세요.",
+            notification_type=NOTIFICATION_TYPE_PAYMENT,
+            target_id=room.id,
+            kind="payment",
+        ):
+            sent += 1
+
+    return {"rooms_checked": rooms.count(), "notifications_sent": sent}
+
+
+def process_deposit_reminders() -> dict:
+    """정산 시작 후 30분 경과했는데 입금 증빙이 없는 참가자에게 알림."""
+    from chatsettlement.models import (
+        ChatRoomStatus,
+        SettlementShare,
+        TransferStatus,
+    )
+    from notifications.constants import NOTIFICATION_TYPE_PAYMENT
+    from notifications.helpers import was_recently_notified
+    from notifications.services import create_notification
+
+    now = timezone.now()
+    cutoff = now - timedelta(minutes=30)
+
+    shares = (
+        SettlementShare.objects.filter(
+            transfer_status=TransferStatus.TRANSFER_REQUESTED,
+            settlement__chat_room__room_status=ChatRoomStatus.SETTLEMENT_IN_PROGRESS,
+            settlement__started_at__lte=cutoff,
+        )
+        .select_related("participant__user", "settlement__chat_room")
+    )
+
+    sent = 0
+    for share in shares:
+        user = share.participant.user
+        room = share.settlement.chat_room
+        if was_recently_notified(
+            user_id=user.id,
+            notification_type=NOTIFICATION_TYPE_PAYMENT,
+            target_id=room.id,
+            within_minutes=120,
+        ):
+            continue
+        if create_notification(
+            user=user,
+            message="정산 입금 증빙을 아직 올리지 않았습니다. 캡처 업로드를 완료해 주세요.",
+            notification_type=NOTIFICATION_TYPE_PAYMENT,
+            target_id=room.id,
+            kind="payment",
+        ):
+            sent += 1
+
+    return {"shares_checked": shares.count(), "notifications_sent": sent}

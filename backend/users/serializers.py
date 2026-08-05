@@ -103,7 +103,7 @@ class ChangePasswordSerializer(serializers.Serializer):
     def validate(self, attrs):
         if attrs["new_password"] != attrs["new_password_confirm"]:
             raise serializers.ValidationError(
-                {"detail": "비밀번호 조건을 확인해주세요."}
+                {"detail": "비밀번호 조건을 확인해 주세요."}
             )
         return attrs
 
@@ -116,4 +116,5 @@ class UserNotificationSettingsSerializer(serializers.ModelSerializer):
             "allow_joins_leaves",
             "allow_departure",
             "allow_payment",
+            "allow_system",
         ]

@@ -151,7 +151,7 @@ export default function WriteQuestionScreen() {
       if (asset.fileSize != null && asset.fileSize > MAX_ATTACHMENT_BYTES) {
         Alert.alert(
           "알림",
-          "이미지 용량이 15MB를 넘습니다. 더 작은 사진을 선택해주세요.",
+          "이미지 용량이 15MB를 넘습니다. 더 작은 사진을 선택해 주세요.",
         );
         return;
       }
@@ -169,7 +169,7 @@ export default function WriteQuestionScreen() {
     try {
       const access = await ensureAccessToken();
       if (!access) {
-        Alert.alert("알림", "전송에 실패했습니다. 다시 시도해주세요.");
+        Alert.alert("알림", "전송에 실패했습니다. 다시 시도해 주세요.");
         return;
       }
 
@@ -180,7 +180,9 @@ export default function WriteQuestionScreen() {
       if (selectedImage) {
         const filename = selectedImage.split("/").pop() || "attachment.jpg";
         const extensionMatch = /\.(\w+)$/.exec(filename);
-        const extension = extensionMatch ? extensionMatch[1].toLowerCase() : "jpg";
+        const extension = extensionMatch
+          ? extensionMatch[1].toLowerCase()
+          : "jpg";
         const mimeType =
           extension === "png"
             ? "image/png"
@@ -204,13 +206,13 @@ export default function WriteQuestionScreen() {
       });
 
       if (!response.ok) {
-        Alert.alert("알림", "전송에 실패했습니다. 다시 시도해주세요.");
+        Alert.alert("알림", "전송에 실패했습니다. 다시 시도해 주세요.");
         return;
       }
 
       setModalVisible(true);
     } catch {
-      Alert.alert("알림", "전송에 실패했습니다. 다시 시도해주세요.");
+      Alert.alert("알림", "전송에 실패했습니다. 다시 시도해 주세요.");
     } finally {
       setIsSubmitting(false);
     }

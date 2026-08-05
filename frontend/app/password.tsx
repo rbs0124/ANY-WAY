@@ -13,7 +13,10 @@ import {
   BackHandler,
   Platform,
 } from "react-native";
-import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
+import {
+  SafeAreaView,
+  useSafeAreaInsets,
+} from "react-native-safe-area-context";
 import { DismissKeyboard, ModalShield } from "@/components/DismissKeyboard";
 import { BottomNextButton } from "@/components/BottomNextButton";
 import ConfirmModal from "./confirm_modal";
@@ -112,7 +115,8 @@ export default function PasswordScreen() {
   const [showNewPassword, setShowNewPassword] = useState(false);
 
   const [isLoading, setIsLoading] = useState(false);
-  const [isCurrentPasswordVerified, setIsCurrentPasswordVerified] = useState(false);
+  const [isCurrentPasswordVerified, setIsCurrentPasswordVerified] =
+    useState(false);
 
   // Errors
   const [currentPasswordError, setCurrentPasswordError] = useState<
@@ -201,7 +205,7 @@ export default function PasswordScreen() {
 
   const verifyCurrentPasswordApi = async () => {
     if (!currentPassword.trim()) {
-      setCurrentPasswordError("※ 비밀번호를 입력해주세요.");
+      setCurrentPasswordError("※ 비밀번호를 입력해 주세요.");
       return;
     }
 
@@ -265,7 +269,7 @@ export default function PasswordScreen() {
 
   const sendCodeApi = async (isResend = false) => {
     if (!email || !email.endsWith("@gs.anyang.ac.kr")) {
-      setEmailError("※ 학교 이메일(@gs.anyang.ac.kr)을 입력해주세요.");
+      setEmailError("※ 학교 이메일(@gs.anyang.ac.kr)을 입력해 주세요.");
       return false;
     }
     setEmailError(null);
@@ -283,7 +287,9 @@ export default function PasswordScreen() {
         return true;
       } else {
         const raw = extractApiErrorMessage(data);
-        setEmailError(raw ? withFieldErrorPrefix(raw) : "※ 오류가 발생했습니다.");
+        setEmailError(
+          raw ? withFieldErrorPrefix(raw) : "※ 오류가 발생했습니다.",
+        );
         return false;
       }
     } catch (error) {
@@ -358,7 +364,7 @@ export default function PasswordScreen() {
     if (step === 2) {
       setAuthCodeError(null);
       if (!authCode) {
-        setAuthCodeError("※ 인증코드를 입력해주세요.");
+        setAuthCodeError("※ 인증코드를 입력해 주세요.");
         setIsLoading(false);
         return;
       }
@@ -376,9 +382,7 @@ export default function PasswordScreen() {
         } else {
           const raw = extractApiErrorMessage(data);
           setAuthCodeError(
-            raw
-              ? withFieldErrorPrefix(raw)
-              : "※ 인증코드가 올바르지 않습니다.",
+            raw ? withFieldErrorPrefix(raw) : "※ 인증코드가 올바르지 않습니다.",
           );
         }
       } catch (error) {
@@ -405,7 +409,7 @@ export default function PasswordScreen() {
         hasError = true;
       }
       if (!newPasswordConfirm) {
-        setPasswordConfirmError("※ 새 비밀번호 재확인을 입력해주세요.");
+        setPasswordConfirmError("※ 새 비밀번호 재확인을 입력해 주세요.");
         hasError = true;
       }
       if (
@@ -459,7 +463,7 @@ export default function PasswordScreen() {
           setSuccessModalVisible(true);
         } else {
           const errorMsg =
-            extractApiErrorMessage(data) || "비밀번호 조건을 확인해주세요.";
+            extractApiErrorMessage(data) || "비밀번호 조건을 확인해 주세요.";
           if (mode === "change" && response.status === 400) {
             setIsCurrentPasswordVerified(false);
             setCurrentPasswordError(withFieldErrorPrefix(errorMsg));
@@ -471,7 +475,7 @@ export default function PasswordScreen() {
         }
       } catch (error) {
         console.error("Password change error:", error);
-        Alert.alert("오류", "잠시 후 다시 시도해주세요.");
+        Alert.alert("오류", "잠시 후 다시 시도해 주세요.");
       } finally {
         setIsLoading(false);
       }
@@ -564,7 +568,7 @@ export default function PasswordScreen() {
                             if (currentPasswordError)
                               setCurrentPasswordError(null);
                           },
-                          "현재 비밀번호를 입력해주세요",
+                          "현재 비밀번호를 입력해 주세요",
                           "default",
                           !isLoading,
                           <Pressable
@@ -689,65 +693,70 @@ export default function PasswordScreen() {
                     {/* Step 3: 비밀번호 재설정 */}
                     {step === 3 &&
                       (mode !== "change" || isCurrentPasswordVerified) && (
-                      <>
-                        {renderInput(
-                          newPasswordRef,
-                          "새 비밀번호 입력",
-                          newPassword,
-                          (text) => {
-                            setNewPassword(text);
-                            if (passwordHelperType === "error")
-                              setPasswordHelperType("helper");
-                            if (passwordConfirmError)
-                              setPasswordConfirmError(null);
-                          },
-                          "",
-                          "default",
-                          !isLoading,
-                          <Pressable
-                            onPress={() => setShowNewPassword(!showNewPassword)}
-                            style={styles.passwordToggle}
-                            hitSlop={10}
-                          >
-                            <Ionicons
-                              name={
-                                showNewPassword
-                                  ? "eye-off-outline"
-                                  : "eye-outline"
+                        <>
+                          {renderInput(
+                            newPasswordRef,
+                            "새 비밀번호 입력",
+                            newPassword,
+                            (text) => {
+                              setNewPassword(text);
+                              if (passwordHelperType === "error")
+                                setPasswordHelperType("helper");
+                              if (passwordConfirmError)
+                                setPasswordConfirmError(null);
+                            },
+                            "",
+                            "default",
+                            !isLoading,
+                            <Pressable
+                              onPress={() =>
+                                setShowNewPassword(!showNewPassword)
                               }
-                              size={16}
-                              color={showNewPassword ? "#2A3F96" : "#ACB5BB"}
-                            />
-                          </Pressable>,
-                          false,
-                          !showNewPassword,
-                          () => newPasswordConfirmRef.current?.focus(),
-                        )}
-                        <InfoText
-                          message="※ 비밀번호는 영문, 숫자를 포함한 8~12자로 입력해 주세요"
-                          type={passwordHelperType}
-                        />
-                        <View style={styles.inputGap} />
+                              style={styles.passwordToggle}
+                              hitSlop={10}
+                            >
+                              <Ionicons
+                                name={
+                                  showNewPassword
+                                    ? "eye-off-outline"
+                                    : "eye-outline"
+                                }
+                                size={16}
+                                color={showNewPassword ? "#2A3F96" : "#ACB5BB"}
+                              />
+                            </Pressable>,
+                            false,
+                            !showNewPassword,
+                            () => newPasswordConfirmRef.current?.focus(),
+                          )}
+                          <InfoText
+                            message="※ 비밀번호는 영문, 숫자를 포함한 8~12자로 입력해 주세요"
+                            type={passwordHelperType}
+                          />
+                          <View style={styles.inputGap} />
 
-                        {renderInput(
-                          newPasswordConfirmRef,
-                          "새 비밀번호 재확인",
-                          newPasswordConfirm,
-                          (text) => {
-                            setNewPasswordConfirm(text);
-                            if (passwordConfirmError)
-                              setPasswordConfirmError(null);
-                          },
-                          "",
-                          "default",
-                          !isLoading,
-                          undefined,
-                          true,
-                          true,
-                        )}
-                        <InfoText message={passwordConfirmError} type="error" />
-                      </>
-                    )}
+                          {renderInput(
+                            newPasswordConfirmRef,
+                            "새 비밀번호 재확인",
+                            newPasswordConfirm,
+                            (text) => {
+                              setNewPasswordConfirm(text);
+                              if (passwordConfirmError)
+                                setPasswordConfirmError(null);
+                            },
+                            "",
+                            "default",
+                            !isLoading,
+                            undefined,
+                            true,
+                            true,
+                          )}
+                          <InfoText
+                            message={passwordConfirmError}
+                            type="error"
+                          />
+                        </>
+                      )}
                   </View>
                 </ScrollView>
 

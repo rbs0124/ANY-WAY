@@ -177,6 +177,16 @@ class ChatRoomViewSet(viewsets.ModelViewSet):
         )
         publish_system_message(chat_room, join_message)
         broadcast_chat_participants_updated(chat_room)
+        from notifications.constants import NOTIFICATION_TYPE_CHAT
+        from notifications.helpers import notify_chat_room_members
+
+        notify_chat_room_members(
+            chat_room,
+            message=join_message[:255],
+            notification_type=NOTIFICATION_TYPE_CHAT,
+            kind="joins_leaves",
+            exclude_user_ids={request.user.id},
+        )
         return Response(ChatRoomSerializer(chat_room, context={"request": request}).data, status=status.HTTP_201_CREATED)
 
     @action(detail=True, methods=["post"], url_path="leave")
@@ -214,6 +224,16 @@ class ChatRoomViewSet(viewsets.ModelViewSet):
         )
         publish_system_message(chat_room, leave_message)
         broadcast_chat_participants_updated(chat_room)
+        from notifications.constants import NOTIFICATION_TYPE_CHAT
+        from notifications.helpers import notify_chat_room_members
+
+        notify_chat_room_members(
+            chat_room,
+            message=leave_message[:255],
+            notification_type=NOTIFICATION_TYPE_CHAT,
+            kind="joins_leaves",
+            exclude_user_ids={request.user.id},
+        )
         return Response(status=status.HTTP_204_NO_CONTENT)
 
     @action(detail=True, methods=["post"], url_path="kick")
@@ -350,12 +370,22 @@ class ChatRoomViewSet(viewsets.ModelViewSet):
             return Response({"detail": str(exc)}, status=status.HTTP_400_BAD_REQUEST)
 
         owner_name = owner_participant.nickname
-        publish_system_message(
-            chat_room,
+        depart_message = (
             f"택시가 출발했습니다. ({owner_name})\n"
-            "출발 이후에는 결제 확인까지 채팅방에서 퇴장할 수 없습니다.",
+            "출발 이후에는 결제 확인까지 채팅방에서 퇴장할 수 없습니다."
         )
+        publish_system_message(chat_room, depart_message)
         broadcast_chat_participants_updated(chat_room)
+        from notifications.constants import DEPARTURE_CONFIRMED_TYPE
+        from notifications.helpers import notify_chat_room_members
+
+        notify_chat_room_members(
+            chat_room,
+            message=depart_message[:255],
+            notification_type=DEPARTURE_CONFIRMED_TYPE,
+            kind="departure",
+            exclude_user_ids={request.user.id},
+        )
         chat_room.refresh_from_db()
         return Response(
             ChatRoomSerializer(chat_room, context={"request": request}).data,
@@ -404,6 +434,17 @@ class ChatRoomViewSet(viewsets.ModelViewSet):
             sender_name=sender_participant.nickname,
             content=content,
             is_system_message=False,
+        )
+        from notifications.constants import NOTIFICATION_TYPE_CHAT
+        from notifications.helpers import notify_chat_room_members
+
+        preview = content if len(content) <= 180 else f"{content[:177]}..."
+        notify_chat_room_members(
+            chat_room,
+            message=f"{sender_participant.nickname}: {preview}"[:255],
+            notification_type=NOTIFICATION_TYPE_CHAT,
+            kind="chat_messages",
+            exclude_user_ids={request.user.id},
         )
         data = MessageSerializer(message).data
         broadcast_chat_message_payload(chat_room.id, data)

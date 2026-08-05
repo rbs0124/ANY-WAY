@@ -25,7 +25,7 @@ export default function RequestScreen() {
 
   const onRequest = async () => {
     if (!validateEmail(email)) {
-      Alert.alert("오류", "학교 이메일(@gs.anyang.ac.kr)을 입력해주세요.");
+      Alert.alert("오류", "학교 이메일(@gs.anyang.ac.kr)을 입력해 주세요.");
       return;
     }
 

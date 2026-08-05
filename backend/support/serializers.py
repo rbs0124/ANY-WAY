@@ -179,14 +179,14 @@ class InquiryCreateSerializer(serializers.ModelSerializer):
     # Basic content validations (tweak as needed)
     def validate_title(self, value: str) -> str:
         if not value or not value.strip():
-            raise serializers.ValidationError("제목을 입력해주세요.")
+            raise serializers.ValidationError("제목을 입력해 주세요.")
         if len(value.strip()) > 200:
             raise serializers.ValidationError("제목은 200자 이하여야 합니다.")
         return value.strip()
 
     def validate_content(self, value: str) -> str:
         if not value or not value.strip():
-            raise serializers.ValidationError("내용을 입력해주세요.")
+            raise serializers.ValidationError("내용을 입력해 주세요.")
         return value.strip()
 
     def validate_attachments(self, files: List[Any]) -> List[Any]:
@@ -305,6 +305,7 @@ class InquiryAdminUpdateSerializer(serializers.ModelSerializer):
         return value
 
     def update(self, instance, validated_data):
+        had_reply = bool((instance.admin_reply or "").strip())
         admin_reply_changed = "admin_reply" in validated_data and validated_data.get(
             "admin_reply"
         )
@@ -337,6 +338,10 @@ class InquiryAdminUpdateSerializer(serializers.ModelSerializer):
                 instance.status = Inquiry.Status.ANSWERED
 
         instance.save()
+        if admin_reply_changed and not had_reply and instance.admin_reply.strip():
+            from .notification_hooks import notify_inquiry_answered
+
+            notify_inquiry_answered(instance)
         return instance
 
 

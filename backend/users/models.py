@@ -126,6 +126,7 @@ class UserNotificationSettings(models.Model):
     allow_joins_leaves = models.BooleanField(default=True)
     allow_departure = models.BooleanField(default=True)
     allow_payment = models.BooleanField(default=True)
+    allow_system = models.BooleanField(default=True)
 
     class Meta:
         db_table = "users_usernotificationsettings"

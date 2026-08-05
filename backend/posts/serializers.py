@@ -89,7 +89,7 @@ class PostSerializer(serializers.ModelSerializer):
         if self.instance and self.instance.boarding_time == value:
             return value 
         if value < timezone.now():
-            raise serializers.ValidationError("유효한 시간을 설정해주세요. (현재 시간보다 이전입니다.)")
+            raise serializers.ValidationError("유효한 시간을 설정해 주세요. (현재 시간보다 이전입니다.)")
         return value
 
     def validate_departure(self, value):
@@ -126,7 +126,7 @@ class PostCreateSerializer(serializers.ModelSerializer):
 
     def validate_boarding_time(self, value):
         if value < timezone.now():
-            raise serializers.ValidationError("유효한 시간을 설정해주세요.")
+            raise serializers.ValidationError("유효한 시간을 설정해 주세요.")
         return value
 
     def validate_departure(self, value):

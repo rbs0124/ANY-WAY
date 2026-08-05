@@ -42,7 +42,7 @@ export default function LoginScreen() {
     if (loginBusy) return;
 
     if (!email.trim() || !password) {
-      Alert.alert("알림", "이메일과 비밀번호를 입력해주세요.");
+      Alert.alert("알림", "이메일과 비밀번호를 입력해 주세요.");
       return;
     }
 
@@ -64,15 +64,13 @@ export default function LoginScreen() {
       }
 
       const message =
-        result.error?.trim() || "로그인에 실패했습니다. 정보를 확인해주세요.";
+        result.error?.trim() || "로그인에 실패했습니다. 정보를 확인해 주세요.";
       setLoginErrorText(message);
       Alert.alert("로그인 실패", message);
     } catch (error) {
       console.error("[login screen] 예외 (화면 catch)", error);
       const message =
-        error instanceof Error
-          ? error.message
-          : "잠시 후 다시 시도해주세요.";
+        error instanceof Error ? error.message : "잠시 후 다시 시도해 주세요.";
       setLoginErrorText(message);
       Alert.alert("통신 오류", message);
     } finally {

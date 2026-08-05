@@ -33,7 +33,7 @@ class Command(BaseCommand):
         if active_tokens == 0:
             raise CommandError(
                 f"{email} 사용자에게 활성 Expo Push Token이 없습니다. "
-                "실기기 앱에서 로그인 후 알림 권한을 허용해주세요."
+                "실기기 앱에서 로그인 후 알림 권한을 허용해 주세요."
             )
 
         notification = Notification.objects.create(

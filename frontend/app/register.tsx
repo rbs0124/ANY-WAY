@@ -12,7 +12,10 @@ import {
   ScrollView,
   Platform,
 } from "react-native";
-import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
+import {
+  SafeAreaView,
+  useSafeAreaInsets,
+} from "react-native-safe-area-context";
 import { DismissKeyboard, ModalShield } from "@/components/DismissKeyboard";
 import { BottomNextButton } from "@/components/BottomNextButton";
 import { useKeyboardFooterOffset } from "@/hooks/useKeyboardFooterOffset";
@@ -113,7 +116,7 @@ export default function RegisterScreen() {
   const sendCodeApi = async () => {
     if (isLoading) return false;
     if (!email || !email.endsWith("@gs.anyang.ac.kr")) {
-      setEmailError("학교 이메일(@gs.anyang.ac.kr)을 입력해주세요.");
+      setEmailError("학교 이메일(@gs.anyang.ac.kr)을 입력해 주세요.");
       return false;
     }
     setEmailError(null);
@@ -132,16 +135,20 @@ export default function RegisterScreen() {
       }
 
       if (response.status === 429) {
-        setEmailError("잠시 후 다시 시도해주세요.");
+        setEmailError("잠시 후 다시 시도해 주세요.");
         return false;
       }
 
       if (response.status >= 500) {
         const serverError = String(data.error || data.detail || "");
         if (serverError.includes("메일 서버 설정")) {
-          setEmailError("메일 서버 설정이 완료되지 않았습니다. 관리자에게 문의해주세요.");
+          setEmailError(
+            "메일 서버 설정이 완료되지 않았습니다. 관리자에게 문의해 주세요.",
+          );
         } else {
-          setEmailError("인증코드 발송에 실패했습니다. 잠시 후 다시 시도해주세요.");
+          setEmailError(
+            "인증코드 발송에 실패했습니다. 잠시 후 다시 시도해 주세요.",
+          );
         }
         return false;
       }
@@ -155,13 +162,13 @@ export default function RegisterScreen() {
         errorMsg.includes("@gs.anyang.ac.kr") ||
         errorMsg.includes("학교 이메일")
       ) {
-        setEmailError("학교 이메일(@gs.anyang.ac.kr)을 입력해주세요.");
+        setEmailError("학교 이메일(@gs.anyang.ac.kr)을 입력해 주세요.");
       } else {
-        setEmailError(errorMsg || "잠시 후 다시 시도해주세요.");
+        setEmailError(errorMsg || "잠시 후 다시 시도해 주세요.");
       }
       return false;
     } catch (error) {
-      Alert.alert("오류", "잠시 후 다시 시도해주세요.");
+      Alert.alert("오류", "잠시 후 다시 시도해 주세요.");
       return false;
     } finally {
       setIsLoading(false);
@@ -197,7 +204,7 @@ export default function RegisterScreen() {
         return;
       }
       if (!authCode) {
-        setAuthCodeError("※ 인증코드를 입력해주세요.");
+        setAuthCodeError("※ 인증코드를 입력해 주세요.");
         return;
       }
 
@@ -222,7 +229,7 @@ export default function RegisterScreen() {
           setAuthCodeError("인증코드가 올바르지 않거나 만료되었습니다.");
         }
       } catch (error) {
-        Alert.alert("오류", "잠시 후 다시 시도해주세요.");
+        Alert.alert("오류", "잠시 후 다시 시도해 주세요.");
       } finally {
         setIsLoading(false);
       }
@@ -242,7 +249,7 @@ export default function RegisterScreen() {
       }
 
       if (!passwordConfirm) {
-        setPasswordConfirmError("※ 비밀번호 확인을 입력해주세요.");
+        setPasswordConfirmError("※ 비밀번호 확인을 입력해 주세요.");
         hasError = true;
       } else if (password !== passwordConfirm) {
         setPasswordConfirmError("※ 비밀번호가 일치하지 않습니다.");
@@ -251,7 +258,7 @@ export default function RegisterScreen() {
 
       const studentIdRegex = /^\d{4}[A-Z]{1}\d{4}$/;
       if (!studentId) {
-        setStudentIdError("※ 학번을 입력해주세요.");
+        setStudentIdError("※ 학번을 입력해 주세요.");
         hasError = true;
       } else if (!studentIdRegex.test(studentId)) {
         setStudentIdError("※ 학번 형식이 올바르지 않습니다.");
@@ -340,151 +347,153 @@ export default function RegisterScreen() {
                   showsVerticalScrollIndicator={false}
                   keyboardShouldPersistTaps="handled"
                 >
-                <Text style={styles.title}>회원가입</Text>
-                <View style={styles.formContainer}>
-                  {step === 1 && (
-                    <>
-                      {renderInput(
-                        emailRef,
-                        "학교 이메일",
-                        email,
-                        setEmail,
-                        "example@gs.anyang.ac.kr",
-                        "email-address",
-                        !isLoading,
-                        <TouchableOpacity
-                          style={styles.inlineButton}
-                          onPress={handleSendAuthCode}
-                        >
-                          <Text style={styles.inlineButtonText}>코드 발송</Text>
-                        </TouchableOpacity>,
-                        true,
-                      )}
-                      <InfoText message={emailError} type="error" />
-                    </>
-                  )}
-                  {step === 2 && (
-                    <>
-                      {renderInput(
-                        emailRef,
-                        "학교 이메일",
-                        email,
-                        () => {},
-                        "",
-                        "email-address",
-                        false,
-                      )}
-                      <View style={styles.inputGap} />
-                      {renderInput(
-                        authCodeRef,
-                        "인증코드",
-                        authCode,
-                        setAuthCode,
-                        "",
-                        "number-pad",
-                        !isLoading,
-                        <Text
-                          style={[
-                            styles.timerText,
-                            timer === 0 && styles.timerTextExpired,
-                          ]}
-                        >
-                          {formatTime(timer)}
-                        </Text>,
-                        true,
-                      )}
-                      <InfoText message={authCodeError} type="error" />
-                      <View style={styles.linkContainer}>
-                        <Text style={styles.linkTextLabel}>
-                          인증코드가 오지 않았다면?
-                        </Text>
-                        <TouchableOpacity
-                          onPress={handleResendAuthCode}
-                          disabled={isResendDisabled || isLoading}
-                        >
+                  <Text style={styles.title}>회원가입</Text>
+                  <View style={styles.formContainer}>
+                    {step === 1 && (
+                      <>
+                        {renderInput(
+                          emailRef,
+                          "학교 이메일",
+                          email,
+                          setEmail,
+                          "example@gs.anyang.ac.kr",
+                          "email-address",
+                          !isLoading,
+                          <TouchableOpacity
+                            style={styles.inlineButton}
+                            onPress={handleSendAuthCode}
+                          >
+                            <Text style={styles.inlineButtonText}>
+                              코드 발송
+                            </Text>
+                          </TouchableOpacity>,
+                          true,
+                        )}
+                        <InfoText message={emailError} type="error" />
+                      </>
+                    )}
+                    {step === 2 && (
+                      <>
+                        {renderInput(
+                          emailRef,
+                          "학교 이메일",
+                          email,
+                          () => {},
+                          "",
+                          "email-address",
+                          false,
+                        )}
+                        <View style={styles.inputGap} />
+                        {renderInput(
+                          authCodeRef,
+                          "인증코드",
+                          authCode,
+                          setAuthCode,
+                          "",
+                          "number-pad",
+                          !isLoading,
                           <Text
                             style={[
-                              styles.linkTextBold,
-                              (isResendDisabled || isLoading) &&
-                                styles.linkTextDisabled,
+                              styles.timerText,
+                              timer === 0 && styles.timerTextExpired,
                             ]}
                           >
-                            {isResendDisabled
-                              ? ` ${resendSeconds}초 후 재시도`
-                              : " 재발송"}
+                            {formatTime(timer)}
+                          </Text>,
+                          true,
+                        )}
+                        <InfoText message={authCodeError} type="error" />
+                        <View style={styles.linkContainer}>
+                          <Text style={styles.linkTextLabel}>
+                            인증코드가 오지 않았다면?
                           </Text>
-                        </TouchableOpacity>
-                      </View>
-                    </>
-                  )}
-                  {step === 3 && (
-                    <>
-                      {renderInput(
-                        studentIdRef,
-                        "학번",
-                        studentId,
-                        setStudentId,
-                        "예: 2024A1234",
-                        "default",
-                        !isLoading,
-                        undefined,
-                        false,
-                        false,
-                        () => passwordRef.current?.focus(),
-                      )}
-                      <InfoText message={studentIdError} type="error" />
-                      <View style={styles.inputGap} />
+                          <TouchableOpacity
+                            onPress={handleResendAuthCode}
+                            disabled={isResendDisabled || isLoading}
+                          >
+                            <Text
+                              style={[
+                                styles.linkTextBold,
+                                (isResendDisabled || isLoading) &&
+                                  styles.linkTextDisabled,
+                              ]}
+                            >
+                              {isResendDisabled
+                                ? ` ${resendSeconds}초 후 재시도`
+                                : " 재발송"}
+                            </Text>
+                          </TouchableOpacity>
+                        </View>
+                      </>
+                    )}
+                    {step === 3 && (
+                      <>
+                        {renderInput(
+                          studentIdRef,
+                          "학번",
+                          studentId,
+                          setStudentId,
+                          "예: 2024A1234",
+                          "default",
+                          !isLoading,
+                          undefined,
+                          false,
+                          false,
+                          () => passwordRef.current?.focus(),
+                        )}
+                        <InfoText message={studentIdError} type="error" />
+                        <View style={styles.inputGap} />
 
-                      {renderInput(
-                        passwordRef,
-                        "비밀번호 설정",
-                        password,
-                        setPassword,
-                        "",
-                        "default",
-                        !isLoading,
-                        <Pressable
-                          onPress={() => setShowPassword(!showPassword)}
-                          style={styles.passwordToggle}
-                        >
-                          <Ionicons
-                            name={
-                              showPassword ? "eye-off-outline" : "eye-outline"
-                            }
-                            size={16}
-                            color={showPassword ? "#2A3F96" : "#ACB5BB"}
-                          />
-                        </Pressable>,
-                        false,
-                        !showPassword,
-                        () => passwordConfirmRef.current?.focus(),
-                      )}
-                      <InfoText
-                        message={
-                          passwordHelperType === "error"
-                            ? "비밀번호 조건을 확인해주세요."
-                            : "※ 영문, 숫자를 포함한 8~12자로 입력해 주세요"
-                        }
-                        type={passwordHelperType}
-                      />
+                        {renderInput(
+                          passwordRef,
+                          "비밀번호 설정",
+                          password,
+                          setPassword,
+                          "",
+                          "default",
+                          !isLoading,
+                          <Pressable
+                            onPress={() => setShowPassword(!showPassword)}
+                            style={styles.passwordToggle}
+                          >
+                            <Ionicons
+                              name={
+                                showPassword ? "eye-off-outline" : "eye-outline"
+                              }
+                              size={16}
+                              color={showPassword ? "#2A3F96" : "#ACB5BB"}
+                            />
+                          </Pressable>,
+                          false,
+                          !showPassword,
+                          () => passwordConfirmRef.current?.focus(),
+                        )}
+                        <InfoText
+                          message={
+                            passwordHelperType === "error"
+                              ? "비밀번호 조건을 확인해 주세요."
+                              : "※ 영문, 숫자를 포함한 8~12자로 입력해 주세요"
+                          }
+                          type={passwordHelperType}
+                        />
 
-                      <View style={styles.inputGap} />
-                      {renderInput(
-                        passwordConfirmRef,
-                        "비밀번호 재확인",
-                        passwordConfirm,
-                        setPasswordConfirm,
-                        "",
-                        "default",
-                        !isLoading,
-                        undefined,
-                        true,
-                        true,
-                      )}
-                      <InfoText message={passwordConfirmError} type="error" />
-                    </>
-                  )}
-                </View>
+                        <View style={styles.inputGap} />
+                        {renderInput(
+                          passwordConfirmRef,
+                          "비밀번호 재확인",
+                          passwordConfirm,
+                          setPasswordConfirm,
+                          "",
+                          "default",
+                          !isLoading,
+                          undefined,
+                          true,
+                          true,
+                        )}
+                        <InfoText message={passwordConfirmError} type="error" />
+                      </>
+                    )}
+                  </View>
                 </ScrollView>
                 <BottomNextButton
                   label="다음"

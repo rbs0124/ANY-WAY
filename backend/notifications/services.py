@@ -16,6 +16,8 @@ KIND_TO_SETTINGS_FIELD = {
     "joins_leaves": "allow_joins_leaves",
     "payment": "allow_payment",
     "departure": "allow_departure",
+    "chat_messages": "allow_chat_messages",
+    "system": "allow_system",
 }
 
 

@@ -181,14 +181,11 @@ async function requestAccessFromRefresh(
   refreshToken: string,
 ): Promise<string | null> {
   try {
-    const res = await fetchWithTimeout(
-      `${API_BASE_URL}/users/token/refresh/`,
-      {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ refresh: refreshToken }),
-      },
-    );
+    const res = await fetchWithTimeout(`${API_BASE_URL}/users/token/refresh/`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ refresh: refreshToken }),
+    });
     const raw = await res.text();
     let data: Record<string, unknown> = {};
     if (raw.trim()) {
@@ -230,7 +227,7 @@ function parseLoginError(data: unknown, status?: number): string {
   }
 
   if (status && status >= 500) {
-    return "잠시 후 다시 시도해주세요.";
+    return "잠시 후 다시 시도해 주세요.";
   }
 
   const detail = extractDetail(data);
@@ -258,15 +255,15 @@ function parseLoginError(data: unknown, status?: number): string {
 
 function formatLoginCatchError(error: unknown): string {
   if (isAbortError(error)) {
-    return "잠시 후 다시 시도해주세요.";
+    return "잠시 후 다시 시도해 주세요.";
   }
   if (error instanceof TypeError) {
-    return "잠시 후 다시 시도해주세요.";
+    return "잠시 후 다시 시도해 주세요.";
   }
   if (error instanceof Error && error.message) {
     return error.message;
   }
-  return "잠시 후 다시 시도해주세요.";
+  return "잠시 후 다시 시도해 주세요.";
 }
 
 export interface LoginResult {
@@ -486,7 +483,7 @@ export function AuthProvider({ children }: PropsWithChildren) {
           return {
             success: false,
             error:
-              "서버에서 잘못된 토큰 형식이 반환되었습니다. 다시 로그인해주세요.",
+              "서버에서 잘못된 토큰 형식이 반환되었습니다. 다시 로그인해 주세요.",
           };
         }
 
@@ -562,8 +559,7 @@ export function AuthProvider({ children }: PropsWithChildren) {
 
   const ensureAccessToken = useCallback(async (): Promise<string | null> => {
     const fromState = token;
-    const fromStore =
-      fromState === null ? await secureLoadJwt() : null;
+    const fromStore = fromState === null ? await secureLoadJwt() : null;
     const candidate = fromState ?? fromStore;
 
     if (

@@ -56,7 +56,7 @@ const RegisterSuccessScreen: React.FC = () => {
 
               <Text style={styles.title}>회원가입이 완료되었습니다!</Text>
               <Text style={styles.subtitle}>
-                로그인 후 ANY-WAY를 이용해주세요
+                로그인 후 ANY-WAY를 이용해 주세요
               </Text>
 
               <TouchableOpacity

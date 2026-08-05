@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef } from "react";
 import { Alert, AppState } from "react-native";
 import * as Notifications from "expo-notifications";
-import { useRouter } from "expo-router";
+import { useGlobalSearchParams, usePathname, useRouter } from "expo-router";
 import { useAuth } from "@/context/AuthContext";
 import {
   fetchUnreadNotificationCount,
@@ -13,8 +13,10 @@ import {
 } from "@/lib/notification-api";
 import {
   getNotificationAlertTitle,
+  isNavigableChatNotification,
   isNavigableNotification,
-  navigateToChatFromNotification,
+  navigateFromNotification,
+  shouldSuppressInAppAlert,
 } from "@/lib/notification-routing";
 import {
   clearAppBadgeCount,
@@ -29,6 +31,9 @@ const POLL_INTERVAL_MS = 30000;
 export function useNotifications() {
   const { token, ensureAccessToken } = useAuth();
   const router = useRouter();
+  const pathname = usePathname();
+  const params = useGlobalSearchParams<{ roomId?: string }>();
+  const activeRoomId = typeof params.roomId === "string" ? params.roomId : null;
   const handledIdsRef = useRef<Set<number>>(new Set());
   const promptingRef = useRef(false);
   const pushTokenRef = useRef<string | null>(null);
@@ -47,7 +52,7 @@ export function useNotifications() {
   const openNotification = useCallback(
     async (notification: AppNotificationItem, markRead = true) => {
       if (isNavigableNotification(notification)) {
-        navigateToChatFromNotification(router, notification);
+        navigateFromNotification(router, notification);
       }
 
       if (markRead && notification.id > 0) {
@@ -84,11 +89,27 @@ export function useNotifications() {
         return;
       }
 
+      if (
+        shouldSuppressInAppAlert(notification, pathname, activeRoomId)
+      ) {
+        handledIdsRef.current.add(notification.id);
+        return;
+      }
+
       promptingRef.current = true;
       handledIdsRef.current.add(notification.id);
 
       const title = getNotificationAlertTitle(notification.notification_type);
       const navigable = isNavigableNotification(notification);
+      const linkStatus = notification.link_info?.status;
+      let actionLabel = "이동";
+      if (linkStatus === "NOTICE") {
+        actionLabel = "공지 보기";
+      } else if (linkStatus === "INQUIRY") {
+        actionLabel = "문의 보기";
+      } else if (isNavigableChatNotification(notification)) {
+        actionLabel = "채팅방으로 이동";
+      }
 
       Alert.alert(
         title,
@@ -96,7 +117,7 @@ export function useNotifications() {
         navigable
           ? [
               {
-                text: "채팅방으로 이동",
+                text: actionLabel,
                 onPress: () => {
                   void openNotification(notification);
                 },
@@ -134,7 +155,13 @@ export function useNotifications() {
 
       promptingRef.current = false;
     },
-    [ensureAccessToken, openNotification, syncBadgeCount],
+    [
+      activeRoomId,
+      ensureAccessToken,
+      openNotification,
+      pathname,
+      syncBadgeCount,
+    ],
   );
 
   const pollUnreadNotifications = useCallback(async () => {

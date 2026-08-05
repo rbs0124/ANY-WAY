@@ -1,6 +1,8 @@
 from rest_framework import serializers
 
-from .models import DeviceToken, Notification
+from chatsettlement.models import ChatRoom, ChatRoomStatus
+
+from .models import Notification
 
 
 class NotificationSerializer(serializers.ModelSerializer):
@@ -23,8 +25,6 @@ class NotificationSerializer(serializers.ModelSerializer):
     def get_ride_post_id(self, obj):
         if obj.target_id is None:
             return None
-        from chatsettlement.models import ChatRoom
-
         room = ChatRoom.objects.filter(id=obj.target_id).first()
         if room is not None:
             return room.ride_post_id
@@ -34,9 +34,22 @@ class NotificationSerializer(serializers.ModelSerializer):
         if obj.target_id is None:
             return None
 
+<<<<<<< Updated upstream
+        if obj.notification_type in ("chat", "payment", "departure_reminder"):
+=======
         from chatsettlement.models import ChatRoom, ChatRoomStatus
 
-        if obj.notification_type in ("chat", "payment", "departure_reminder"):
+        chat_types = (
+            "chat",
+            "payment",
+            "departure_reminder",
+            "departure_confirmed",
+            "settlement_complete",
+            "deposit_confirmed",
+            "room_closed",
+        )
+        if obj.notification_type in chat_types:
+>>>>>>> Stashed changes
             room = ChatRoom.objects.filter(id=obj.target_id).first()
             if room is None:
                 return {
@@ -44,7 +57,7 @@ class NotificationSerializer(serializers.ModelSerializer):
                     "message": "종료된 채팅방입니다.",
                     "target_id": obj.target_id,
                 }
-            if room.room_status in (
+            if obj.notification_type == "room_closed" or room.room_status in (
                 ChatRoomStatus.SETTLED,
                 ChatRoomStatus.FORCE_CLOSED,
             ) or room.deleted_at is not None:
@@ -52,6 +65,7 @@ class NotificationSerializer(serializers.ModelSerializer):
                     "status": "ENDED",
                     "message": "종료된 채팅방입니다.",
                     "target_id": obj.target_id,
+                    "ride_post_id": room.ride_post_id,
                 }
             return {
                 "status": "ACTIVE",
@@ -59,13 +73,36 @@ class NotificationSerializer(serializers.ModelSerializer):
                 "ride_post_id": room.ride_post_id,
             }
 
+        if obj.notification_type == "system":
+            from support.models import Notice
+
+            notice = Notice.objects.filter(id=obj.target_id, is_active=True).first()
+            if notice is None:
+                return {
+                    "status": "NOT_FOUND",
+                    "message": "공지를 찾을 수 없습니다.",
+                    "target_id": obj.target_id,
+                }
+            return {
+                "status": "NOTICE",
+                "target_id": notice.id,
+                "title": notice.title,
+            }
+
+        if obj.notification_type == "inquiry":
+            from support.models import Inquiry
+
+            inquiry = Inquiry.objects.filter(id=obj.target_id).first()
+            if inquiry is None:
+                return {
+                    "status": "NOT_FOUND",
+                    "message": "문의를 찾을 수 없습니다.",
+                    "target_id": obj.target_id,
+                }
+            return {
+                "status": "INQUIRY",
+                "target_id": inquiry.id,
+                "title": inquiry.title,
+            }
+
         return None
-
-
-class DeviceTokenSerializer(serializers.Serializer):
-    token = serializers.CharField(max_length=255)
-    platform = serializers.ChoiceField(choices=DeviceToken.PLATFORM_CHOICES)
-
-
-class DeviceTokenDeactivateSerializer(serializers.Serializer):
-    token = serializers.CharField(max_length=255, required=False, allow_blank=True)

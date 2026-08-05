@@ -1,0 +1,52 @@
+# EAS Build upload ignore (git repository root).
+# When present, .gitignore files are not used — include all ignore rules here.
+
+# --- Monorepo: frontend build does not need backend ---
+/backend
+
+# --- Root .gitignore ---
+venv/
+backend/.venv/
+__pycache__/
+*.pyc
+db.sqlite3
+.env
+trash/
+node_modules/
+npm-debug.log
+yarn-error.log
+.expo/
+.idea/
+.DS_Store
+Thumbs.db
+.vscode/
+login-register.postman_collection.json
+
+# --- frontend/.gitignore (paths from repo root) ---
+frontend/dist/
+frontend/web-build/
+frontend/expo-env.d.ts
+frontend/.kotlin/
+**/*.orig.*
+**/*.jks
+**/*.p8
+**/*.p12
+**/*.key
+**/*.mobileprovision
+frontend/.metro-health-check*
+npm-debug.*
+yarn-debug.*
+yarn-error.*
+**/*.pem
+frontend/.env*.local
+**/*.tsbuildinfo
+frontend/app-example
+frontend/ios/
+frontend/android/
+
+# --- Docs / dev-only (not needed on build workers) ---
+README.md
+CURSOR.md
+frontend/README.md
+**/*.md
+.eas-inspect-tmp/

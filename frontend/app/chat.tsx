@@ -1,10 +1,4 @@
-import React, {
-  useCallback,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-} from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Alert,
   Animated,
@@ -90,16 +84,6 @@ function getAccessTokenUserId(accessToken: string | null): number | null {
     return Number.isFinite(n) ? n : null;
   }
   return null;
-}
-
-function isActiveParticipantListIncludesUser(
-  participants: any[] | undefined,
-  userId: number | null,
-): boolean {
-  if (userId == null) return true;
-  return (participants ?? []).some(
-    (p) => p.left_at == null && Number(p.user_id) === Number(userId),
-  );
 }
 
 // ====================================================
@@ -308,16 +292,6 @@ const formatDepartureTimeFromApi = (value: unknown): string | null => {
   return `${hh}:${mm}`;
 };
 
-/** 금액 입력값 파싱 (6,000 / 6000 등 쉼표 허용) */
-function parseAmountInput(raw: string): number | null {
-  const normalized = raw.trim().replace(/,/g, "");
-  if (!normalized || !/^\d+$/.test(normalized)) {
-    return null;
-  }
-  const amount = Number(normalized);
-  return Number.isFinite(amount) && amount > 0 ? amount : null;
-}
-
 function isSettlementStartedInPayload(roomData: {
   room_status?: string;
   settlement?: { total_amount?: number } | null;
@@ -381,10 +355,7 @@ function getChatHeaderPaddingTop(insetTop: number) {
   return Math.max(insetTop, 20) + CHAT_LAYOUT.headerExtraTop;
 }
 
-function getChatFooterPaddingBottom(
-  insetBottom: number,
-  keyboardHeight: number,
-) {
+function getChatFooterPaddingBottom(insetBottom: number, keyboardHeight: number) {
   return (
     keyboardHeight +
     Math.max(insetBottom, CHAT_LAYOUT.footerMinSafeBottom) +
@@ -458,6 +429,7 @@ export default function ChatScreen() {
   const [unpaidUsers, setUnpaidUsers] = useState<User[]>([]);
 
   // 입력 값
+  const [peopleCount, setPeopleCount] = useState<number | null>(null);
   const [price, setPrice] = useState("");
   const [inputText, setInputText] = useState("");
   // 입력창 자동 높이(웹): 1줄 기준에서 내용에 맞춰 늘어남
@@ -467,6 +439,7 @@ export default function ChatScreen() {
   const [selectedImage, setSelectedImage] = useState<any>(null);
 
   // 에러 메시지
+  const [peopleError, setPeopleError] = useState("");
   const [priceError, setPriceError] = useState("");
   const [uploadError, setUploadError] = useState("");
   const [isUploading, setIsUploading] = useState(false);
@@ -488,21 +461,16 @@ export default function ChatScreen() {
   const usersRef = useRef<User[]>([]);
   const chatSocketRef = useRef<ReturnType<typeof io> | null>(null);
   const chatLoadSeqRef = useRef(0);
+<<<<<<< Updated upstream
+=======
   const myUserIdRef = useRef<number | null>(myUserId);
   const forcedLeaveHandledRef = useRef(false);
-  const handleForcedLeaveChatRef = useRef<
-    (message?: string) => void
-  >(() => {});
+  const handleForcedLeaveChatRef = useRef<(message?: string) => void>(() => {});
   const syncRoomFromApiRef = useRef<(roomPayload: any) => void>(() => {});
+>>>>>>> Stashed changes
   useEffect(() => {
     usersRef.current = users;
   }, [users]);
-  useEffect(() => {
-    myUserIdRef.current = myUserId;
-  }, [myUserId]);
-  useEffect(() => {
-    forcedLeaveHandledRef.current = false;
-  }, [roomId]);
 
   // 커스텀 Alert
   const [alertConfig, setAlertConfig] = useState({
@@ -518,57 +486,30 @@ export default function ChatScreen() {
   const closeAlert = () =>
     setAlertConfig((prev) => ({ ...prev, visible: false }));
 
-  const showCustomAlert = useCallback(
-    (
-      title: string,
-      content: string,
-      onConfirm?: () => void,
-      showCancel = false,
-      onCancel?: () => void,
-      confirmText = "확인",
-    ) => {
-      setAlertConfig({
-        visible: true,
-        title,
-        content,
-        confirmText,
-        showCancel,
-        onConfirm: () => {
-          if (onConfirm) onConfirm();
-          setAlertConfig((p) => ({ ...p, visible: false }));
-        },
-        onCancel: () => {
-          if (onCancel) onCancel();
-          setAlertConfig((p) => ({ ...p, visible: false }));
-        },
-      });
-    },
-    [],
-  );
-
-  const handleForcedLeaveChat = useCallback(
-    (message = "방장에 의해 채팅방에서 퇴장되었습니다.") => {
-      if (forcedLeaveHandledRef.current) return;
-      forcedLeaveHandledRef.current = true;
-
-      if (chatSocketRef.current) {
-        chatSocketRef.current.removeAllListeners();
-        chatSocketRef.current.disconnect();
-        chatSocketRef.current = null;
-      }
-
-      setIsMenuOpen(false);
-      setPaymentInputVisible(false);
-      setCheckListVisible(false);
-      setUploadModalVisible(false);
-
-      showCustomAlert("알림", message, () => {
-        DeviceEventEmitter.emit("event.refreshPosts");
-        router.replace("/(tabs)");
-      });
-    },
-    [router, showCustomAlert],
-  );
+  const showCustomAlert = (
+    title: string,
+    content: string,
+    onConfirm?: () => void,
+    showCancel = false,
+    onCancel?: () => void,
+    confirmText = "확인",
+  ) => {
+    setAlertConfig({
+      visible: true,
+      title,
+      content,
+      confirmText,
+      showCancel,
+      onConfirm: () => {
+        if (onConfirm) onConfirm();
+        setAlertConfig((p) => ({ ...p, visible: false }));
+      },
+      onCancel: () => {
+        if (onCancel) onCancel();
+        setAlertConfig((p) => ({ ...p, visible: false }));
+      },
+    });
+  };
 
   const syncRoomFromApi = useCallback(
     (roomPayload: {
@@ -578,14 +519,15 @@ export default function ChatScreen() {
       room_status?: string;
       departure_time?: string;
     }) => {
+<<<<<<< Updated upstream
+=======
       const uid = myUserIdRef.current;
-      if (
-        !isActiveParticipantListIncludesUser(roomPayload.participants, uid)
-      ) {
+      if (!isActiveParticipantListIncludesUser(roomPayload.participants, uid)) {
         handleForcedLeaveChatRef.current();
         return;
       }
 
+>>>>>>> Stashed changes
       applyRoomMetaFromPayload(roomPayload, {
         setDepartedAt,
         setIsArrivalConfirmed,
@@ -599,7 +541,7 @@ export default function ChatScreen() {
         settlement: roomPayload.settlement ?? null,
       });
       setUsers(mappedUsers);
-      const me = mappedUsers.find((u) => u.userId === uid);
+      const me = mappedUsers.find((u) => u.userId === myUserId);
       setAmIPayer(me?.isHost || false);
       if (isSettlementStartedInPayload(roomPayload)) {
         setIsPriceSet(true);
@@ -611,11 +553,8 @@ export default function ChatScreen() {
         }
       }
     },
-    [],
+    [myUserId],
   );
-
-  handleForcedLeaveChatRef.current = handleForcedLeaveChat;
-  syncRoomFromApiRef.current = syncRoomFromApi;
 
   // ------------------------------------------------
   // [Effects]
@@ -637,17 +576,9 @@ export default function ChatScreen() {
       try {
         const roomRes = await apiClient.get(`chat/rooms/${roomId}/`);
         if (!cancelled) {
-          syncRoomFromApiRef.current(roomRes.data);
+          syncRoomFromApi(roomRes.data);
         }
-      } catch (e: any) {
-        if (e?.response?.status === 403) {
-          if (!cancelled) {
-            handleForcedLeaveChatRef.current(
-              "채팅방에서 퇴장되었거나 참여 권한이 없습니다.",
-            );
-          }
-          return;
-        }
+      } catch (e) {
         console.error("[chat] 방 참가자 동기화 실패:", e);
       }
     };
@@ -697,16 +628,6 @@ export default function ChatScreen() {
           body.includes("입장하셨습니다") ||
           body.includes("퇴장하셨습니다")
         ) {
-          if (body.includes("퇴장하셨습니다")) {
-            const me = usersRef.current.find(
-              (u) => u.userId === myUserIdRef.current,
-            );
-            const myTag = me ? `[${me.studentId}]` : null;
-            if (myTag && body.includes(myTag)) {
-              handleForcedLeaveChatRef.current();
-              return;
-            }
-          }
           void refreshRoomUsers();
         }
       }
@@ -726,22 +647,13 @@ export default function ChatScreen() {
     const onParticipantsUpdated = (payload: any) => {
       const rid = payload?.chat_room_id;
       if (rid == null || String(rid) !== String(roomId)) return;
-      if (
-        !isActiveParticipantListIncludesUser(
-          payload.participants,
-          myUserIdRef.current,
-        )
-      ) {
-        handleForcedLeaveChatRef.current();
-        return;
-      }
       const me = usersRef.current.find((u) => u.userId === myUserId);
       const prevProofParticipantIds = new Set(
         usersRef.current
           .filter((u) => !u.isHost && u.paydoneImage)
           .map((u) => u.id),
       );
-      syncRoomFromApiRef.current(payload);
+      syncRoomFromApi(payload);
       if (me?.isHost) {
         const updatedUsers = mapRoomDataToUsers({
           participants: payload.participants ?? [],
@@ -749,17 +661,21 @@ export default function ChatScreen() {
         });
         const newlyUploaded = updatedUsers.some(
           (u) =>
-            !u.isHost && u.paydoneImage && !prevProofParticipantIds.has(u.id),
+            !u.isHost &&
+            u.paydoneImage &&
+            !prevProofParticipantIds.has(u.id),
         );
         if (newlyUploaded) {
           const uploader = updatedUsers.find(
             (u) =>
-              !u.isHost && u.paydoneImage && !prevProofParticipantIds.has(u.id),
+              !u.isHost &&
+              u.paydoneImage &&
+              !prevProofParticipantIds.has(u.id),
           );
           if (uploader) {
             showCustomAlert(
               "알림",
-              `[${uploader.name}]님이 결제 확인을 요청했어요! 입금 확인 후 결제 완료를 체크해주세요.`,
+              `[${uploader.name}]님이 결제 확인을 요청했어요! 입금 확인 후 결제 완료를 체크해 주세요.`,
             );
           }
         }
@@ -873,18 +789,12 @@ export default function ChatScreen() {
           messageFromApiPayload(m, me?.name),
         );
         setMessages(mappedMessages);
-      } catch (error: any) {
+      } catch (error) {
         console.error("[chat] 데이터 로딩 실패:", error);
         if (!cancelled && currentLoadSeq === chatLoadSeqRef.current) {
-          if (error?.response?.status === 403) {
-            handleForcedLeaveChatRef.current(
-              "채팅방에서 퇴장되었거나 참여 권한이 없습니다.",
-            );
-            return;
-          }
           showCustomAlert(
             "연결 오류",
-            "채팅방 정보를 불러오지 못했습니다.\n백엔드 서버와 네트워크 연결을 확인해주세요.",
+            "채팅방 정보를 불러오지 못했습니다.\n백엔드 서버와 네트워크 연결을 확인해 주세요.",
             () => router.replace("/(tabs)"),
           );
         }
@@ -906,7 +816,7 @@ export default function ChatScreen() {
         chatSocketRef.current = null;
       }
     };
-  }, [roomId, myUserId, router, showCustomAlert]);
+  }, [roomId, myUserId]);
 
   useEffect(() => {
     if (!roomId) return;
@@ -917,32 +827,37 @@ export default function ChatScreen() {
       void (async () => {
         try {
           const roomRes = await apiClient.get(`chat/rooms/${roomId}/`);
-          syncRoomFromApiRef.current(roomRes.data);
-        } catch (e: any) {
-          if (e?.response?.status === 403) {
-            handleForcedLeaveChatRef.current(
-              "채팅방에서 퇴장되었거나 참여 권한이 없습니다.",
-            );
-            return;
-          }
+          const mappedUsers = mapRoomDataToUsers(roomRes.data);
+          setUsers(mappedUsers);
+          const me = mappedUsers.find((u) => u.userId === myUserId);
+          setAmIPayer(me?.isHost || false);
+          applyRoomMetaFromPayload(roomRes.data, {
+            setDepartedAt,
+            setIsArrivalConfirmed,
+            setShowDepartReminder,
+            setIsPriceSet,
+            setPrice,
+            setDepartureTime,
+          });
+        } catch (e) {
           console.error("[chat] 포그라운드 참가자 동기화 실패:", e);
         }
       })();
     });
 
     return () => subscription.remove();
-  }, [roomId]);
+  }, [roomId, myUserId]);
 
   // 초기 안내 팝업 (입장 1회)
   useEffect(() => {
     const timer = setTimeout(() => {
       showCustomAlert(
         "채팅방 이용 안내",
-        `출발시간이 지난 이후로는 결제 확인까지 \n채팅방에서 퇴장하실 수 없습니다.\n출발시간까지 도착하지 못하실 경우,\n미리 말씀하시고 채팅방에서 퇴장해주세요.`,
+        `출발시간이 지난 이후로는 결제 확인까지 \n채팅방에서 퇴장하실 수 없습니다.\n출발시간까지 도착하지 못하실 경우,\n미리 말씀하시고 채팅방에서 퇴장해 주세요.`,
       );
     }, 300);
     return () => clearTimeout(timer);
-  }, [showCustomAlert]);
+  }, []);
 
   // 1. 사이드 메뉴 애니메이션
   useEffect(() => {
@@ -1122,6 +1037,7 @@ export default function ChatScreen() {
     return Array.isArray(raw) ? raw[0] : raw;
   };
 
+  /** 공고 참여 취소(방장·참가자 공통) 후 홈으로 */
   const leavePostAndGoHome = async () => {
     const effectivePostId = getEffectivePostId();
     if (
@@ -1130,47 +1046,16 @@ export default function ChatScreen() {
       String(effectivePostId) !== "undefined"
     ) {
       try {
-        await apiClient.post(`posts/${effectivePostId}/leave/`, {});
+        await apiClient.post(
+          `posts/${effectivePostId}/leave/`,
+          {},
+        );
       } catch (e) {
         console.error("[chat] 공고 이탈 실패:", e);
       }
     }
     DeviceEventEmitter.emit("event.refreshPosts");
     router.replace("/(tabs)");
-  };
-
-  const executeKickParticipant = async (target: User) => {
-    if (!roomId || roomId === "undefined") return;
-    try {
-      await apiClient.post(`chat/rooms/${roomId}/kick/`, {
-        participant_id: target.id,
-      });
-      try {
-        const roomRes = await apiClient.get(`chat/rooms/${roomId}/`);
-        syncRoomFromApi(roomRes.data);
-      } catch (refreshError) {
-        console.error("[chat] 강제 퇴장 후 방 동기화 실패:", refreshError);
-      }
-      DeviceEventEmitter.emit("event.refreshPosts");
-    } catch (error: any) {
-      console.error("[chat] 참여자 강제 퇴장 실패:", error);
-      const errMsg =
-        error?.response?.data?.detail || "참여자 퇴장에 실패했습니다.";
-      showCustomAlert("오류", String(errMsg));
-    }
-  };
-
-  const handleKickParticipantPress = (target: User) => {
-    showCustomAlert(
-      "강제 퇴장",
-      `${target.name}님을 채팅방에서 퇴장시키겠습니까?`,
-      () => {
-        void executeKickParticipant(target);
-      },
-      true,
-      undefined,
-      "퇴장",
-    );
   };
 
   /** 방장용: 공고 DELETE (탑승 시간 경과 + 정산 종료 시 백엔드에서 허용) */
@@ -1238,9 +1123,10 @@ export default function ChatScreen() {
     if (!inputText.trim()) return;
     const text = inputText.trim();
     try {
-      const res = await apiClient.post(`chat/rooms/${roomId}/messages/`, {
-        content: text,
-      });
+      const res = await apiClient.post(
+        `chat/rooms/${roomId}/messages/`,
+        { content: text },
+      );
       const data = res.data;
       const us = usersRef.current;
       const meName = us.find((u) => u.userId === myUserId)?.name;
@@ -1251,8 +1137,7 @@ export default function ChatScreen() {
       });
       setInputText("");
       // 전송 후 입력창 높이를 1줄로 완전히 복귀 (DOM 직접 리셋 + 상태 동기화)
-      const node =
-        chatInputRef.current as unknown as HTMLTextAreaElement | null;
+      const node = chatInputRef.current as unknown as HTMLTextAreaElement | null;
       if (node) {
         node.style.height = "auto";
         node.style.overflowY = "hidden";
@@ -1284,6 +1169,8 @@ export default function ChatScreen() {
         setCheckListVisible(true);
         return;
       }
+      setPeopleCount(users.length);
+      setPeopleError("");
       setPaymentInputVisible(true);
       return;
     }
@@ -1305,7 +1192,10 @@ export default function ChatScreen() {
 
     setIsDeparting(true);
     try {
-      const res = await apiClient.post(`chat/rooms/${roomId}/depart/`, {});
+      const res = await apiClient.post(
+        `chat/rooms/${roomId}/depart/`,
+        {},
+      );
       applyRoomMetaFromPayload(res.data ?? {}, {
         setDepartedAt,
         setIsArrivalConfirmed,
@@ -1323,7 +1213,7 @@ export default function ChatScreen() {
       console.error("[chat] 출발 처리 실패:", error);
       Alert.alert(
         "오류",
-        "출발 처리에 실패했습니다.\n잠시 후 다시 시도해주세요.",
+        "출발 처리에 실패했습니다.\n잠시 후 다시 시도해 주세요.",
       );
     } finally {
       setIsDeparting(false);
@@ -1351,9 +1241,18 @@ export default function ChatScreen() {
 
   // 4. [방장] 금액 입력 완료 (정산 시작)
   const handlePaymentSubmit = async () => {
+<<<<<<< Updated upstream
+    if (!peopleCount || peopleCount !== users.length) {
+      setPeopleError(`현재 인원(${users.length}명)과 동일하게 설정해주세요`);
+      return;
+    }
+    if (!price || isNaN(Number(price))) {
+      setPriceError("올바른 금액을 입력해주세요");
+=======
     const parsedAmount = parseAmountInput(price);
     if (parsedAmount == null) {
-      setPriceError("올바른 금액을 입력해주세요");
+      setPriceError("올바른 금액을 입력해 주세요");
+>>>>>>> Stashed changes
       return;
     }
 
@@ -1361,7 +1260,7 @@ export default function ChatScreen() {
       const settlementRes = await apiClient.post(
         `chat/rooms/${roomId}/settlement/start/`,
         {
-          total_amount: parsedAmount,
+          total_amount: Number(price),
           participant_ids: users.map((u) => u.id),
         },
       );
@@ -1410,7 +1309,7 @@ export default function ChatScreen() {
       return;
     }
     if (!uploadedImage) {
-      setUploadError("사진을 선택해주세요");
+      setUploadError("사진을 선택해 주세요");
       return;
     }
 
@@ -1437,7 +1336,7 @@ export default function ChatScreen() {
       const uploadUrl = `${API_BASE_URL}/chat/rooms/${rid}/settlement/upload-proof/`;
       const access = await getApiAccessToken();
       if (!access) {
-        Alert.alert("업로드 실패", "다시 시도해주세요.");
+        Alert.alert("업로드 실패", "다시 시도해 주세요.");
         return;
       }
 
@@ -1456,7 +1355,7 @@ export default function ChatScreen() {
           detail?: string;
         };
         console.error("[chat] upload-proof 응답:", response.status, errBody);
-        Alert.alert("업로드 실패", "다시 시도해주세요.");
+        Alert.alert("업로드 실패", "다시 시도해 주세요.");
         return;
       }
 
@@ -1490,7 +1389,7 @@ export default function ChatScreen() {
       })();
     } catch (error: unknown) {
       console.error("[chat] 입금 인증 업로드 실패:", error);
-      Alert.alert("업로드 실패", "다시 시도해주세요.");
+      Alert.alert("업로드 실패", "다시 시도해 주세요.");
     } finally {
       setIsUploading(false);
     }
@@ -1505,7 +1404,7 @@ export default function ChatScreen() {
     if (user.settlementShareId == null) {
       Alert.alert(
         "알림",
-        "정산 항목을 찾을 수 없습니다. 채팅방을 나갔다가 다시 들어온 뒤 시도해주세요.",
+        "정산 항목을 찾을 수 없습니다. 채팅방을 나갔다가 다시 들어온 뒤 시도해 주세요.",
       );
       return;
     }
@@ -1530,7 +1429,7 @@ export default function ChatScreen() {
     const allMarked = others.every((u) => isDepositCheckMarked(u));
 
     if (!allMarked) {
-      setChecklistError("모든 인원의 입금을 확인해주세요");
+      setChecklistError("모든 인원의 입금을 확인해 주세요");
       return;
     }
 
@@ -1542,14 +1441,17 @@ export default function ChatScreen() {
       for (const participant of toConfirm) {
         if (participant.settlementShareId == null) {
           setChecklistError(
-            "정산 항목을 찾을 수 없습니다. 채팅방을 나갔다가 다시 들어온 뒤 다시 시도해주세요.",
+            "정산 항목을 찾을 수 없습니다. 채팅방을 나갔다가 다시 들어온 뒤 다시 시도해 주세요.",
           );
           return;
         }
 
-        await apiClient.post(`chat/rooms/${roomId}/settlement/confirm/`, {
-          share_id: participant.settlementShareId,
-        });
+        await apiClient.post(
+          `chat/rooms/${roomId}/settlement/confirm/`,
+          {
+            share_id: participant.settlementShareId,
+          },
+        );
 
         setUsers((prev) =>
           prev.map((u) =>
@@ -1572,7 +1474,7 @@ export default function ChatScreen() {
       const errMsg =
         error.response?.data?.message ||
         error.response?.data?.detail ||
-        "입금 확인 또는 공고 삭제에 실패했습니다. 다시 시도해주세요.";
+        "입금 확인 또는 공고 삭제에 실패했습니다. 다시 시도해 주세요.";
       showCustomAlert("오류", errMsg);
     }
   };
@@ -1593,7 +1495,7 @@ export default function ChatScreen() {
       if (asset.fileSize != null && asset.fileSize > MAX_PROOF_BYTES) {
         showCustomAlert(
           "알림",
-          "이미지 용량이 15MB를 넘습니다. 더 작은 사진을 선택해주세요.",
+          "이미지 용량이 15MB를 넘습니다. 더 작은 사진을 선택해 주세요.",
         );
         return;
       }
@@ -1618,7 +1520,7 @@ export default function ChatScreen() {
       if (error instanceof Error && error.message === "POST_ID_MISSING") {
         showCustomAlert(
           "삭제 불가",
-          "공고 정보를 찾을 수 없습니다. 잠시 후 다시 시도해주세요.",
+          "공고 정보를 찾을 수 없습니다. 잠시 후 다시 시도해 주세요.",
         );
         return;
       }
@@ -1899,7 +1801,7 @@ export default function ChatScreen() {
                 동승자가 없는 상태입니다
               </Text>
               <Text style={styles.soloStuckText}>
-                정산을 진행할 수 없습니다. 아래 버튼으로 채팅방을 종료해주세요.
+                정산을 진행할 수 없습니다. 아래 버튼으로 채팅방을 종료해 주세요.
               </Text>
               <TouchableOpacity
                 style={styles.soloStuckButton}
@@ -2007,23 +1909,25 @@ export default function ChatScreen() {
                   />
                 )}
                 {/* 참여자용 알림: 정산 요청 받음 + 아직 사진을 안 올렸을 때만 깜빡임 */}
-                {!amIPayer && isSettlementActive && !myUser?.paydoneImage && (
-                  <Animated.View
-                    style={{
-                      position: "absolute",
-                      width: 36,
-                      height: 36,
-                      borderRadius: 18,
-                      backgroundColor: "transparent",
-                      borderWidth: 3,
-                      borderColor: "#2A3F96",
-                      zIndex: -1,
-                      marginLeft: -6,
-                      transform: [{ scale: rippleScale }],
-                      opacity: rippleOpacity,
-                    }}
-                  />
-                )}
+                {!amIPayer &&
+                  isSettlementActive &&
+                  !myUser?.paydoneImage && (
+                    <Animated.View
+                      style={{
+                        position: "absolute",
+                        width: 36,
+                        height: 36,
+                        borderRadius: 18,
+                        backgroundColor: "transparent",
+                        borderWidth: 3,
+                        borderColor: "#2A3F96",
+                        zIndex: -1,
+                        marginLeft: -6,
+                        transform: [{ scale: rippleScale }],
+                        opacity: rippleOpacity,
+                      }}
+                    />
+                  )}
                 <CardIcon size={24} color="#1E2941" />
               </TouchableOpacity>
 
@@ -2185,13 +2089,26 @@ export default function ChatScreen() {
               // .sort((a, b) => (a.isHost === b.isHost ? 0 : a.isHost ? -1 : 1))
               .map((u, index) => (
                 <View key={u.id} style={styles.userCard}>
-                  <View style={styles.userCardRow}>
-                    <View style={styles.userCardMain}>
+                  <View
+                    style={{
+                      flexDirection: "row",
+                      justifyContent: "space-between",
+                      alignItems: "flex-start",
+                    }}
+                  >
+                    <View>
                       <Text style={styles.userCardId}>{u.studentId}</Text>
 
-                      <View style={styles.userCardNameRow}>
+                      <View
+                        style={{
+                          flexDirection: "row",
+                          alignItems: "center",
+                          marginTop: 2,
+                        }}
+                      >
                         <Text style={styles.userCardName}>{u.name}</Text>
 
+                        {/* 아이콘: 첫 번째 사람(index 0)이나 isHost가 true면 왕관 */}
                         {index === 0 && (
                           <Image
                             source={require("../assets/images/crown_icon.png")}
@@ -2200,41 +2117,28 @@ export default function ChatScreen() {
                           />
                         )}
                       </View>
-
-                      <Text style={styles.joinTime}>입장 시간: {u.time}</Text>
                     </View>
-
-                    <View style={styles.userCardRightColumn}>
-                      <View
+                    <View
+                      style={[
+                        styles.statusBadge,
+                        u.status === "대기중"
+                          ? { backgroundColor: "#F0F0F0" }
+                          : { backgroundColor: "#2A3F96" },
+                      ]}
+                    >
+                      <Text
                         style={[
-                          styles.statusBadge,
+                          styles.statusText,
                           u.status === "대기중"
-                            ? { backgroundColor: "#F0F0F0" }
-                            : { backgroundColor: "#2A3F96" },
+                            ? { color: "#888" }
+                            : { color: "white" },
                         ]}
                       >
-                        <Text
-                          style={[
-                            styles.statusText,
-                            u.status === "대기중"
-                              ? { color: "#888" }
-                              : { color: "white" },
-                          ]}
-                        >
-                          {u.status}
-                        </Text>
-                      </View>
-
-                      {amIPayer && !isArrivalConfirmed && !u.isHost && (
-                        <TouchableOpacity
-                          style={styles.kickButton}
-                          onPress={() => handleKickParticipantPress(u)}
-                        >
-                          <Text style={styles.kickButtonText}>강제 퇴장</Text>
-                        </TouchableOpacity>
-                      )}
+                        {u.status}
+                      </Text>
                     </View>
                   </View>
+                  <Text style={styles.joinTime}>입장 시간: {u.time}</Text>
                 </View>
               ))}
           </View>
@@ -2256,8 +2160,48 @@ export default function ChatScreen() {
             <View style={styles.modalContainer}>
               <Text style={styles.modalTitle}>최종 결제 금액 입력</Text>
               <Text style={styles.modalSubtitle}>
-                결제하신 택시 요금을 입력해주세요.
+                결제하신 택시 요금을 입력해 주세요.
               </Text>
+
+              <View style={styles.section}>
+                <Text style={styles.label}>인원 수</Text>
+                <View style={styles.segmentContainer}>
+                  {[2, 3, 4].map((num, index) => (
+                    <TouchableOpacity
+                      key={num}
+                      style={[
+                        styles.segmentButton,
+                        index === 2 && { borderRightWidth: 0 },
+                        peopleCount === num
+                          ? styles.segmentButtonSelected
+                          : styles.segmentUnselected,
+                      ]}
+                      onPress={() => {
+                        setPeopleCount(num);
+                        if (num !== users.length)
+                          setPeopleError(
+                            `현재 참여 인원(${users.length}명)과 똑같이 설정해주세요`,
+                          );
+                        else setPeopleError("");
+                      }}
+                    >
+                      <Text
+                        style={[
+                          styles.segmentText,
+                          peopleCount === num
+                            ? { color: "white" }
+                            : { color: "#0A0A0A" },
+                        ]}
+                      >
+                        {num}명
+                      </Text>
+                    </TouchableOpacity>
+                  ))}
+                </View>
+                {peopleError ? (
+                  <Text style={styles.errorText}>{peopleError}</Text>
+                ) : null}
+              </View>
 
               <View style={styles.section}>
                 <Text style={styles.label}>결제 금액</Text>
@@ -2265,14 +2209,10 @@ export default function ChatScreen() {
                   <TextInput
                     style={styles.textInput}
                     placeholder="예: 12000"
-                    placeholderTextColor="#717182"
                     keyboardType="numeric"
                     value={price}
-                    multiline={false}
-                    scrollEnabled={false}
-                    textAlignVertical="center"
                     onChangeText={(t) => {
-                      setPrice(t.replace(/[^0-9,]/g, ""));
+                      setPrice(t);
                       setPriceError("");
                     }}
                   />
@@ -2287,7 +2227,13 @@ export default function ChatScreen() {
                 <Text style={styles.yellowText}>
                   {hostUser?.bank && hostUser?.accountNumber
                     ? `${hostUser.bank} ${hostUser.accountNumber}`
-                    : "등록된 계좌가 없습니다. 설정에서 계좌를 등록해주세요."}
+                    : "등록된 계좌가 없습니다. 설정에서 계좌를 등록해 주세요."}
+                </Text>
+                <Text style={styles.yellowText}>
+                  예금주:{" "}
+                  {hostUser?.accountHolder ||
+                    hostUser?.name ||
+                    "등록된 예금주 정보가 없습니다"}
                 </Text>
               </View>
 
@@ -2409,7 +2355,7 @@ export default function ChatScreen() {
           <View style={styles.modalContainer}>
             <Text style={styles.modalTitle}>최종 결제 금액 입금 확인</Text>
             <Text style={styles.modalSubtitle}>
-              입금 완료 후 화면을 캡처해 업로드 해주세요.
+              입금 완료 후 화면을 캡처해 업로드 해 주세요.
             </Text>
             {/* --- 로직 변수 계산 --- */}
             {(() => {
@@ -3078,17 +3024,9 @@ const styles = StyleSheet.create({
     backgroundColor: "#F3F3F5",
     borderRadius: 8,
     paddingHorizontal: 12,
-    justifyContent: "center",
-    minHeight: 44,
+    paddingVertical: 4,
   },
-  textInput: {
-    fontSize: 16,
-    color: "#717182",
-    height: 36,
-    paddingVertical: 0,
-    includeFontPadding: false,
-    lineHeight: 20,
-  },
+  textInput: { fontSize: 16, color: "#717182", height: 36 },
   errorText: {
     color: "#FF2121",
     fontSize: 12,
@@ -3221,46 +3159,17 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: "#f5f5f5",
   },
-  userCardRow: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "flex-start",
-  },
-  userCardMain: {
-    flex: 1,
-    paddingRight: 10,
-  },
-  userCardNameRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    marginTop: 2,
-  },
-  userCardRightColumn: {
-    alignItems: "flex-end",
-  },
   userCardId: { fontSize: 16, fontWeight: "600", color: "#1E2941" },
   userCardName: { fontSize: 16, color: "#555", marginTop: 4 },
   statusBadge: {
-    paddingHorizontal: 10,
-    paddingVertical: 6,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
     borderRadius: 8,
     justifyContent: "center",
     alignItems: "center",
   },
-  statusText: { fontSize: 14, fontWeight: "600" },
+  statusText: { fontSize: 15, fontWeight: "600" },
   joinTime: { fontSize: 14, color: "#888", marginTop: 12, fontWeight: "400" },
-  kickButton: {
-    marginTop: 30,
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    borderRadius: 7,
-    backgroundColor: "#FFEDED",
-  },
-  kickButtonText: {
-    fontSize: 11,
-    fontWeight: "600",
-    color: "#FF2121",
-  },
   menuFooter: {
     marginTop: 20,
     paddingTop: 20,

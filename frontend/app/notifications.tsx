@@ -20,7 +20,7 @@ import {
 import {
   getNotificationAlertTitle,
   isNavigableNotification,
-  navigateToChatFromNotification,
+  navigateFromNotification,
 } from "@/lib/notification-routing";
 import { setAppBadgeCount } from "@/lib/push-notifications";
 import {
@@ -96,7 +96,7 @@ export default function NotificationsScreen() {
     }
 
     if (isNavigableNotification(item)) {
-      navigateToChatFromNotification(router, item);
+      navigateFromNotification(router, item);
       return;
     }
 

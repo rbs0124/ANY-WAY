@@ -304,6 +304,13 @@ class NoticeAdminListCreateView(generics.ListCreateAPIView):
     permission_classes = [permissions.IsAdminUser]
     serializer_class = NoticeAdminSerializer
 
+    def perform_create(self, serializer):
+        notice = serializer.save()
+        if notice.is_active:
+            from .notification_hooks import notify_notice_published
+
+            notify_notice_published(notice)
+
     def get_queryset(self):
         qs = Notice.objects.all().order_by("-pinned", "-published_at")
 
@@ -327,6 +334,14 @@ class NoticeAdminDetailView(generics.RetrieveUpdateDestroyAPIView):
     permission_classes = [permissions.IsAdminUser]
     serializer_class = NoticeAdminSerializer
     queryset = Notice.objects.all()
+
+    def perform_update(self, serializer):
+        was_active = serializer.instance.is_active
+        notice = serializer.save()
+        if notice.is_active and not was_active:
+            from .notification_hooks import notify_notice_published
+
+            notify_notice_published(notice)
 
 
 # ----------------------------

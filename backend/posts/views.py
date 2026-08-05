@@ -227,6 +227,20 @@ class PostDetailUpdateDeleteView(generics.RetrieveUpdateDestroyAPIView):
 
         post_id = instance.id
         chatroom_id = instance.chatroom_id
+
+        if chatroom_id:
+            chat_room = ChatRoom.objects.filter(pk=chatroom_id).first()
+            if chat_room is not None:
+                from notifications.constants import NOTIFICATION_TYPE_ROOM_CLOSED
+                from notifications.helpers import notify_chat_room_members
+
+                notify_chat_room_members(
+                    chat_room,
+                    message="공고가 삭제되어 채팅방이 종료되었습니다.",
+                    notification_type=NOTIFICATION_TYPE_ROOM_CLOSED,
+                    kind="joins_leaves",
+                )
+
         self.perform_destroy(instance)
 
         if chatroom_id:

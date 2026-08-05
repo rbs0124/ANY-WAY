@@ -16,7 +16,9 @@
           "NSAllowsArbitraryLoads": true
         },
         "ITSAppUsesNonExemptEncryption": false,
-        "UIBackgroundModes": ["remote-notification"]
+        "UIBackgroundModes": [
+          "remote-notification"
+        ]
       }
     },
     "android": {
@@ -30,8 +32,9 @@
       "predictiveBackGestureEnabled": false,
       "package": "com.anyway.app",
       "googleServicesFile": "./google-services.json",
-      "usesCleartextTraffic": true,
-      "permissions": ["android.permission.POST_NOTIFICATIONS"]
+      "permissions": [
+        "android.permission.POST_NOTIFICATIONS"
+      ]
     },
     "web": {
       "output": "static",
@@ -50,18 +53,27 @@
           "sounds": [],
           "enableBackgroundRemoteNotifications": true
         }
-      ]
+      ],
+      [
+        "expo-build-properties",
+        {
+          "android": {
+            "usesCleartextTraffic": true
+          }
+        }
+      ],
+      "expo-web-browser"
     ],
     "experiments": {
       "typedRoutes": true,
       "reactCompiler": true
     },
     "extra": {
-      "apiBaseUrl": "http://43.201.9.171:8000/api",
-      "socketUrl": "http://43.201.9.171:3001",
+      "apiBaseUrl": "http://192.168.10.13:8000/api",
+      "socketUrl": "http://192.168.10.13:3001",
       "router": {},
       "eas": {
-        "projectId": "2eece6d7-4da7-4b43-a545-ad39ba6d7bad"
+        "projectId": "d2194d0c-805a-4095-a0b1-53fb8dd12230"
       }
     },
     "splash": {
@@ -69,6 +81,6 @@
       "resizeMode": "contain",
       "backgroundColor": "#152980"
     },
-    "owner": "joonkim1216"
+    "owner": "renio"
   }
 }

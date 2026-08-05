@@ -4,7 +4,6 @@
 
 from datetime import timedelta  # 시간 계산을 위한 모듈
 import logging
-import math
 from typing import Optional
 
 import requests
@@ -30,8 +29,6 @@ from .models import (
 
 logger = logging.getLogger(__name__)
 
-FORCE_KICK_COOLDOWN = timedelta(minutes=3)
-
 
 def get_user_student_id(user) -> str:
     return str(
@@ -55,6 +52,8 @@ def count_active_chat_participants(chat_room: ChatRoom) -> int:
     return chat_room.participants.filter(left_at__isnull=True).count()
 
 
+<<<<<<< Updated upstream
+=======
 def get_force_kick_cooldown_remaining_seconds(
     chat_room: ChatRoom,
     user,
@@ -86,11 +85,11 @@ def format_force_kick_cooldown_message(remaining_seconds: int) -> str:
     if minutes > 0:
         return (
             "강제 퇴장된 후 3분간 재입장할 수 없습니다. "
-            f"약 {minutes}분 {seconds}초 후 다시 시도해주세요."
+            f"약 {minutes}분 {seconds}초 후 다시 시도해 주세요."
         )
     return (
         "강제 퇴장된 후 3분간 재입장할 수 없습니다. "
-        f"약 {seconds}초 후 다시 시도해주세요."
+        f"약 {seconds}초 후 다시 시도해 주세요."
     )
 
 
@@ -100,6 +99,7 @@ def validate_force_kick_cooldown(chat_room: ChatRoom, user) -> None:
         raise ValidationError(format_force_kick_cooldown_message(remaining))
 
 
+>>>>>>> Stashed changes
 def format_chat_join_message(student_id: str, current: int, max_members: int) -> str:
     return (
         f"[{student_id}]님이 채팅방에 입장하셨습니다. "
@@ -109,7 +109,7 @@ def format_chat_join_message(student_id: str, current: int, max_members: int) ->
 
 def format_chat_leave_message(student_id: str, current: int, max_members: int) -> str:
     return (
-        f"[{student_id}]님이 채팅방에서 퇴장하셨습니다. "
+        f"[{student_id}]님이 채팅방에 퇴장하셨습니다. "
         f"( {current} / {max_members} )"
     )
 
@@ -144,7 +144,7 @@ def format_settlement_payment_message(
 def format_deposit_confirm_request_notification(participant_nickname: str) -> str:
     return (
         f"[{participant_nickname}]님이 결제 확인을 요청했어요! "
-        "입금 확인 후 결제 완료를 체크해주세요."
+        "입금 확인 후 결제 완료를 체크해 주세요."
     )
 
 
@@ -199,6 +199,16 @@ def finalize_settlement_if_all_payees_confirmed(chat_room: ChatRoom) -> bool:
     chat_room.save(update_fields=["room_status", "deleted_at"])
 
     create_settlement_histories_for_room(chat_room, settlement)
+
+    from notifications.constants import NOTIFICATION_TYPE_SETTLEMENT_COMPLETE
+    from notifications.helpers import notify_chat_room_members
+
+    notify_chat_room_members(
+        chat_room,
+        message="정산이 완료되었습니다.",
+        notification_type=NOTIFICATION_TYPE_SETTLEMENT_COMPLETE,
+        kind="payment",
+    )
     return True
 
 
@@ -404,7 +414,7 @@ def confirm_share_service(
         )
     except SettlementShare.DoesNotExist:
         raise ApiValidationError(
-            "해당 정산 항목을 찾을 수 없습니다. 채팅방을 나갔다가 다시 들어온 뒤 시도해주세요."
+            "해당 정산 항목을 찾을 수 없습니다. 채팅방을 나갔다가 다시 들어온 뒤 시도해 주세요."
         )
 
     # 해당 항목의 상태를 확정으로 변경합니다.
@@ -418,7 +428,21 @@ def confirm_share_service(
     participant.can_leave = True
     participant.save()
 
-    finalize_settlement_if_all_payees_confirmed(chat_room)
+    finalized = finalize_settlement_if_all_payees_confirmed(chat_room)
+
+    if not finalized:
+        from notifications.constants import NOTIFICATION_TYPE_DEPOSIT_CONFIRMED
+        from notifications.services import create_notification
+
+        payee_user = participant.user
+        amount = settlement.per_user_amount
+        create_notification(
+            user=payee_user,
+            message=f"호스트가 입금을 확인했습니다. ({amount:,}원)",
+            notification_type=NOTIFICATION_TYPE_DEPOSIT_CONFIRMED,
+            target_id=chat_room.id,
+            kind="payment",
+        )
 
     return share
 
@@ -560,6 +584,16 @@ def auto_close_settlement_service(chat_room: ChatRoom) -> None:
     author_id = post.author_id if post is not None else chat_room.created_by_id
     ride_post_id = post_id if post_id is not None else chat_room.ride_post_id
 
+    from notifications.constants import NOTIFICATION_TYPE_ROOM_CLOSED
+    from notifications.helpers import notify_chat_room_members
+
+    notify_chat_room_members(
+        chat_room,
+        message="출발 후 2시간이 지나 채팅방이 자동 종료되었습니다.",
+        notification_type=NOTIFICATION_TYPE_ROOM_CLOSED,
+        kind="joins_leaves",
+    )
+
     SettlementHistory.objects.filter(chat_room_id_snapshot=chatroom_id).delete()
     if ride_post_id:
         SettlementHistory.objects.filter(
@@ -631,57 +665,6 @@ def build_chat_participants_updated_payload(chat_room: ChatRoom) -> dict:
     if settlement is not None:
         payload["settlement"] = SettlementSerializer(settlement).data
     return payload
-
-
-def kick_participant_service(
-    chat_room: ChatRoom,
-    owner_participant: ChatParticipant,
-    target_participant_id: int,
-) -> ChatParticipant:
-    """
-    방장이 다른 참여자를 채팅방에서 강제 퇴장시킵니다. (출발 전만 가능)
-    """
-    if owner_participant.role != ParticipantRole.OWNER:
-        raise ValidationError("방장만 참여자를 퇴장시킬 수 있습니다.")
-    if chat_room.departed_at is not None:
-        raise ValidationError("출발 후에는 참여자를 퇴장시킬 수 없습니다.")
-    if chat_room.room_status != ChatRoomStatus.BEFORE_DEPARTURE:
-        raise ValidationError("현재는 참여자를 퇴장시킬 수 없습니다.")
-
-    target = (
-        ChatParticipant.objects.filter(
-            id=target_participant_id,
-            chat_room=chat_room,
-            left_at__isnull=True,
-        )
-        .select_related("user")
-        .first()
-    )
-    if target is None:
-        raise ValidationError("퇴장 대상 참여자를 찾을 수 없습니다.")
-    if target.role == ParticipantRole.OWNER:
-        raise ValidationError("방장은 퇴장시킬 수 없습니다.")
-    if target.user_id == owner_participant.user_id:
-        raise ValidationError("본인은 퇴장시킬 수 없습니다.")
-
-    target.left_at = timezone.now()
-    target.was_force_kicked = True
-    target.save(update_fields=["left_at", "was_force_kicked"])
-
-    if chat_room.ride_post_id:
-        from posts.models import Post, Participant
-
-        try:
-            post = Post.objects.get(id=chat_room.ride_post_id)
-            Participant.objects.filter(post=post, user=target.user).delete()
-            post.current_members = post.participants.count()
-            if post.current_members < post.max_members:
-                post.status = "OPEN"
-            post.save(update_fields=["current_members", "status"])
-        except Post.DoesNotExist:
-            pass
-
-    return target
 
 
 def broadcast_chat_participants_updated(chat_room: ChatRoom) -> None:

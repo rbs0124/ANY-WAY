@@ -28,6 +28,11 @@ Gmail SMTP 권장 (팀 테스트용).
 [4] 테스트 (Render Shell 또는 로컬 .env 동일 설정)
 
   python manage.py send_test_email --to 본인@gs.anyang.ac.kr
+  python manage.py send_test_signup_email --to 본인@gs.anyang.ac.kr
+
+  send_test_email은 성공하는데 앱 회원가입만 실패하면,
+  signup 경로는 plain text send_mail을 사용하도록 코드가 맞춰져 있습니다.
+  Git push 후 Render 재배포가 필요합니다.
 
   회원가입 흐름: 앱에서 @gs.anyang.ac.kr 입력 → 수신함/스팸함에서 6자리 코드 확인
 
@@ -88,6 +93,7 @@ Android 패키지: com.anyway.app
 
   [ ] Render EMAIL_* 환경 변수 입력 + 재배포
   [ ] send_test_email 성공
+  [ ] send_test_signup_email 성공 (회원가입과 동일 경로)
   [ ] eas credentials FCM V1 업로드
   [ ] preview APK 재빌드 + 팀 공유
   [ ] send_test_push → OS 알림 수신

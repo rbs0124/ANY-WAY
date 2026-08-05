@@ -29,7 +29,7 @@ HTML 이메일(인증코드) 발송 헬퍼.
 from typing import Optional
 
 from django.conf import settings
-from django.core.mail import EmailMultiAlternatives
+from django.core.mail import EmailMultiAlternatives, send_mail
 
 from .email_config import ensure_email_send_ready
 
@@ -367,19 +367,17 @@ def send_signup_verification_email(
 ) -> int:
     """
     회원가입 이메일 인증코드 메일을 발송합니다.
+    Render/Gmail SMTP와 동일하게 send_mail(plain text)을 사용합니다.
     """
     signup_subject = subject or f"[{_brand_name()}] 회원가입 이메일 인증코드"
     clean_code = str(code).strip()
     text_body = _build_signup_verification_text(clean_code, expiry_minutes)
-    html_body = _build_signup_verification_html(clean_code, expiry_minutes)
-
-    msg = EmailMultiAlternatives(
-        subject=signup_subject,
-        body=text_body,
-        from_email=from_email or settings.DEFAULT_FROM_EMAIL,
-        to=[to_email],
-        headers=headers,
-    )
-    msg.attach_alternative(html_body, "text/html")
+    sender = from_email or settings.DEFAULT_FROM_EMAIL
     ensure_email_send_ready()
-    return msg.send(fail_silently=fail_silently)
+    return send_mail(
+        signup_subject,
+        text_body,
+        sender,
+        [to_email],
+        fail_silently=fail_silently,
+    )

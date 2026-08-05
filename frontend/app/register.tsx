@@ -135,7 +135,8 @@ export default function RegisterScreen() {
       }
 
       if (response.status === 429) {
-        setEmailError("잠시 후 다시 시도해 주세요.");
+        const cooldownMsg = String(data.error || "");
+        setEmailError(cooldownMsg || "잠시 후 다시 시도해 주세요.");
         return false;
       }
 

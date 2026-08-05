@@ -122,10 +122,6 @@ class SignupEmailSendView(APIView):
             )
 
         auth_code = get_random_string(length=6, allowed_chars="0123456789")
-        EmailVerification.objects.update_or_create(
-            email=email,
-            defaults={'code': auth_code, 'created_at': timezone.now(), 'is_verified': False}
-        )
         try:
             sent_count = send_signup_verification_email(
                 to_email=email,
@@ -158,8 +154,14 @@ class SignupEmailSendView(APIView):
                 status=status.HTTP_500_INTERNAL_SERVER_ERROR,
             )
 
+        EmailVerification.objects.filter(email=email).delete()
+        EmailVerification.objects.create(
+            email=email,
+            code=auth_code,
+            is_verified=False,
+        )
+
         logger.info("Signup verification email sent to %s", email)
-        print(f"✅ [{email}] 인증코드 발송 성공: {auth_code}")
         return Response(
             {"message": "인증코드가 발송되었습니다."},
             status=status.HTTP_200_OK,

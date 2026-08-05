@@ -461,13 +461,10 @@ export default function ChatScreen() {
   const usersRef = useRef<User[]>([]);
   const chatSocketRef = useRef<ReturnType<typeof io> | null>(null);
   const chatLoadSeqRef = useRef(0);
-<<<<<<< Updated upstream
-=======
   const myUserIdRef = useRef<number | null>(myUserId);
   const forcedLeaveHandledRef = useRef(false);
   const handleForcedLeaveChatRef = useRef<(message?: string) => void>(() => {});
   const syncRoomFromApiRef = useRef<(roomPayload: any) => void>(() => {});
->>>>>>> Stashed changes
   useEffect(() => {
     usersRef.current = users;
   }, [users]);
@@ -519,15 +516,12 @@ export default function ChatScreen() {
       room_status?: string;
       departure_time?: string;
     }) => {
-<<<<<<< Updated upstream
-=======
       const uid = myUserIdRef.current;
       if (!isActiveParticipantListIncludesUser(roomPayload.participants, uid)) {
         handleForcedLeaveChatRef.current();
         return;
       }
 
->>>>>>> Stashed changes
       applyRoomMetaFromPayload(roomPayload, {
         setDepartedAt,
         setIsArrivalConfirmed,
@@ -1241,18 +1235,12 @@ export default function ChatScreen() {
 
   // 4. [방장] 금액 입력 완료 (정산 시작)
   const handlePaymentSubmit = async () => {
-<<<<<<< Updated upstream
     if (!peopleCount || peopleCount !== users.length) {
       setPeopleError(`현재 인원(${users.length}명)과 동일하게 설정해주세요`);
       return;
     }
     if (!price || isNaN(Number(price))) {
       setPriceError("올바른 금액을 입력해주세요");
-=======
-    const parsedAmount = parseAmountInput(price);
-    if (parsedAmount == null) {
-      setPriceError("올바른 금액을 입력해 주세요");
->>>>>>> Stashed changes
       return;
     }
 

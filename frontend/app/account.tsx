@@ -245,30 +245,8 @@ export default function AccountScreen() {
 
   const handleBankSelect = (bank: (typeof BANK_LIST)[0]) => {
     setSelectedBank({ id: bank.id, name: bank.name });
-<<<<<<< Updated upstream
     setBankModalVisible(false);
-=======
-    closeBankModal();
     if (accountError) setAccountError(null);
-    setTimeout(() => accountNumberRef.current?.focus(), 300);
-  };
-
-  const handleCustomBankOpen = () => {
-    setShowCustomBankInput(true);
-    setTimeout(() => customBankInputRef.current?.focus(), 100);
-  };
-
-  const handleCustomBankConfirm = () => {
-    const name = customBankDraft.trim();
-    if (!name) {
-      setAccountError("※ 은행명을 입력해 주세요.");
-      return;
-    }
-    setSelectedBank({ id: "custom", name });
-    closeBankModal();
->>>>>>> Stashed changes
-    if (accountError) setAccountError(null);
-    // 은행 선택 후 계좌번호로 포커스 이동 (사용자 경험 향상)
     setTimeout(() => accountNumberRef.current?.focus(), 300);
   };
 
@@ -458,15 +436,7 @@ export default function AccountScreen() {
                   <Text style={styles.subtitle}>
                     정산을 위해 계좌 정보를 등록해주세요.
                   </Text>
-<<<<<<< Updated upstream
                 ) : null}
-=======
-                  {isSignupFlow ? (
-                    <Text style={styles.subtitle}>
-                      정산을 위해 계좌 정보를 등록해 주세요.
-                    </Text>
-                  ) : null}
->>>>>>> Stashed changes
 
                 <View style={styles.formContainer}>
                   {/* 1. 계좌번호 입력 */}

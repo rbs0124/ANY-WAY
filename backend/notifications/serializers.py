@@ -2,7 +2,7 @@ from rest_framework import serializers
 
 from chatsettlement.models import ChatRoom, ChatRoomStatus
 
-from .models import Notification
+from .models import DeviceToken, Notification
 
 
 class NotificationSerializer(serializers.ModelSerializer):
@@ -34,11 +34,6 @@ class NotificationSerializer(serializers.ModelSerializer):
         if obj.target_id is None:
             return None
 
-<<<<<<< Updated upstream
-        if obj.notification_type in ("chat", "payment", "departure_reminder"):
-=======
-        from chatsettlement.models import ChatRoom, ChatRoomStatus
-
         chat_types = (
             "chat",
             "payment",
@@ -49,7 +44,6 @@ class NotificationSerializer(serializers.ModelSerializer):
             "room_closed",
         )
         if obj.notification_type in chat_types:
->>>>>>> Stashed changes
             room = ChatRoom.objects.filter(id=obj.target_id).first()
             if room is None:
                 return {
@@ -106,3 +100,12 @@ class NotificationSerializer(serializers.ModelSerializer):
             }
 
         return None
+
+
+class DeviceTokenSerializer(serializers.Serializer):
+    token = serializers.CharField(max_length=255)
+    platform = serializers.ChoiceField(choices=DeviceToken.PLATFORM_CHOICES)
+
+
+class DeviceTokenDeactivateSerializer(serializers.Serializer):
+    token = serializers.CharField(max_length=255, required=False, allow_blank=True)

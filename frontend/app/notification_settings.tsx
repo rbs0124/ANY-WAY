@@ -369,9 +369,6 @@ export default function NotificationSettingsScreen() {
         Alert.alert("오류", "오류로 인해 설정을 저장하지 못했습니다");
         return;
       }
-<<<<<<< Updated upstream
-=======
-
       const masterOk = await patchMasterPush(access, newValue);
       if (!masterOk) {
         setMasterEnabled(previousMaster);
@@ -388,7 +385,6 @@ export default function NotificationSettingsScreen() {
       } else {
         await deactivateDevicePushToken(access);
       }
->>>>>>> Stashed changes
     } catch {
       setMasterEnabled(previousMaster);
       setSettings(previousSettings);

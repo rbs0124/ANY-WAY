@@ -4,6 +4,7 @@
 
 from datetime import timedelta  # 시간 계산을 위한 모듈
 import logging
+import math
 from typing import Optional
 
 import requests
@@ -29,6 +30,8 @@ from .models import (
 
 logger = logging.getLogger(__name__)
 
+FORCE_KICK_COOLDOWN = timedelta(minutes=3)
+
 
 def get_user_student_id(user) -> str:
     return str(
@@ -52,8 +55,6 @@ def count_active_chat_participants(chat_room: ChatRoom) -> int:
     return chat_room.participants.filter(left_at__isnull=True).count()
 
 
-<<<<<<< Updated upstream
-=======
 def get_force_kick_cooldown_remaining_seconds(
     chat_room: ChatRoom,
     user,
@@ -99,7 +100,6 @@ def validate_force_kick_cooldown(chat_room: ChatRoom, user) -> None:
         raise ValidationError(format_force_kick_cooldown_message(remaining))
 
 
->>>>>>> Stashed changes
 def format_chat_join_message(student_id: str, current: int, max_members: int) -> str:
     return (
         f"[{student_id}]님이 채팅방에 입장하셨습니다. "
@@ -665,6 +665,58 @@ def build_chat_participants_updated_payload(chat_room: ChatRoom) -> dict:
     if settlement is not None:
         payload["settlement"] = SettlementSerializer(settlement).data
     return payload
+
+
+@transaction.atomic
+def kick_participant_service(
+    chat_room: ChatRoom,
+    owner_participant: ChatParticipant,
+    target_participant_id: int,
+) -> ChatParticipant:
+    """
+    방장이 다른 참여자를 채팅방에서 강제 퇴장시킵니다. (출발 전만 가능)
+    """
+    if owner_participant.role != ParticipantRole.OWNER:
+        raise ValidationError("방장만 참여자를 퇴장시킬 수 있습니다.")
+    if chat_room.departed_at is not None:
+        raise ValidationError("출발 후에는 참여자를 퇴장시킬 수 없습니다.")
+    if chat_room.room_status != ChatRoomStatus.BEFORE_DEPARTURE:
+        raise ValidationError("현재는 참여자를 퇴장시킬 수 없습니다.")
+
+    target = (
+        ChatParticipant.objects.filter(
+            id=target_participant_id,
+            chat_room=chat_room,
+            left_at__isnull=True,
+        )
+        .select_related("user")
+        .first()
+    )
+    if target is None:
+        raise ValidationError("퇴장 대상 참여자를 찾을 수 없습니다.")
+    if target.role == ParticipantRole.OWNER:
+        raise ValidationError("방장은 퇴장시킬 수 없습니다.")
+    if target.user_id == owner_participant.user_id:
+        raise ValidationError("본인은 퇴장시킬 수 없습니다.")
+
+    target.left_at = timezone.now()
+    target.was_force_kicked = True
+    target.save(update_fields=["left_at", "was_force_kicked"])
+
+    if chat_room.ride_post_id:
+        from posts.models import Participant, Post
+
+        try:
+            post = Post.objects.get(id=chat_room.ride_post_id)
+            Participant.objects.filter(post=post, user=target.user).delete()
+            post.current_members = post.participants.count()
+            if post.current_members < post.max_members:
+                post.status = "OPEN"
+            post.save(update_fields=["current_members", "status"])
+        except Post.DoesNotExist:
+            pass
+
+    return target
 
 
 def broadcast_chat_participants_updated(chat_room: ChatRoom) -> None:

@@ -648,7 +648,15 @@ export default function TabIndexScreen() {
       );
 
       if (!response.ok) {
-        Alert.alert("참여 실패", "방이 꽉 찼거나 이미 참여한 공고입니다.");
+        let message = "방이 꽉 찼거나 이미 참여한 공고입니다.";
+        try {
+          const body = await response.json();
+          if (typeof body?.detail === "string") message = body.detail;
+          else if (typeof body?.error === "string") message = body.error;
+        } catch {
+          /* ignore */
+        }
+        Alert.alert("참여 실패", message);
         return;
       }
 
@@ -668,11 +676,7 @@ export default function TabIndexScreen() {
       });
     } catch (error) {
       console.error("참여 실패:", error);
-<<<<<<< Updated upstream
-      Alert.alert("참여 실패", "방이 꽉 찼거나 이미 참여한 공고입니다.");
-=======
-      setJoinError("서버 연결에 실패했습니다. 다시 시도해 주세요.");
->>>>>>> Stashed changes
+      Alert.alert("참여 실패", "서버 연결에 실패했습니다. 다시 시도해 주세요.");
     }
   };
 

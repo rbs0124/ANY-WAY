@@ -43,7 +43,6 @@ export function navigateToChatFromNotification(
   });
 }
 
-<<<<<<< Updated upstream
 export async function fetchUnreadNotifications(
   accessToken: string,
 ): Promise<AppNotificationItem[]> {
@@ -77,7 +76,8 @@ export async function markNotificationAsRead(
     },
     body: JSON.stringify({ is_read: true }),
   });
-=======
+}
+
 export function navigateFromNotification(
   router: Router,
   notification: AppNotificationItem,
@@ -139,7 +139,6 @@ export function getNotificationAlertTitle(notificationType: string) {
     default:
       return "ANY-WAY";
   }
->>>>>>> Stashed changes
 }
 
 export function shouldSuppressInAppAlert(

@@ -12,6 +12,23 @@ from dotenv import load_dotenv
 
 load_dotenv()
 
+
+def _env_bool(name: str, default: bool = False) -> bool:
+    raw = os.environ.get(name)
+    if raw is None or str(raw).strip() == "":
+        return default
+    return str(raw).strip().lower() in ("true", "1", "yes", "on")
+
+
+def _env_int(name: str, default: int) -> int:
+    try:
+        raw = os.environ.get(name)
+        if raw is None or raw == "":
+            return default
+        return int(raw)
+    except (TypeError, ValueError):
+        return default
+
 # --- 1. 기본 경로 설정 ---
 # BASE_DIR: 프로젝트의 최상위 디렉토리(backend 폴더) 경로를 지정합니다.
 # Path(__file__)는 이 settings.py 파일의 경로입니다.
@@ -23,17 +40,25 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 
 # SECRET_KEY: Django 프로젝트의 보안을 위한 암호화 키입니다.
 # Git에 올리거나 외부에 노출되어서는 안 됩니다. (운영 시에는 별도 관리 필요)
-SECRET_KEY = "django-insecure-bd#crw0*4!c+gjrlohrzjhmqroy+o7b6&m5y-14k7h@r0%xpk8"
+SECRET_KEY = os.environ.get(
+    "SECRET_KEY",
+    "django-insecure-bd#crw0*4!c+gjrlohrzjhmqroy+o7b6&m5y-14k7h@r0%xpk8",
+)
 
-# DEBUG: 디버그 모드 설정
-# True: 개발 중에 사용하며, 에러 발생 시 상세한 오류 페이지를 보여줍니다.
-# False: 운영(배포) 환경에서는 반드시 False로 변경해야 합니다.
-DEBUG = True
+# DEBUG: Render 등 배포 환경에서는 DEBUG=false env 사용
+DEBUG = _env_bool("DEBUG", True)
 
-# ALLOWED_HOSTS: 이 Django 서버에 접근을 허용할 호스트(도메인 또는 IP) 목록입니다.
-# DEBUG = True 일 때는 기본적으로 ['localhost', '127.0.0.1']이 허용됩니다.
-# 배포 시에는 실제 서비스 도메인을 추가해야 합니다. (예: ['taxi.example.com'])
-ALLOWED_HOSTS = ["*"]
+# ALLOWED_HOSTS: Render 배포 시 RENDER_EXTERNAL_HOSTNAME 자동 허용
+_allowed_hosts = (os.environ.get("ALLOWED_HOSTS") or "").strip()
+if _allowed_hosts:
+    ALLOWED_HOSTS = [h.strip() for h in _allowed_hosts.split(",") if h.strip()]
+elif os.environ.get("RENDER_EXTERNAL_HOSTNAME"):
+    ALLOWED_HOSTS = [
+        os.environ["RENDER_EXTERNAL_HOSTNAME"],
+        ".onrender.com",
+    ]
+else:
+    ALLOWED_HOSTS = ["*"]
 CORS_ALLOW_ALL_ORIGINS = True
 
 
@@ -69,8 +94,9 @@ INSTALLED_APPS = [
 # 그리고 응답(Response)이 브라우저로 가기 전에 거치는 처리 단계들입니다.
 # 순서가 중요합니다.
 MIDDLEWARE = [
-    "corsheaders.middleware.CorsMiddleware",  # CORS 설정 (맨 위 권장)
-    "django.middleware.security.SecurityMiddleware",  # 보안 관련 미들웨어
+    "corsheaders.middleware.CorsMiddleware",
+    "django.middleware.security.SecurityMiddleware",
+    "whitenoise.middleware.WhiteNoiseMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",  # 세션 처리
     "django.middleware.common.CommonMiddleware",  # 공통 설정 (예: URL 끝에 / 추가)
     "django.middleware.csrf.CsrfViewMiddleware",  # CSRF 공격 방어 (주로 폼 전송 시)
@@ -114,16 +140,24 @@ WSGI_APPLICATION = "config.wsgi.application"
 
 # --- 8. 데이터베이스 설정 ---
 
-DATABASES = {
-    "default": {
-        "ENGINE": "django.db.backends.postgresql",
-        "NAME": os.environ.get("DB_NAME"),  # .env에서 DB 이름 가져오기
-        "USER": os.environ.get("DB_USER"),  # .env에서 ID 가져오기
-        "PASSWORD": os.environ.get("DB_PASSWORD"),  # .env에서 비번 가져오기
-        "HOST": os.environ.get("DB_HOST"),  # .env에서 IP 주소 가져오기
-        "PORT": os.environ.get("DB_PORT", "5432"),  # 포트는 기본 5432
+DATABASE_URL = os.environ.get("DATABASE_URL")
+if DATABASE_URL:
+    import dj_database_url
+
+    DATABASES = {
+        "default": dj_database_url.parse(DATABASE_URL, conn_max_age=600),
     }
-}
+else:
+    DATABASES = {
+        "default": {
+            "ENGINE": "django.db.backends.postgresql",
+            "NAME": os.environ.get("DB_NAME"),
+            "USER": os.environ.get("DB_USER"),
+            "PASSWORD": os.environ.get("DB_PASSWORD"),
+            "HOST": os.environ.get("DB_HOST"),
+            "PORT": os.environ.get("DB_PORT", "5432"),
+        }
+    }
 
 # --- 9. 비밀번호 유효성 검사 ---
 
@@ -172,8 +206,7 @@ USE_TZ = True
 # STATIC_URL: 정적 파일(CSS, JS, 이미지)을 서빙할 때 사용할 기본 URL 경로
 # 예: /static/css/style.css
 STATIC_URL = "static/"
-# (참고) STATICFILES_DIRS: 앱 외부의 공통 정적 파일 경로
-# (참고) STATIC_ROOT: 'collectstatic' 명령으로 모든 정적 파일을 모을 경로 (배포 시 사용)
+STATIC_ROOT = BASE_DIR / "staticfiles"
 
 # 업로드 파일(정산 캡처 등): DEBUG일 때 urls.py에서 MEDIA 서빙
 MEDIA_URL = "/media/"
@@ -213,17 +246,6 @@ REST_FRAMEWORK = {
 # --- 14. JWT (Simple JWT) ---
 # .env 예: JWT_ACCESS_TOKEN_LIFETIME=60 (분), JWT_REFRESH_TOKEN_LIFETIME=7 (일)
 
-
-def _env_int(name: str, default: int) -> int:
-    try:
-        raw = os.environ.get(name)
-        if raw is None or raw == "":
-            return default
-        return int(raw)
-    except (TypeError, ValueError):
-        return default
-
-
 SIMPLE_JWT = {
     "ACCESS_TOKEN_LIFETIME": timedelta(
         minutes=_env_int("JWT_ACCESS_TOKEN_LIFETIME", 60)
@@ -246,14 +268,6 @@ SOCKET_SERVER_URL = os.environ.get(
 AUTH_USER_MODEL = "users.User"
 
 # --- 16. 이메일 설정 ---
-
-
-def _env_bool(name: str, default: bool = False) -> bool:
-    raw = os.environ.get(name)
-    if raw is None or str(raw).strip() == "":
-        return default
-    return str(raw).strip().lower() in ("true", "1", "yes", "on")
-
 
 EMAIL_HOST = (os.environ.get("EMAIL_HOST") or "").strip() or None
 EMAIL_PORT = _env_int("EMAIL_PORT", 587)
@@ -305,3 +319,6 @@ CELERY_TASK_TIME_LIMIT = 300
 # --- 18. Expo Push Notifications ---
 EXPO_PUSH_ENABLED = _env_bool("EXPO_PUSH_ENABLED", True)
 EXPO_PUSH_ACCESS_TOKEN = (os.environ.get("EXPO_PUSH_ACCESS_TOKEN") or "").strip()
+
+# Render 스테이징: 정산 이미지 등 업로드 파일 Django에서 서빙
+SERVE_MEDIA = _env_bool("SERVE_MEDIA", False)

@@ -1,0 +1,18 @@
+# Render 배포용 (팀 스테이징). requirements.txt보다 가볍게 유지.
+django==5.2.7
+djangorestframework==3.15.2
+django-cors-headers==4.5.0
+djangorestframework-simplejwt==5.3.1
+django-filter>=25.2
+drf-spectacular==0.27.2
+django-cleanup==8.0.0
+psycopg[binary]==3.2.4
+python-dotenv==1.0.1
+dj-database-url>=3.1.0
+whitenoise>=6.7.0
+gunicorn==23.0.0
+Pillow==11.0.0
+certifi>=2024.8.30
+requests==2.32.3
+celery==5.4.0
+redis==5.2.0

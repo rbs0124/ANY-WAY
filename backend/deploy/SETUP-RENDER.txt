@@ -1,0 +1,48 @@
+ANY-WAY Render 팀 스테이징 배포 가이드
+=====================================
+
+1. GitHub에 push (render.yaml 포함)
+
+2. Render 대시보드
+   https://dashboard.render.com
+   → New → Blueprint
+   → ANY-WAY 저장소 선택 → Apply
+
+   생성되는 리소스:
+   - anyway-db      (PostgreSQL 무료)
+   - anyway-api     (Django)
+   - anyway-socket  (Socket.IO)
+
+3. 배포 완료 후 URL 확인
+   - anyway-api    → https://anyway-api-xxxx.onrender.com
+   - anyway-socket → https://anyway-socket-xxxx.onrender.com
+
+   anyway-api/api/health/  → {"status":"ok"} 확인
+
+4. frontend/eas.json preview env 수정
+
+   "API_BASE_URL": "https://anyway-api-xxxx.onrender.com/api"
+   "SOCKET_URL": "https://anyway-socket-xxxx.onrender.com"
+
+5. APK 빌드
+
+   cd frontend
+   npm run build:preview
+
+6. expo.dev Builds → Install 링크 팀원 공유
+
+---
+
+이메일 인증 (스테이징)
+- Render는 console 이메일 백엔드 사용 → 실제 메일 안 감
+- 회원가입 시 Render Logs(anyway-api)에서 6자리 인증코드 확인
+
+무료 티어 주의
+- 15분 미사용 시 슬립 → 첫 요청 30~60초 대기
+- 테스트 끝나면 Render에서 서비스 Suspend로 크레딧/시간 절약
+- Render 무료 Postgres는 생성 후 30일 만료 (1~2회 테스트엔 충분)
+- Celery 예약 알림은 미포함 (1~2회 수동 플로우 테스트용)
+
+Gmail SMTP (선택)
+- anyway-api Environment → EMAIL_HOST=smtp.gmail.com 등 설정
+- EMAIL_BACKEND=users.email_backend.CertifiSMTPEmailBackend

@@ -75,7 +75,7 @@ ANY-WAY는 안양대학교 학생들이 반복적으로 이용하는 이동 구�
 | 필터 | django-filter ≥25.2 | `posts/filters.py` |
 | CORS | django-cors-headers 4.4.0 | `config/settings.py` |
 | 이미지 | Pillow 11.0, django-cleanup 8.0 | `pyproject.toml` |
-| 이메일 | CertifiSMTPEmailBackend (커스텀), certifi | `users/email_backend.py`, `requirements.txt` |
+| 이메일 | CertifiSMTPEmailBackend (로컬 SMTP), Brevo HTTP API (Render, `users/http_email.py`) | `users/email_backend.py`, `users/http_email.py` |
 | 비동기 | Celery 5.4, Redis 5.2 | `config/celery.py`, `requirements.txt` |
 | HTTP 연동 | requests 2.32 | Socket 이벤트 브로드캐스트 |
 | 환경 변수 | python-dotenv 1.0.1 | `config/settings.py` |
@@ -187,6 +187,12 @@ ANY-WAY/
 - `DEBUG=True`이고 `EMAIL_HOST` 미설정 시 콘솔 백엔드 자동 전환 (`config/settings.py`)
 - macOS SMTP SSL 오류 대응: `CertifiSMTPEmailBackend`가 `certifi` CA 번들 사용
 
+**Render 스테이징 (Brevo HTTP)**
+
+- Render 무료 Web Service는 SMTP 포트(25/465/587) 아웃바운드를 차단합니다. 로컬 PC에서 Gmail SMTP가 성공해도 Render API 회원가입에서는 실패할 수 있습니다.
+- `BREVO_API_KEY`가 설정되면 `users/http_email.py`의 Brevo HTTPS API로 인증 메일을 발송합니다 (`uses_http_email()`).
+- 환경 변수: `BREVO_API_KEY`, `BREVO_SENDER_EMAIL`, `DEFAULT_FROM_EMAIL`, `SITE_NAME` — 상세는 `backend/deploy/EMAIL-PUSH-SETUP.txt` §1-A.
+
 **프론트엔드** (`register.tsx` → `account.tsx` → `registerSuccess.tsx`)
 
 - 3단계 UI: 이메일 입력·인증코드·비밀번호+학번(`^\d{4}[A-Z]{1}\d{4}$`)
@@ -239,18 +245,43 @@ ANY-WAY/
 - 참가자: `expo-image-picker`로 증빙 업로드 (웹은 `FormData` + `Blob` 처리)
 - 사이드 패널에 은행·계좌번호·예금주 표시 (`lib/bank-account.ts`)
 
-### 4.4 비밀번호 변경 등 회원 정보 관리
+### 4.4 회원 정보·알림
+
+#### 회원 정보 관리
 
 | 기능 | API | 화면 |
 |------|-----|------|
 | 비밀번호 찾기 | `password/request/` → `verify/` → `confirm/` | `password.tsx`, `password/Request·Verify·Confirm.tsx` |
 | 비밀번호 변경 | `password/verify-current/` → `password/change/` | `password.tsx` (change 모드) |
 | 계좌 변경 | `PATCH /api/users/settings/account/` | `account.tsx`, `settings.tsx` |
-| 알림 설정 | `GET/PATCH /api/users/notification-settings/` | `notification_settings.tsx` |
 | 계정 탈퇴 | `POST /api/users/account/delete/` | `settings.tsx` + `delete_account_popup.tsx` |
 | 로그아웃 | `AuthContext.logout()` (SecureStore 토큰 삭제) | `settings.tsx` + `logout_popup.tsx` |
 
 비밀번호 변경은 `ChangePasswordSerializer`에서 현재 비밀번호·신규 비밀번호(8~12자)를 검증하고, `check_password()`로 현재 비밀번호 일치 여부를 확인합니다. 변경 완료 후 프론트는 설정 화면으로 복귀합니다.
+
+#### 알림 (인앱 알림함 vs OS 푸시)
+
+설정 탭(`settings.tsx`)에서 두 메뉴로 분리됩니다.
+
+| 구분 | 앱 경로 | API·저장 |
+|------|---------|----------|
+| 인앱 알림함 | `[설정]` → `[알림함]` (`/notifications`) | `backend/notifications/` — 읽음·목록 |
+| OS 푸시 마스터 | `[설정]` → `[푸쉬 알림 설정]` 상단 스위치 | `PATCH /api/users/settings/push/` (`is_push_enabled` → User.`bell_bool`) |
+| OS 푸시 종류별 | 동일 화면 (`notification_settings.tsx`) | `GET/PATCH /api/users/notification-settings/` |
+
+종류별 푸시 설정 (`notification_settings.tsx`):
+
+| UI 라벨 | API 필드 | 발송 트리거 예 |
+|---------|----------|----------------|
+| 공고 참여/이탈 알림 | `allow_joins_leaves` | 공고 참가·퇴장 |
+| 채팅 메시지 알림 | `allow_chat_messages` | 채팅 메시지 수신 |
+| 정산 알림 | `allow_payment` | 정산 시작·입금 확인 |
+| 출발 알림 | `allow_departure` | 출발 확정 |
+| 공지·문의 알림 | `allow_system` | 고객센터 공지·문의 답변 |
+
+- 마스터 스위치 OFF 시 종류별 토글은 비활성화됩니다. ON 시 OS 알림 권한 요청 후 Expo Push 토큰이 백엔드에 등록됩니다.
+- Expo Go / `npm run start`(로컬 API)에서는 푸시 토큰 등록이 제한될 수 있습니다. **OS 푸시 검증은 EAS preview APK** 기준으로 진행합니다 → `backend/deploy/EMAIL-PUSH-SETUP.txt` §2.
+- Render 스테이징에는 Celery Beat가 없어 **스케줄 기반 출발 리마인드**는 동작하지 않습니다. 채팅·정산·참여 등 **이벤트 기반 알림**은 API 처리 시 즉시 발송됩니다.
 
 ---
 
@@ -317,6 +348,8 @@ CI 파이프라인(`.github/workflows`)은 저장소에 구성되어 있지 않�
 ---
 
 ## 6. 로컬 실행 가이드
+
+> 팀 스테이징(Render + Android APK)은 **§7** 및 `backend/deploy/SETUP-RENDER.txt`를 참고하세요. 아래는 로컬 PC에서 백엔드·프론트를 직접 띄우는 방법입니다.
 
 ### 사전 요구사항
 
@@ -447,10 +480,19 @@ npx expo start --web
 
 브라우저: http://localhost:8081
 
-개발 모드 API 주소 (`frontend/constants/api.ts`):
+개발 모드 API 주소 (`frontend/constants/api.ts`, 기본):
 
 - REST: `http://localhost:8000/api`
 - Socket: `http://localhost:3001`
+
+Render API에 연결해 핫 리로드 개발 (`USE_RENDER_API=1`, `frontend/.env.render`):
+
+```bash
+npm run start:render       # 실기기/에뮬레이터
+npm run start:render:web   # 웹
+```
+
+→ 팀 스테이징 배포는 **§7** 참고.
 
 ### 전체 실행 체크리스트
 
@@ -476,14 +518,61 @@ curl -X POST http://localhost:8000/api/token/ \
 
 ---
 
+## 7. 팀 스테이징 배포 (Render + Android APK)
+
+로컬 PC 없이 팀원이 **Android 실기기**에서 테스트할 때 사용합니다. 상세 절차는 배포 가이드에 정리되어 있습니다.
+
+| 문서 | 내용 |
+|------|------|
+| `backend/deploy/SETUP-RENDER.txt` | Render Blueprint, APK 빌드, 개발 워크플로 |
+| `backend/deploy/EMAIL-PUSH-SETUP.txt` | Brevo 이메일, FCM V1, `send_test_push` |
+
+### 구성
+
+| 리소스 | 역할 | 설정 파일 |
+|--------|------|-----------|
+| anyway-api | Django REST API | `render.yaml` |
+| anyway-socket | Socket.IO 릴레이 | `backend/deploy/socket/` |
+| anyway-db | PostgreSQL (무료 30일) | `render.yaml` |
+| EAS preview APK | Android 내부 배포 | `frontend/eas.json` `preview` env |
+
+### 배포 요약
+
+1. GitHub push → Render Dashboard **New → Blueprint** → 저장소 선택
+2. `https://anyway-api-xxxx.onrender.com/api/health/` → `{"status":"ok"}` 확인
+3. `frontend/eas.json`의 `preview`·`development` env에 실제 API/Socket URL 입력
+4. Render `anyway-api`에 **Brevo** 환경 변수 설정 후 재배포 (`BREVO_API_KEY`, `BREVO_SENDER_EMAIL` 등)
+5. `cd frontend && npm run build:preview` → expo.dev Builds APK 링크 팀 공유
+
+### 개발 vs APK — 언제 무엇을 쓸까
+
+| 목적 | 방법 | API 연결 |
+|------|------|----------|
+| 로컬 백엔드 + 핫 리로드 | `npm run start` / `npm run web` | `localhost:8000` |
+| Render 백엔드 + 핫 리로드 | `npm run start:render` | Render URL (`.env.render`) |
+| 팀원 실기기·OS 푸시 테스트 | preview APK (재빌드는 네이티브/FCM/env 변경 시) | `eas.json`에 bake-in |
+
+UI·API 로직 변경은 **`start:render`로 충분**합니다. **FCM 자격증명·`eas.json` env·네이티브 설정** 변경 시에만 APK를 다시 빌드하세요.
+
+### Render 무료 티어 주의
+
+- 15분 미사용 시 슬립 → 첫 요청 30~60초 대기
+- Postgres 무료 DB는 생성 후 30일 만료
+- Celery worker/beat **미포함** → Beat 의존 알림(출발 예약 리마인드 등)은 스테이징에서 비활성
+- 테스트 종료 후 Render에서 Suspend 권장
+
+---
+
 ## 참고 문서
 
 | 문서 | 경로 |
 |------|------|
+| Render 팀 스테이징 | `backend/deploy/SETUP-RENDER.txt` |
+| 이메일(Brevo)·OS 푸시(FCM) | `backend/deploy/EMAIL-PUSH-SETUP.txt` |
 | 백엔드 온보딩 | `backend/docs/DEVELOPER_ONBOARDING.md` |
 | 브랜치·협업 가이드 | `backend/BRANCH_GUIDE.md` |
 | Support API 명세 | `backend/docs/SUPPORT_API_SPEC.md` |
-| MailHog 설정 | `backend/docs/MAILHOG_SETUP.md` |
+| MailHog 설정 (로컬) | `backend/docs/MAILHOG_SETUP.md` |
 | uv 사용법 | `backend/docs/UV.md` |
 
 ---

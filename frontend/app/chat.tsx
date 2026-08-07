@@ -461,6 +461,10 @@ export default function ChatScreen() {
   const usersRef = useRef<User[]>([]);
   const chatSocketRef = useRef<ReturnType<typeof io> | null>(null);
   const chatLoadSeqRef = useRef(0);
+  const myUserIdRef = useRef<number | null>(myUserId);
+  const forcedLeaveHandledRef = useRef(false);
+  const handleForcedLeaveChatRef = useRef<(message?: string) => void>(() => {});
+  const syncRoomFromApiRef = useRef<(roomPayload: any) => void>(() => {});
   useEffect(() => {
     usersRef.current = users;
   }, [users]);
@@ -512,6 +516,12 @@ export default function ChatScreen() {
       room_status?: string;
       departure_time?: string;
     }) => {
+      const uid = myUserIdRef.current;
+      if (!isActiveParticipantListIncludesUser(roomPayload.participants, uid)) {
+        handleForcedLeaveChatRef.current();
+        return;
+      }
+
       applyRoomMetaFromPayload(roomPayload, {
         setDepartedAt,
         setIsArrivalConfirmed,
@@ -659,7 +669,7 @@ export default function ChatScreen() {
           if (uploader) {
             showCustomAlert(
               "알림",
-              `[${uploader.name}]님이 결제 확인을 요청했어요! 입금 확인 후 결제 완료를 체크해주세요.`,
+              `[${uploader.name}]님이 결제 확인을 요청했어요! 입금 확인 후 결제 완료를 체크해 주세요.`,
             );
           }
         }
@@ -778,7 +788,7 @@ export default function ChatScreen() {
         if (!cancelled && currentLoadSeq === chatLoadSeqRef.current) {
           showCustomAlert(
             "연결 오류",
-            "채팅방 정보를 불러오지 못했습니다.\n백엔드 서버와 네트워크 연결을 확인해주세요.",
+            "채팅방 정보를 불러오지 못했습니다.\n백엔드 서버와 네트워크 연결을 확인해 주세요.",
             () => router.replace("/(tabs)"),
           );
         }
@@ -837,7 +847,7 @@ export default function ChatScreen() {
     const timer = setTimeout(() => {
       showCustomAlert(
         "채팅방 이용 안내",
-        `출발시간이 지난 이후로는 결제 확인까지 \n채팅방에서 퇴장하실 수 없습니다.\n출발시간까지 도착하지 못하실 경우,\n미리 말씀하시고 채팅방에서 퇴장해주세요.`,
+        `출발시간이 지난 이후로는 결제 확인까지 \n채팅방에서 퇴장하실 수 없습니다.\n출발시간까지 도착하지 못하실 경우,\n미리 말씀하시고 채팅방에서 퇴장해 주세요.`,
       );
     }, 300);
     return () => clearTimeout(timer);
@@ -1197,7 +1207,7 @@ export default function ChatScreen() {
       console.error("[chat] 출발 처리 실패:", error);
       Alert.alert(
         "오류",
-        "출발 처리에 실패했습니다.\n잠시 후 다시 시도해주세요.",
+        "출발 처리에 실패했습니다.\n잠시 후 다시 시도해 주세요.",
       );
     } finally {
       setIsDeparting(false);
@@ -1287,7 +1297,7 @@ export default function ChatScreen() {
       return;
     }
     if (!uploadedImage) {
-      setUploadError("사진을 선택해주세요");
+      setUploadError("사진을 선택해 주세요");
       return;
     }
 
@@ -1314,7 +1324,7 @@ export default function ChatScreen() {
       const uploadUrl = `${API_BASE_URL}/chat/rooms/${rid}/settlement/upload-proof/`;
       const access = await getApiAccessToken();
       if (!access) {
-        Alert.alert("업로드 실패", "다시 시도해주세요.");
+        Alert.alert("업로드 실패", "다시 시도해 주세요.");
         return;
       }
 
@@ -1333,7 +1343,7 @@ export default function ChatScreen() {
           detail?: string;
         };
         console.error("[chat] upload-proof 응답:", response.status, errBody);
-        Alert.alert("업로드 실패", "다시 시도해주세요.");
+        Alert.alert("업로드 실패", "다시 시도해 주세요.");
         return;
       }
 
@@ -1367,7 +1377,7 @@ export default function ChatScreen() {
       })();
     } catch (error: unknown) {
       console.error("[chat] 입금 인증 업로드 실패:", error);
-      Alert.alert("업로드 실패", "다시 시도해주세요.");
+      Alert.alert("업로드 실패", "다시 시도해 주세요.");
     } finally {
       setIsUploading(false);
     }
@@ -1382,7 +1392,7 @@ export default function ChatScreen() {
     if (user.settlementShareId == null) {
       Alert.alert(
         "알림",
-        "정산 항목을 찾을 수 없습니다. 채팅방을 나갔다가 다시 들어온 뒤 시도해주세요.",
+        "정산 항목을 찾을 수 없습니다. 채팅방을 나갔다가 다시 들어온 뒤 시도해 주세요.",
       );
       return;
     }
@@ -1407,7 +1417,7 @@ export default function ChatScreen() {
     const allMarked = others.every((u) => isDepositCheckMarked(u));
 
     if (!allMarked) {
-      setChecklistError("모든 인원의 입금을 확인해주세요");
+      setChecklistError("모든 인원의 입금을 확인해 주세요");
       return;
     }
 
@@ -1419,7 +1429,7 @@ export default function ChatScreen() {
       for (const participant of toConfirm) {
         if (participant.settlementShareId == null) {
           setChecklistError(
-            "정산 항목을 찾을 수 없습니다. 채팅방을 나갔다가 다시 들어온 뒤 다시 시도해주세요.",
+            "정산 항목을 찾을 수 없습니다. 채팅방을 나갔다가 다시 들어온 뒤 다시 시도해 주세요.",
           );
           return;
         }
@@ -1452,7 +1462,7 @@ export default function ChatScreen() {
       const errMsg =
         error.response?.data?.message ||
         error.response?.data?.detail ||
-        "입금 확인 또는 공고 삭제에 실패했습니다. 다시 시도해주세요.";
+        "입금 확인 또는 공고 삭제에 실패했습니다. 다시 시도해 주세요.";
       showCustomAlert("오류", errMsg);
     }
   };
@@ -1473,7 +1483,7 @@ export default function ChatScreen() {
       if (asset.fileSize != null && asset.fileSize > MAX_PROOF_BYTES) {
         showCustomAlert(
           "알림",
-          "이미지 용량이 15MB를 넘습니다. 더 작은 사진을 선택해주세요.",
+          "이미지 용량이 15MB를 넘습니다. 더 작은 사진을 선택해 주세요.",
         );
         return;
       }
@@ -1498,7 +1508,7 @@ export default function ChatScreen() {
       if (error instanceof Error && error.message === "POST_ID_MISSING") {
         showCustomAlert(
           "삭제 불가",
-          "공고 정보를 찾을 수 없습니다. 잠시 후 다시 시도해주세요.",
+          "공고 정보를 찾을 수 없습니다. 잠시 후 다시 시도해 주세요.",
         );
         return;
       }
@@ -1779,7 +1789,7 @@ export default function ChatScreen() {
                 동승자가 없는 상태입니다
               </Text>
               <Text style={styles.soloStuckText}>
-                정산을 진행할 수 없습니다. 아래 버튼으로 채팅방을 종료해주세요.
+                정산을 진행할 수 없습니다. 아래 버튼으로 채팅방을 종료해 주세요.
               </Text>
               <TouchableOpacity
                 style={styles.soloStuckButton}
@@ -2138,7 +2148,7 @@ export default function ChatScreen() {
             <View style={styles.modalContainer}>
               <Text style={styles.modalTitle}>최종 결제 금액 입력</Text>
               <Text style={styles.modalSubtitle}>
-                결제하신 택시 요금을 입력해주세요.
+                결제하신 택시 요금을 입력해 주세요.
               </Text>
 
               <View style={styles.section}>
@@ -2205,7 +2215,7 @@ export default function ChatScreen() {
                 <Text style={styles.yellowText}>
                   {hostUser?.bank && hostUser?.accountNumber
                     ? `${hostUser.bank} ${hostUser.accountNumber}`
-                    : "등록된 계좌가 없습니다. 설정에서 계좌를 등록해주세요."}
+                    : "등록된 계좌가 없습니다. 설정에서 계좌를 등록해 주세요."}
                 </Text>
                 <Text style={styles.yellowText}>
                   예금주:{" "}
@@ -2333,7 +2343,7 @@ export default function ChatScreen() {
           <View style={styles.modalContainer}>
             <Text style={styles.modalTitle}>최종 결제 금액 입금 확인</Text>
             <Text style={styles.modalSubtitle}>
-              입금 완료 후 화면을 캡처해 업로드 해주세요.
+              입금 완료 후 화면을 캡처해 업로드 해 주세요.
             </Text>
             {/* --- 로직 변수 계산 --- */}
             {(() => {

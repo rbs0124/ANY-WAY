@@ -6,7 +6,6 @@ import {
   ScrollView,
   Pressable,
   BackHandler,
-  Platform,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
@@ -76,13 +75,13 @@ const styles = StyleSheet.create({
     textAlign: "center",
     marginBottom: supportNormalize(16),
     color: "black",
-    fontFamily: Platform.OS === "ios" ? "Inter" : "sans-serif",
   },
 });
 
 const markdownStyles = StyleSheet.create({
   body: {
     fontSize: supportNormalize(14),
+    fontWeight: "400",
     color: "black",
     lineHeight: supportNormalize(24),
     textAlign: "justify",
@@ -91,10 +90,10 @@ const markdownStyles = StyleSheet.create({
     fontSize: supportNormalize(16),
     marginTop: supportNormalize(5),
     marginBottom: supportNormalize(5),
-    fontWeight: "bold",
+    fontWeight: "700",
   },
   strong: {
-    fontWeight: "bold",
+    fontWeight: "700",
   },
   list_item: {
     marginVertical: supportNormalize(2),

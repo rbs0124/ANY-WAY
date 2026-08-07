@@ -93,7 +93,7 @@ export default function SettlementScreen() {
   // 2. 회원탈퇴 실제 API 통신 로직
   const processDeleteAccount = async () => {
     if (!deletePassword.trim()) {
-      Alert.alert("알림", "비밀번호를 입력해주세요.");
+      Alert.alert("알림", "비밀번호를 입력해 주세요.");
       return;
     }
 
@@ -103,7 +103,7 @@ export default function SettlementScreen() {
       if (!access) {
         Alert.alert(
           "로그인 만료",
-          "세션이 만료되었습니다. 다시 로그인한 뒤 시도해주세요.",
+          "세션이 만료되었습니다. 다시 로그인한 뒤 시도해 주세요.",
         );
         return;
       }
@@ -150,7 +150,7 @@ export default function SettlementScreen() {
 
   const handleDeletePasswordNext = () => {
     if (!deletePassword.trim()) {
-      Alert.alert("알림", "비밀번호를 입력해주세요.");
+      Alert.alert("알림", "비밀번호를 입력해 주세요.");
       return;
     }
     setIsDeleteModalVisible(false);
@@ -181,6 +181,10 @@ export default function SettlementScreen() {
           <View style={styles.divider} />
 
           <SectionTitle title="앱 설정" />
+          <SettingItem
+            title="알림함"
+            onPress={() => router.push("/notifications")}
+          />
           <SettingItem
             title="푸쉬 알림 설정"
             onPress={() => router.push("/notification_settings")}

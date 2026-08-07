@@ -6,7 +6,6 @@ import {
   TouchableOpacity,
   ScrollView,
   BackHandler,
-  Platform,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useRouter, useLocalSearchParams } from "expo-router";
@@ -40,7 +39,7 @@ export default function FAQDetailScreen() {
     const parts = text.split(/(\[.*?\])/g);
 
     return (
-      <Text style={styles.answerText}>
+      <Text style={supportScreenStyles.bodyText}>
         {parts.map((part, index) => {
           if (part.startsWith("[") && part.endsWith("]")) {
             return (
@@ -106,22 +105,19 @@ const styles = StyleSheet.create({
   labelQ: {
     color: "#152980",
     fontSize: supportNormalize(30),
-    fontFamily: Platform.OS === "ios" ? "Inter" : "sans-serif",
     fontWeight: "700",
     marginBottom: supportNormalize(15),
   },
   questionText: {
     color: "black",
     fontSize: supportNormalize(24),
-    fontFamily: Platform.OS === "ios" ? "Inter" : "sans-serif",
-    fontWeight: "600",
+    fontWeight: "700",
     marginBottom: supportNormalize(10),
     lineHeight: supportNormalize(34),
   },
   labelA: {
     color: "#152980",
     fontSize: supportNormalize(30),
-    fontFamily: Platform.OS === "ios" ? "Inter" : "sans-serif",
     fontWeight: "700",
     marginBottom: supportNormalize(15),
   },
@@ -132,14 +128,6 @@ const styles = StyleSheet.create({
     borderColor: "rgba(0, 0, 0, 0.08)",
     padding: supportNormalize(20),
     minHeight: supportNormalize(150),
-  },
-  answerText: {
-    color: "black",
-    fontSize: supportNormalize(14),
-    fontFamily: Platform.OS === "ios" ? "Inter" : "sans-serif",
-    fontWeight: "400",
-    lineHeight: supportNormalize(22),
-    letterSpacing: 0.7,
   },
   boldText: {
     fontWeight: "700",

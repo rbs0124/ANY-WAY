@@ -56,9 +56,5 @@ export function ModalShield({
       </TouchableWithoutFeedback>
     );
   }
-  return (
-    <TouchableWithoutFeedback accessible={false}>
-      <View style={innerStyle}>{children}</View>
-    </TouchableWithoutFeedback>
-  );
+  return <View style={innerStyle}>{children}</View>;
 }

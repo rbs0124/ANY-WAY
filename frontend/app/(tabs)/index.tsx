@@ -648,7 +648,15 @@ export default function TabIndexScreen() {
       );
 
       if (!response.ok) {
-        Alert.alert("참여 실패", "방이 꽉 찼거나 이미 참여한 공고입니다.");
+        let message = "방이 꽉 찼거나 이미 참여한 공고입니다.";
+        try {
+          const body = await response.json();
+          if (typeof body?.detail === "string") message = body.detail;
+          else if (typeof body?.error === "string") message = body.error;
+        } catch {
+          /* ignore */
+        }
+        Alert.alert("참여 실패", message);
         return;
       }
 
@@ -668,7 +676,7 @@ export default function TabIndexScreen() {
       });
     } catch (error) {
       console.error("참여 실패:", error);
-      Alert.alert("참여 실패", "방이 꽉 찼거나 이미 참여한 공고입니다.");
+      Alert.alert("참여 실패", "서버 연결에 실패했습니다. 다시 시도해 주세요.");
     }
   };
 
@@ -740,7 +748,7 @@ export default function TabIndexScreen() {
     );
 
     if (boardingDateTime <= now) {
-      Alert.alert("", "유효한 시간을 설정해주세요");
+      Alert.alert("", "유효한 시간을 설정해 주세요");
       return;
     }
 
@@ -810,7 +818,7 @@ export default function TabIndexScreen() {
       });
     } catch (error) {
       console.error("API Error:", error);
-      Alert.alert("오류", "서버 연결에 실패했습니다. 다시 시도해주세요.");
+      Alert.alert("오류", "서버 연결에 실패했습니다. 다시 시도해 주세요.");
     }
   };
 
@@ -1268,7 +1276,7 @@ export default function TabIndexScreen() {
 
                 <Text style={styles.popupTitle}>파티 참여하기</Text>
                 <Text style={styles.popupSubText}>
-                  선택하신 공고의 정보를 확인해주세요.{"\n"}
+                  선택하신 공고의 정보를 확인해 주세요.{"\n"}
                   참여하시겠습니까?
                 </Text>
 

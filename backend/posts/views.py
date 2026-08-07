@@ -2,6 +2,7 @@ import logging
 
 from django.conf import settings
 from django.contrib.auth import get_user_model
+from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import DatabaseError, IntegrityError, transaction
 from django.db.models import Count
 from django.utils import timezone
@@ -25,8 +26,7 @@ from .filters import TaxiPostFilter
 from .permissions import IsAuthorOrReadOnly
 
 # [알림 관련 모델 가져오기]
-from notifications.models import Notification
-from notifications.services import should_send_notification
+from notifications.services import create_notification
 
 User = get_user_model()
 
@@ -38,6 +38,7 @@ from chatsettlement.services import (
     get_user_student_id,
     format_chat_join_message,
     format_chat_leave_message,
+    validate_force_kick_cooldown,
 )
 
 # =========================================================
@@ -226,6 +227,20 @@ class PostDetailUpdateDeleteView(generics.RetrieveUpdateDestroyAPIView):
 
         post_id = instance.id
         chatroom_id = instance.chatroom_id
+
+        if chatroom_id:
+            chat_room = ChatRoom.objects.filter(pk=chatroom_id).first()
+            if chat_room is not None:
+                from notifications.constants import NOTIFICATION_TYPE_ROOM_CLOSED
+                from notifications.helpers import notify_chat_room_members
+
+                notify_chat_room_members(
+                    chat_room,
+                    message="공고가 삭제되어 채팅방이 종료되었습니다.",
+                    notification_type=NOTIFICATION_TYPE_ROOM_CLOSED,
+                    kind="joins_leaves",
+                )
+
         self.perform_destroy(instance)
 
         if chatroom_id:
@@ -262,6 +277,17 @@ class PostJoinView(generics.CreateAPIView):
         except Post.DoesNotExist:
             return Response({"error": "공고를 찾을 수 없습니다."}, status=status.HTTP_404_NOT_FOUND)
 
+        if post.chatroom:
+            try:
+                validate_force_kick_cooldown(post.chatroom, user)
+            except DjangoValidationError as exc:
+                message = (
+                    exc.messages[0]
+                    if getattr(exc, "messages", None)
+                    else str(exc)
+                )
+                return Response({"error": message}, status=status.HTTP_400_BAD_REQUEST)
+
         # 1. 중복 참여 체크
         if Participant.objects.filter(post=post, user=user).exists():
             if post.chatroom:
@@ -280,7 +306,8 @@ class PostJoinView(generics.CreateAPIView):
                     announce_join = True
                 elif participant.left_at is not None:
                     participant.left_at = None
-                    participant.save(update_fields=["left_at"])
+                    participant.was_force_kicked = False
+                    participant.save(update_fields=["left_at", "was_force_kicked"])
                     announce_join = True
 
                 if announce_join:
@@ -334,7 +361,8 @@ class PostJoinView(generics.CreateAPIView):
                 announce_join = True
             elif participant.left_at is not None:
                 participant.left_at = None
-                participant.save(update_fields=["left_at"])
+                participant.was_force_kicked = False
+                participant.save(update_fields=["left_at", "was_force_kicked"])
                 announce_join = True
 
             print(f"DEBUG: User {user.id} joined chat room {post.chatroom.id}, created={created}")
@@ -367,13 +395,13 @@ class PostJoinView(generics.CreateAPIView):
         )
         
         for member in members_to_notify:
-            if should_send_notification(member, "joins_leaves"):
-                Notification.objects.create(
-                    user=member,
-                    message=message,
-                    notification_type='chat',
-                    target_id=post.chatroom.id if post.chatroom else None
-                )
+            create_notification(
+                user=member,
+                message=message,
+                notification_type="chat",
+                target_id=post.chatroom.id if post.chatroom else None,
+                kind="joins_leaves",
+            )
 
         return Response({"message": "공고에 성공적으로 참여했습니다!"}, status=status.HTTP_201_CREATED)
 
@@ -464,13 +492,13 @@ class PostLeaveView(generics.CreateAPIView):
         )
 
         for member in members_to_notify:
-            if should_send_notification(member, "joins_leaves"):
-                Notification.objects.create(
-                    user=member,
-                    message=message,
-                    notification_type='chat',
-                    target_id=post.chatroom.id if post.chatroom else None
-                )
+            create_notification(
+                user=member,
+                message=message,
+                notification_type="chat",
+                target_id=post.chatroom.id if post.chatroom else None,
+                kind="joins_leaves",
+            )
 
         return Response({"message": "공고에서 이탈했습니다."}, status=status.HTTP_200_OK)
 
@@ -526,13 +554,13 @@ class PostRequestPaymentView(generics.CreateAPIView):
             
             # 방장 빼고 알림 보내기
             if p.user != user:
-                if should_send_notification(p.user, "payment"):
-                    Notification.objects.create(
-                        user=p.user,
-                        message=message,
-                        notification_type='payment',
-                        target_id=post.chatroom.id if post.chatroom else None
-                    )
+                create_notification(
+                    user=p.user,
+                    message=message,
+                    notification_type="payment",
+                    target_id=post.chatroom.id if post.chatroom else None,
+                    kind="payment",
+                )
 
         return Response({
             "message": f"총 {total_amount}원 (1인당 {amount_per_person}원) 정산 요청 완료!"

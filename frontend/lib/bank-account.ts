@@ -32,8 +32,20 @@ export function parseBankAccount(stored: string | null | undefined): {
 /** BANK_LIST id 매칭 (없으면 null) */
 export function matchBankId(
   bankName: string,
-  bankList: readonly { id: string; name: string }[],
+  bankList: readonly {
+    id: string;
+    name: string;
+    aliases?: string[];
+  }[],
 ): string | null {
-  const found = bankList.find((b) => b.name === bankName);
-  return found?.id ?? null;
+  const normalized = bankName.trim();
+  for (const bank of bankList) {
+    if (bank.name === normalized) {
+      return bank.id;
+    }
+    if (bank.aliases?.includes(normalized)) {
+      return bank.id;
+    }
+  }
+  return null;
 }

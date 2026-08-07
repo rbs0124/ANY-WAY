@@ -1,6 +1,5 @@
 import { Dimensions, PixelRatio, Platform, StyleSheet } from "react-native";
-import { APP_FONT_FAMILY } from "./typography";
-import { tabScreenHeaderTitleStyle } from "./tabScreenLayout";
+import { tabScreenNormalize } from "./tabScreenLayout";
 
 const { width: SCREEN_WIDTH } = Dimensions.get("window");
 const SCALE_BASE_WIDTH = 375;
@@ -35,7 +34,11 @@ export const supportScreenStyles = StyleSheet.create({
     justifyContent: "center",
     zIndex: 10,
   },
-  headerTitle: tabScreenHeaderTitleStyle.title,
+  headerTitle: {
+    color: "#FFFFFF",
+    fontSize: tabScreenNormalize(22),
+    fontWeight: "700",
+  },
   contentWrapper: {
     flex: 1,
     width: "100%",
@@ -77,7 +80,17 @@ export const supportScreenStyles = StyleSheet.create({
     color: "black",
     flex: 1,
     marginRight: supportNormalize(10),
-    fontFamily: APP_FONT_FAMILY,
+  },
+  bodyText: {
+    fontSize: supportNormalize(14),
+    fontWeight: "400",
+    color: "black",
+    lineHeight: supportNormalize(22),
+  },
+  secondaryText: {
+    fontSize: supportNormalize(16),
+    fontWeight: "500",
+    color: "#8E8E93",
   },
   leftSection: {
     flexDirection: "row",

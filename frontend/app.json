@@ -10,13 +10,16 @@
     "newArchEnabled": true,
     "ios": {
       "supportsTablet": true,
+      "bundleIdentifier": "com.anyway.app",
       "infoPlist": {
         "NSAppTransportSecurity": {
           "NSAllowsArbitraryLoads": true
         },
-        "ITSAppUsesNonExemptEncryption": false
-      },
-      "bundleIdentifier": "Y"
+        "ITSAppUsesNonExemptEncryption": false,
+        "UIBackgroundModes": [
+          "remote-notification"
+        ]
+      }
     },
     "android": {
       "adaptiveIcon": {
@@ -28,7 +31,10 @@
       "edgeToEdgeEnabled": true,
       "predictiveBackGestureEnabled": false,
       "package": "com.anyway.app",
-      "usesCleartextTraffic": true
+      "googleServicesFile": "./google-services.json",
+      "permissions": [
+        "android.permission.POST_NOTIFICATIONS"
+      ]
     },
     "web": {
       "output": "static",
@@ -37,18 +43,37 @@
     "plugins": [
       "expo-router",
       "expo-secure-store",
-      "expo-font"
+      "expo-font",
+      [
+        "expo-notifications",
+        {
+          "icon": "./assets/images/logo.png",
+          "color": "#152980",
+          "defaultChannel": "default",
+          "sounds": [],
+          "enableBackgroundRemoteNotifications": true
+        }
+      ],
+      [
+        "expo-build-properties",
+        {
+          "android": {
+            "usesCleartextTraffic": true
+          }
+        }
+      ],
+      "expo-web-browser"
     ],
     "experiments": {
       "typedRoutes": true,
       "reactCompiler": true
     },
     "extra": {
-      "apiBaseUrl": "http://43.201.9.171:8000/api",
-      "socketUrl": "http://43.201.9.171:3001",
+      "apiBaseUrl": "http://192.168.10.13:8000/api",
+      "socketUrl": "http://192.168.10.13:3001",
       "router": {},
       "eas": {
-        "projectId": "2eece6d7-4da7-4b43-a545-ad39ba6d7bad"
+        "projectId": "d2194d0c-805a-4095-a0b1-53fb8dd12230"
       }
     },
     "splash": {
@@ -56,6 +81,6 @@
       "resizeMode": "contain",
       "backgroundColor": "#152980"
     },
-    "owner": "joonkim1216"
+    "owner": "renio"
   }
 }

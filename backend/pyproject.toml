@@ -24,6 +24,8 @@ dependencies = [
     "celery==5.4.0",
     "redis==5.2.0",
     "requests==2.32.3",
+    "whitenoise>=6.7.0",
+    "gunicorn==23.0.0",
 ]
 
 

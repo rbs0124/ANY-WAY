@@ -4,13 +4,16 @@ import { Platform } from "react-native";
 /**
  * API 베이스 URL 정의 위치 (프로젝트 전역):
  * - 이 파일 (`constants/api.ts`): 플랫폼별 개발 호스트·`getLoginRequestUrl`·디버그 정보
- * - `app.json` → `expo.extra.apiBaseUrl` / `socketUrl`: 프로덕션(릴리스) 빌드 덮어쓰기
+ * - `app.config.js` → `extra.apiBaseUrl` / `socketUrl` (EAS env, `.env.render` 등)
  * - `lib/api.ts`: Axios `apiClient`의 `baseURL` (= `API_BASE_URL`)
  *
- * 개발(`__DEV__`) 시 플랫폼별 기본 호스트:
+ * 개발(`__DEV__`) 기본: 로컬 PC 백엔드
  * - Web / iOS 시뮬레이터: http://localhost:8000
  * - Android 에뮬레이터: http://10.0.2.2:8000
- * - 실기기(Expo Go): Metro 번들러 IP (debuggerHost)
+ * - 실기기(dev client): Metro 번들러 IP (debuggerHost)
+ *
+ * Render 연결: `npm run start:render` 또는 eas development 프로필 env
+ * - extra에 https URL이 있으면 dev에서도 Render API/Socket 사용
  */
 const BACKEND_PORT = 8000;
 const SOCKET_PORT = 3001;
@@ -60,12 +63,21 @@ function getDevSocketUrl(): string {
   return `http://${getDevMachineHost()}:${SOCKET_PORT}`;
 }
 
+/** EAS/.env.render 등으로 주입된 원격(HTTPS) API인지 */
+function isRemoteDevApiUrl(url: string | undefined): boolean {
+  return Boolean(url && /^https:\/\//i.test(url.trim()));
+}
+
 function resolveApiBaseUrl(): string {
+  const fromExtra = extra?.apiBaseUrl?.trim();
+  if (fromExtra && (!__DEV__ || isRemoteDevApiUrl(fromExtra))) {
+    return stripTrailingSlash(fromExtra);
+  }
+
   if (__DEV__) {
     return `${getDevApiOrigin()}/api`;
   }
 
-  const fromExtra = extra?.apiBaseUrl;
   if (fromExtra) {
     return stripTrailingSlash(fromExtra);
   }
@@ -74,11 +86,16 @@ function resolveApiBaseUrl(): string {
 }
 
 function resolveSocketUrl(): string {
+  const fromExtra = extra?.socketUrl?.trim();
+  if (fromExtra && (!__DEV__ || isRemoteDevApiUrl(fromExtra))) {
+    return stripTrailingSlash(fromExtra);
+  }
+
   if (__DEV__) {
     return getDevSocketUrl();
   }
 
-  return extra?.socketUrl ?? getDevSocketUrl();
+  return fromExtra ? stripTrailingSlash(fromExtra) : getDevSocketUrl();
 }
 
 /** 백엔드 오리진 (프로토콜·호스트·포트, `/api` 제외) */
@@ -109,7 +126,9 @@ export function getApiDebugInfo() {
     platform: Platform.OS,
     isDev: __DEV__,
     devMachineHost: getDevMachineHost(),
-    appJsonOverride: __DEV__ ? null : (extra?.apiBaseUrl ?? null),
-    socketOverride: __DEV__ ? null : (extra?.socketUrl ?? null),
+    appJsonOverride: extra?.apiBaseUrl ?? null,
+    socketOverride: extra?.socketUrl ?? null,
+    usesRemoteDevApi:
+      __DEV__ && isRemoteDevApiUrl(extra?.apiBaseUrl?.trim()),
   };
 }

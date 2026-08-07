@@ -13,6 +13,7 @@ import {
   ActivityIndicator,
   Alert,
   ScrollView,
+  useWindowDimensions,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -94,13 +95,7 @@ function mapApiItem(item: ApiSettlementItem): SettlementData {
   };
 }
 
-const ModalDetailRow = ({
-  label,
-  value,
-}: {
-  label: string;
-  value: string;
-}) => (
+const ModalDetailRow = ({ label, value }: { label: string; value: string }) => (
   <View style={styles.modalDetailRow}>
     <Text style={styles.modalLabel}>{label}</Text>
     <Text style={styles.modalValue}>{value}</Text>
@@ -116,6 +111,8 @@ const SettlementDetailModal = ({
   data: SettlementData | null;
   onClose: () => void;
 }) => {
+  const { width: windowWidth } = useWindowDimensions();
+  const modalWidth = windowWidth - normalize(100);
   const animationValue = useRef(new Animated.Value(0)).current;
 
   useEffect(() => {
@@ -151,6 +148,7 @@ const SettlementDetailModal = ({
               style={[
                 styles.popupContainer,
                 {
+                  width: modalWidth,
                   opacity: animationValue,
                   transform: [
                     {
@@ -302,16 +300,13 @@ export default function SettlementHistoryScreen() {
         return;
       }
 
-      const response = await fetch(
-        `${API_BASE_URL}/posts/my-settlements/`,
-        {
-          method: "GET",
-          headers: {
-            Authorization: `Bearer ${access}`,
-            Accept: "application/json",
-          },
+      const response = await fetch(`${API_BASE_URL}/posts/my-settlements/`, {
+        method: "GET",
+        headers: {
+          Authorization: `Bearer ${access}`,
+          Accept: "application/json",
         },
-      );
+      });
 
       if (!response.ok) {
         setLoadError("정산 내역을 불러오지 못했습니다.");
@@ -444,10 +439,9 @@ const styles = StyleSheet.create({
   dateText: {
     flex: 1,
     fontSize: normalize(16),
-    fontWeight: "600",
+    fontWeight: "700",
     color: "black",
     paddingLeft: normalize(3),
-    fontFamily: Platform.OS === "ios" ? "Inter" : "sans-serif",
   },
   cardBody: {
     gap: normalize(8),
@@ -464,7 +458,6 @@ const styles = StyleSheet.create({
     color: "#979797",
     fontWeight: "700",
     marginLeft: normalize(8),
-    fontFamily: Platform.OS === "ios" ? "Inter" : "sans-serif",
   },
   value: {
     flex: 1,
@@ -472,7 +465,6 @@ const styles = StyleSheet.create({
     fontSize: normalize(13),
     color: "black",
     fontWeight: "500",
-    fontFamily: Platform.OS === "ios" ? "Inter" : "sans-serif",
   },
   arrowIcon: {
     paddingLeft: normalize(2),
@@ -487,13 +479,11 @@ const styles = StyleSheet.create({
     color: "#7D7D7D",
     fontSize: normalize(24),
     fontWeight: "400",
-    fontFamily: Platform.OS === "ios" ? "Inter" : "sans-serif",
   },
   errorText: {
     color: "#FF1919",
     fontSize: normalize(16),
     fontWeight: "500",
-    fontFamily: Platform.OS === "ios" ? "Inter" : "sans-serif",
     textAlign: "center",
     paddingHorizontal: normalize(24),
   },
@@ -505,8 +495,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: normalize(24),
   },
   popupContainer: {
-    width: "100%",
-    maxWidth: normalize(340),
     alignSelf: "center",
   },
   whiteBox: {
@@ -543,7 +531,6 @@ const styles = StyleSheet.create({
     fontSize: normalize(16),
     fontWeight: "700",
     color: "black",
-    fontFamily: Platform.OS === "ios" ? "Inter" : "sans-serif",
   },
   modalScroll: {
     width: "100%",
@@ -567,7 +554,6 @@ const styles = StyleSheet.create({
     fontWeight: "700",
     color: "black",
     marginBottom: normalize(4),
-    fontFamily: Platform.OS === "ios" ? "Inter" : "sans-serif",
   },
   modalDetailRow: {
     flexDirection: "row",
@@ -582,7 +568,6 @@ const styles = StyleSheet.create({
     fontSize: normalize(12),
     fontWeight: "500",
     color: "#979797",
-    fontFamily: Platform.OS === "ios" ? "Inter" : "sans-serif",
   },
   modalValue: {
     flex: 1,
@@ -592,7 +577,6 @@ const styles = StyleSheet.create({
     fontWeight: "500",
     color: "black",
     textAlign: "right",
-    fontFamily: Platform.OS === "ios" ? "Inter" : "sans-serif",
   },
   passengerList: {
     width: "100%",
@@ -603,6 +587,5 @@ const styles = StyleSheet.create({
     fontSize: normalize(12),
     fontWeight: "500",
     color: "black",
-    fontFamily: Platform.OS === "ios" ? "Inter" : "sans-serif",
   },
 });

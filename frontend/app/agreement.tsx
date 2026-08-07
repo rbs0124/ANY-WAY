@@ -194,7 +194,9 @@ export default function AgreementScreen() {
 
             {/* 에러 메시지 */}
             {showError && (
-              <Text style={styles.errorText}>※ 모든 약관에 동의를 해주세요</Text>
+              <Text style={styles.errorText}>
+                ※ 모든 약관에 동의를 해 주세요
+              </Text>
             )}
           </ScrollView>
         </View>
@@ -229,8 +231,7 @@ const styles = StyleSheet.create({
   },
   headerTitle: {
     fontSize: 24,
-    fontFamily: APP_FONT_FAMILY,
-    fontWeight: "bold",
+    fontWeight: "700",
     color: "black",
   },
 

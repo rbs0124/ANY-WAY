@@ -1,0 +1,22 @@
+# Cloudflare Tunnel 예시 (고정 URL로 팀 APK 배포용)
+#
+# 1) cloudflared tunnel login
+# 2) cloudflared tunnel create anyway-staging
+# 3) Zero Trust → Networks → Tunnels → Configure → Public Hostname 추가:
+#    - api-staging.yourdomain.com  → http://localhost:8000
+#    - socket-staging.yourdomain.com → http://localhost:3001
+# 4) cloudflared tunnel run anyway-staging
+#
+# 도메인 없이 빠른 테스트( URL 매번 변경 — APK 재빌드 필요 ):
+#   cloudflared tunnel --url http://localhost:8000
+#   cloudflared tunnel --url http://localhost:3001
+
+tunnel: anyway-staging
+credentials-file: C:/Users/YOU/.cloudflared/ANYWAY-STAGING-TUNNEL-ID.json
+
+ingress:
+  - hostname: api-staging.yourdomain.com
+    service: http://localhost:8000
+  - hostname: socket-staging.yourdomain.com
+    service: http://localhost:3001
+  - service: http_status:404

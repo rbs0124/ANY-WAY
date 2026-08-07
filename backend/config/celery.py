@@ -18,4 +18,12 @@ app.conf.beat_schedule = {
         "task": "chatsettlement.tasks.process_expired_chat_rooms_task",
         "schedule": crontab(minute="*"),
     },
+    "process-settlement-start-reminders-every-10-min": {
+        "task": "chatsettlement.tasks.process_settlement_start_reminders_task",
+        "schedule": crontab(minute="*/10"),
+    },
+    "process-deposit-reminders-every-10-min": {
+        "task": "chatsettlement.tasks.process_deposit_reminders_task",
+        "schedule": crontab(minute="*/10"),
+    },
 }

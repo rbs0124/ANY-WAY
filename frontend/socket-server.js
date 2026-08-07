@@ -1,7 +1,7 @@
 const http = require("http");
 const { Server } = require("socket.io");
 
-const PORT = process.env.SOCKET_SERVER_PORT || 3001;
+const PORT = process.env.PORT || process.env.SOCKET_SERVER_PORT || 3001;
 
 const server = http.createServer((req, res) => {
   if (req.method === "OPTIONS") {

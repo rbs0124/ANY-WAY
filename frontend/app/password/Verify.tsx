@@ -35,7 +35,7 @@ export default function VerifyScreen() {
 
   const onVerify = async () => {
     if (!code) {
-      Alert.alert("오류", "인증코드를 입력해주세요.");
+      Alert.alert("오류", "인증코드를 입력해 주세요.");
       return;
     }
     setLoading(true);

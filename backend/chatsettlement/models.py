@@ -138,6 +138,8 @@ class ChatParticipant(models.Model):
     joined_at = models.DateTimeField(auto_now_add=True)
     # left_at은 사용자가 채팅방에서 나간 시각을 나타내는 날짜/시간 필드입니다.
     left_at = models.DateTimeField(null=True, blank=True)
+    # was_force_kicked는 방장에 의해 강제 퇴장되었는지 여부를 나타내는 불리언 필드입니다.
+    was_force_kicked = models.BooleanField(default=False)
 
     def __str__(self) -> str:
         """

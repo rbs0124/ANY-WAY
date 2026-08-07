@@ -15,6 +15,7 @@ import {
   ActivityIndicator,
   BackHandler,
   Platform,
+  useWindowDimensions,
 } from "react-native";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { DismissKeyboard, ModalShield } from "@/components/DismissKeyboard";
@@ -37,38 +38,39 @@ import {
 
 const { height } = Dimensions.get("window");
 
-const BANK_MODAL_SHEET_MAX_HEIGHT =
-  Platform.OS === "web" ? ("80vh" as const) : height * 0.7;
-const BANK_GRID_SCROLL_MAX_HEIGHT =
-  Platform.OS === "web" ? ("50vh" as const) : height * 0.55;
+const BANK_MODAL_SHEET_MAX_HEIGHT = height * 0.75;
 
-// --- 데이터: 은행 목록 ---
-// 실제 로고 이미지가 없으므로 브랜드 컬러와 텍스트로 대체합니다.
-const BANK_LIST = [
-  { id: "nh", name: "NH농협", color: "#00AC00", short: "NH" },
-  { id: "ibk", name: "IBK기업", color: "#164D9B", short: "IBK" },
-  {
-    id: "kb",
-    name: "KB국민",
-    color: "#FFBC00",
-    textColor: "#574836",
-    short: "KB",
-  },
-  { id: "woori", name: "우리", color: "#0067AC", short: "우리" },
-  { id: "toss", name: "토스뱅크", color: "#3182F6", short: "토스" },
-  {
-    id: "kakao",
-    name: "카카오뱅크",
-    color: "#FEE500",
-    textColor: "#3C1E1E",
-    short: "카카오",
-  },
-  { id: "hana", name: "하나", color: "#008485", short: "하나" },
-  { id: "shinhan", name: "신한", color: "#2B5AC9", short: "신한" },
-  { id: "saemaul", name: "새마을", color: "#005BA5", short: "새마을" },
-  { id: "shinhyeop", name: "신협", color: "#3E3E3E", short: "신협" },
-  { id: "post", name: "우체국", color: "#EB3D2F", short: "우체국" },
-  { id: "etc", name: "기타 시중은행", color: "#9E9E9E", short: "..." },
+/** DB 매칭용 별칭 포함 (표시명· 시중은행·공식명 기준) */
+type BankOption = {
+  id: string;
+  name: string;
+  aliases?: string[];
+};
+
+const BANK_LIST: BankOption[] = [
+  { id: "kakao", name: "카카오뱅크" },
+  { id: "kb", name: "KB국민은행", aliases: ["KB국민", "국민은행"] },
+  { id: "shinhan", name: "신한은행", aliases: ["신한"] },
+  { id: "woori", name: "우리은행", aliases: ["우리"] },
+  { id: "nh", name: "NH농협은행", aliases: ["NH농협", "농협은행"] },
+  { id: "hana", name: "하나은행", aliases: ["하나"] },
+  { id: "toss", name: "토스뱅크" },
+  { id: "ibk", name: "IBK기업은행", aliases: ["IBK기업", "기업은행"] },
+  { id: "kbank", name: "케이뱅크" },
+  { id: "sc", name: "SC제일은행", aliases: ["SC제일"] },
+  { id: "citi", name: "한국씨티은행", aliases: ["씨티은행"] },
+  { id: "kdb", name: "KDB산업은행", aliases: ["산업은행"] },
+  { id: "suhyup", name: "수협은행", aliases: ["수협"] },
+  { id: "busan", name: "부산은행" },
+  { id: "daegu", name: "iM뱅크", aliases: ["대구은행"] },
+  { id: "gwangju", name: "광주은행" },
+  { id: "jeonbuk", name: "전북은행" },
+  { id: "gyeongnam", name: "경남은행" },
+  { id: "jeju", name: "제주은행" },
+  { id: "saemaul", name: "새마을금고", aliases: ["새마을"] },
+  { id: "shinhyeop", name: "신협" },
+  { id: "post", name: "우체국" },
+  { id: "sanrim", name: "산림조합" },
 ];
 
 type AccountFeedbackAlert = {
@@ -92,6 +94,7 @@ const InfoText: React.FC<{
 
 export default function AccountScreen() {
   const insets = useSafeAreaInsets();
+  const { height: windowHeight } = useWindowDimensions();
   const { token } = useAuth();
   const params = useLocalSearchParams();
   const fromSignupParam = (() => {
@@ -113,6 +116,15 @@ export default function AccountScreen() {
 
   // UI States
   const [isBankModalVisible, setBankModalVisible] = useState(false);
+  const [showCustomBankInput, setShowCustomBankInput] = useState(false);
+  const [customBankDraft, setCustomBankDraft] = useState("");
+  const customBankInputRef = useRef<RNTextInput>(null);
+  const isBankModalKeyboardActive =
+    showCustomBankInput && keyboardFooterOffset > 0;
+  const bankModalHeight = isBankModalKeyboardActive
+    ? Math.min(BANK_MODAL_SHEET_MAX_HEIGHT, windowHeight - 24)
+    : BANK_MODAL_SHEET_MAX_HEIGHT;
+  const mainKeyboardOffset = isBankModalVisible ? 0 : keyboardFooterOffset;
   const [feedbackAlert, setFeedbackAlert] = useState<AccountFeedbackAlert | null>(
     null,
   );
@@ -207,7 +219,7 @@ export default function AccountScreen() {
   useEffect(() => {
     const backAction = () => {
       if (isBankModalVisible) {
-        setBankModalVisible(false);
+        closeBankModal();
         return true;
       }
       if (router.canGoBack()) {
@@ -243,9 +255,32 @@ export default function AccountScreen() {
     onConfirm?.();
   };
 
-  const handleBankSelect = (bank: (typeof BANK_LIST)[0]) => {
-    setSelectedBank({ id: bank.id, name: bank.name });
+  const closeBankModal = () => {
     setBankModalVisible(false);
+    setShowCustomBankInput(false);
+    setCustomBankDraft("");
+  };
+
+  const handleBankSelect = (bank: BankOption) => {
+    setSelectedBank({ id: bank.id, name: bank.name });
+    closeBankModal();
+    if (accountError) setAccountError(null);
+    setTimeout(() => accountNumberRef.current?.focus(), 300);
+  };
+
+  const handleCustomBankOpen = () => {
+    setShowCustomBankInput(true);
+    setTimeout(() => customBankInputRef.current?.focus(), 100);
+  };
+
+  const handleCustomBankConfirm = () => {
+    const name = customBankDraft.trim();
+    if (!name) {
+      setAccountError("※ 은행명을 입력해 주세요.");
+      return;
+    }
+    setSelectedBank({ id: "custom", name });
+    closeBankModal();
     if (accountError) setAccountError(null);
     setTimeout(() => accountNumberRef.current?.focus(), 300);
   };
@@ -474,6 +509,10 @@ export default function AccountScreen() {
                     },
                     <Ionicons name="chevron-down" size={20} color="#C4C4C4" />
                   )}
+                  <InfoText
+                    message="※ 정확히 입력하지 않으면 정산 시 문제가 발생할 수 있습니다."
+                    type="helper"
+                  />
                 </View>
                 </ScrollView>
 
@@ -481,7 +520,7 @@ export default function AccountScreen() {
                   label={isSignupFlow ? "등록 완료" : "저장"}
                   onPress={handleNextPress}
                   bottomInset={insets.bottom}
-                  keyboardOffset={keyboardFooterOffset}
+                  keyboardOffset={mainKeyboardOffset}
                   loading={isLoading}
                 />
               </View>
@@ -493,56 +532,83 @@ export default function AccountScreen() {
         <Modal
           visible={isBankModalVisible}
           transparent={true}
-          animationType="fade" // 배경은 fade, 내용은 slide(직접구현) or layout animation
-          onRequestClose={() => setBankModalVisible(false)}
+          animationType="fade"
+          onRequestClose={closeBankModal}
         >
           <View style={styles.modalOverlay}>
-            <Pressable
-              style={styles.modalBackdrop}
-              onPress={() => setBankModalVisible(false)}
-            />
-            <View style={styles.modalContent}>
+            <Pressable style={styles.modalBackdrop} onPress={closeBankModal} />
+            <View style={[styles.modalContent, { height: bankModalHeight }]}>
               <View style={styles.modalHeader}>
                 <Text style={styles.modalTitle}>은행을 선택해 주세요</Text>
                 <View style={styles.dragIndicator} />
               </View>
 
-              <View style={styles.bankGridScrollContainer}>
+              <View style={styles.bankListScrollContainer}>
                 <ScrollView
-                  style={styles.bankGridScroll}
-                  contentContainerStyle={styles.bankGridContent}
+                  style={styles.bankListScroll}
+                  contentContainerStyle={styles.bankListContent}
                   showsVerticalScrollIndicator={true}
                   keyboardShouldPersistTaps="handled"
                   nestedScrollEnabled={true}
-                  scrollEnabled={true}
-                  bounces={true}
                 >
-                  {BANK_LIST.map((bank) => (
-                    <TouchableOpacity
-                      key={bank.id}
-                      style={styles.bankItem}
-                      onPress={() => handleBankSelect(bank)}
-                      activeOpacity={0.7}
-                    >
-                      <View
+                  {BANK_LIST.map((bank) => {
+                    const isSelected = selectedBank?.id === bank.id;
+                    return (
+                      <TouchableOpacity
+                        key={bank.id}
                         style={[
-                          styles.bankIcon,
-                          { backgroundColor: bank.color },
+                          styles.bankOptionButton,
+                          isSelected && styles.bankOptionButtonSelected,
                         ]}
+                        onPress={() => handleBankSelect(bank)}
+                        activeOpacity={0.7}
                       >
                         <Text
                           style={[
-                            styles.bankIconText,
-                            { color: bank.textColor || "white" },
+                            styles.bankOptionText,
+                            isSelected && styles.bankOptionTextSelected,
                           ]}
                         >
-                          {bank.short}
+                          {bank.name}
                         </Text>
-                      </View>
-                      <Text style={styles.bankName}>{bank.name}</Text>
-                    </TouchableOpacity>
-                  ))}
+                      </TouchableOpacity>
+                    );
+                  })}
                 </ScrollView>
+              </View>
+
+              <View style={styles.customBankSection}>
+                {showCustomBankInput ? (
+                  <View style={styles.customBankInputRow}>
+                    <RNTextInput
+                      ref={customBankInputRef}
+                      style={[styles.customBankInput, TEXT_INPUT_OUTLINE_RESET]}
+                      value={customBankDraft}
+                      onChangeText={setCustomBankDraft}
+                      placeholder="은행명 직접 입력"
+                      placeholderTextColor="#C4C4C4"
+                      autoCapitalize="none"
+                      returnKeyType="done"
+                      onSubmitEditing={handleCustomBankConfirm}
+                    />
+                    <TouchableOpacity
+                      style={styles.customBankConfirmButton}
+                      onPress={handleCustomBankConfirm}
+                      activeOpacity={0.8}
+                    >
+                      <Text style={styles.customBankConfirmText}>완료</Text>
+                    </TouchableOpacity>
+                  </View>
+                ) : (
+                  <TouchableOpacity
+                    style={styles.customBankTrigger}
+                    onPress={handleCustomBankOpen}
+                    activeOpacity={0.7}
+                  >
+                    <Text style={styles.customBankTriggerText}>직접 입력</Text>
+                    <Ionicons name="create-outline" size={18} color="#2A3F96" />
+                  </TouchableOpacity>
+                )}
               </View>
             </View>
           </View>
@@ -673,8 +739,8 @@ const styles = StyleSheet.create({
     maxWidth: 400,
     marginTop: 4,
     paddingLeft: 5,
-    color: "black",
-    fontSize: 9,
+    color: "#969696",
+    fontSize: 10,
     fontFamily: APP_FONT_FAMILY,
   },
 
@@ -695,10 +761,8 @@ const styles = StyleSheet.create({
     paddingHorizontal: 20,
     paddingTop: 20,
     paddingBottom: 24,
-    maxHeight: BANK_MODAL_SHEET_MAX_HEIGHT,
     overflow: "hidden",
     flexDirection: "column",
-    flexShrink: 1,
     zIndex: 1,
   },
   modalHeader: {
@@ -724,14 +788,13 @@ const styles = StyleSheet.create({
     borderRadius: 2,
     backgroundColor: "#E0E0E0",
   },
-  bankGridScrollContainer: {
+  bankListScrollContainer: {
     flex: 1,
-    maxHeight: BANK_GRID_SCROLL_MAX_HEIGHT,
+    minHeight: 120,
     overflow: "hidden",
-    minHeight: 0,
     width: "100%",
   },
-  bankGridScroll: {
+  bankListScroll: {
     flex: 1,
     width: "100%",
     ...(Platform.OS === "web"
@@ -741,39 +804,89 @@ const styles = StyleSheet.create({
         } as object)
       : {}),
   },
-  bankGridContent: {
-    flexGrow: 1,
-    flexDirection: "row",
-    flexWrap: "wrap",
-    justifyContent: "space-between",
-    paddingBottom: 20,
+  bankListContent: {
+    paddingBottom: 12,
+    gap: 8,
   },
-  bankItem: {
-    width: "31%", // 3열 배치 (여백 포함)
-    aspectRatio: 1, // 정사각형
-    backgroundColor: "#F8F8F8", // 연한 회색 박스
-    borderRadius: 12,
+  bankOptionButton: {
+    width: "100%",
+    minHeight: 48,
+    backgroundColor: "#F8F8F8",
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: "#E8E8E8",
     justifyContent: "center",
     alignItems: "center",
-    marginBottom: 10,
+    paddingHorizontal: 16,
+    paddingVertical: 12,
   },
-  bankIcon: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    justifyContent: "center",
-    alignItems: "center",
-    marginBottom: 8,
+  bankOptionButtonSelected: {
+    backgroundColor: "#EEF2FF",
+    borderColor: "#2A3F96",
   },
-  bankIconText: {
-    fontSize: 10,
-    fontWeight: "bold",
+  bankOptionText: {
+    fontSize: 15,
+    fontWeight: "500",
+    color: "#090A0A",
     fontFamily: APP_FONT_FAMILY,
   },
-  bankName: {
-    fontSize: 12,
-    color: "#333333",
-    fontWeight: "500",
+  bankOptionTextSelected: {
+    color: "#2A3F96",
+    fontWeight: "700",
+  },
+  customBankSection: {
+    borderTopWidth: 1,
+    borderTopColor: "#E8E8E8",
+    paddingTop: 16,
+    marginTop: 8,
+  },
+  customBankTrigger: {
+    minHeight: 48,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 6,
+    backgroundColor: "white",
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: "#2A3F96",
+    borderStyle: "dashed",
+  },
+  customBankTriggerText: {
+    fontSize: 15,
+    fontWeight: "600",
+    color: "#2A3F96",
+    fontFamily: APP_FONT_FAMILY,
+  },
+  customBankInputRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+  },
+  customBankInput: {
+    flex: 1,
+    height: 48,
+    backgroundColor: "#F2F2F2",
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: "#B3B3B3",
+    paddingHorizontal: 14,
+    fontSize: 15,
+    color: "#090A0A",
+    fontFamily: APP_FONT_FAMILY,
+  },
+  customBankConfirmButton: {
+    height: 48,
+    paddingHorizontal: 18,
+    backgroundColor: "#2A3F96",
+    borderRadius: 10,
+    justifyContent: "center",
+    alignItems: "center",
+  },
+  customBankConfirmText: {
+    fontSize: 15,
+    fontWeight: "600",
+    color: "white",
     fontFamily: APP_FONT_FAMILY,
   },
 

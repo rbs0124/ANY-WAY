@@ -7,6 +7,10 @@
     "development": {
       "developmentClient": true,
       "distribution": "internal",
+      "env": {
+        "API_BASE_URL": "https://anyway-api.onrender.com/api",
+        "SOCKET_URL": "https://anyway-socket.onrender.com"
+      },
       "android": {
         "buildType": "apk"
       }
